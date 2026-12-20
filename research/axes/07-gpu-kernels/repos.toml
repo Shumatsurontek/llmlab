@@ -1,0 +1,27 @@
+[[repo]]
+key = "triton"
+url = "https://github.com/triton-lang/triton"
+license = "MIT"
+openness = ["code"]
+why = "The kernel language and compiler the brief asks us to benchmark; its tutorials (matrix multiplication, fused softmax, fused attention) are the reference kernels to reproduce on a rented NVIDIA GPU."
+
+[[repo]]
+key = "flash-attention"
+url = "https://github.com/Dao-AILab/flash-attention"
+license = "BSD-3-Clause"
+openness = ["code"]
+why = "Official FlashAttention kernels (CUDA C++ for FA2, Hopper code for FA3, CuTe-DSL for FA4): the reference baseline any attention kernel we write must be compared against."
+
+[[repo]]
+key = "vllm"
+url = "https://github.com/vllm-project/vllm"
+license = "Apache-2.0"
+openness = ["code"]
+why = "Reference inference engine built on PagedAttention; the code to read for block tables, KV-cache allocation and scheduling."
+
+[[repo]]
+key = "mlx"
+url = "https://github.com/ml-explore/mlx"
+license = "MIT"
+openness = ["code"]
+why = "Array framework for Apple silicon with a documented custom Metal kernel API; the only route to hand-written GPU kernels on the tier-0 machine, which has no CUDA and no Triton."

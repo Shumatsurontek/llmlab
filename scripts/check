@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+for tool in git uv gitleaks; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "check: required tool '$tool' is missing; report blocked" >&2
+        exit 1
+    fi
+done
+
+if [ -n "${GIT_DIR:-}" ]; then
+    unset $(git rev-parse --local-env-vars)
+fi
+
+echo "== repository rules"
+uv run --frozen python -m tools.repo_checks
+echo "== lint"
+uv run --frozen ruff check .
+echo "== format"
+uv run --frozen ruff format --check .
+echo "== secrets"
+gitleaks dir . --no-banner --redact --log-level warn
+echo "== tests"
+scripts/test-changed "$@"
+echo "check: ok"

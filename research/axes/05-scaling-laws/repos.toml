@@ -1,0 +1,27 @@
+[[repo]]
+key = "resolving-scaling-law-discrepancies"
+url = "https://github.com/formll/resolving-scaling-law-discrepancies"
+license = "MIT"
+openness = ["code", "data"]
+why = "Per-run results table and analysis code of Porian et al. (models of 5M to 901M parameters): the closest public dataset to this lab's scale, usable to test a fitting procedure before spending any training compute."
+
+[[repo]]
+key = "mlfoundations-scaling"
+url = "https://github.com/mlfoundations/scaling"
+license = "MIT"
+openness = ["code", "weights", "data"]
+why = "Loss and downstream evaluations for the 104-model testbed of Gadre et al., with notebooks that fit the over-training law; reference for extrapolation tests and for the loss-to-error mapping."
+
+[[repo]]
+key = "kyo-takano-chinchilla"
+url = "https://github.com/kyo-takano/chinchilla"
+license = "Apache-2.0"
+openness = ["code"]
+why = "Independent toolkit that fits the Chinchilla parametric form and allocates a compute budget from it; a second implementation to cross-check the lab's own fit, not a source of results."
+
+[[repo]]
+key = "analyzing-chinchilla"
+url = "https://github.com/epoch-research/analyzing-chinchilla"
+license = "unknown"
+openness = ["code", "data"]
+why = "Notebooks and the data points reconstructed from Figure 4 of Hoffmann et al. used in the replication attempt; no licence file was found, so it is a read-only reference and nothing from it is vendored."

@@ -1,0 +1,122 @@
+{
+  "ali2024tokenizer": {
+    "status": "verified",
+    "identifier": "arxiv:2310.08754",
+    "title": "Tokenizer Choice For LLM Training: Negligible or Crucial?",
+    "resolved": "Tokenizer Choice For LLM Training: Negligible or Crucial?",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "dagan2024getting": {
+    "status": "verified",
+    "identifier": "arxiv:2402.01035",
+    "title": "Getting the most out of your tokenizer for pre-training and domain adaptation",
+    "resolved": "Getting the most out of your tokenizer for pre-training and domain adaptation",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "gigant2026decoupling": {
+    "status": "verified",
+    "identifier": "arxiv:2604.27263",
+    "title": "Decoupling the Benefits of Subword Tokenization for Language Model Training via Byte-level Simulation",
+    "resolved": "Decoupling the Benefits of Subword Tokenization for Language Model Training via Byte-level Simulation",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "kudo2018sentencepiece": {
+    "status": "verified",
+    "identifier": "arxiv:1808.06226",
+    "title": "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing",
+    "resolved": "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "kudo2018subword": {
+    "status": "verified",
+    "identifier": "arxiv:1804.10959",
+    "title": "Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates",
+    "resolved": "Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "liu2025superbpe": {
+    "status": "verified",
+    "identifier": "arxiv:2503.13423",
+    "title": "SuperBPE: Space Travel for Language Models",
+    "resolved": "SuperBPE: Space Travel for Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "minbpe": {
+    "status": "verified",
+    "identifier": "url:https://github.com/karpathy/minbpe",
+    "title": "https://github.com/karpathy/minbpe",
+    "resolved": "karpathy/minbpe",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "pagnoni2025byte": {
+    "status": "verified",
+    "identifier": "arxiv:2412.09871",
+    "title": "Byte Latent Transformer: Patches Scale Better Than Tokens",
+    "resolved": "Byte Latent Transformer: Patches Scale Better Than Tokens",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "petrov2023language": {
+    "status": "verified",
+    "identifier": "arxiv:2305.15425",
+    "title": "Language Model Tokenizers Introduce Unfairness Between Languages",
+    "resolved": "Language Model Tokenizers Introduce Unfairness Between Languages",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "schmidt2024tokenization": {
+    "status": "verified",
+    "identifier": "arxiv:2402.18376",
+    "title": "Tokenization Is More Than Compression",
+    "resolved": "Tokenization Is More Than Compression",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "sennrich2016neural": {
+    "status": "verified",
+    "identifier": "arxiv:1508.07909",
+    "title": "Neural Machine Translation of Rare Words with Subword Units",
+    "resolved": "Neural Machine Translation of Rare Words with Subword Units",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "sentencepiece": {
+    "status": "verified",
+    "identifier": "url:https://github.com/google/sentencepiece",
+    "title": "https://github.com/google/sentencepiece",
+    "resolved": "google/sentencepiece",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "singh2024tokenization": {
+    "status": "verified",
+    "identifier": "arxiv:2402.14903",
+    "title": "Tokenization counts: the impact of tokenization on arithmetic in frontier LLMs",
+    "resolved": "Tokenization counts: the impact of tokenization on arithmetic in frontier LLMs",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "tao2024scaling": {
+    "status": "verified",
+    "identifier": "arxiv:2407.13623",
+    "title": "Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies",
+    "resolved": "Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "tiktoken": {
+    "status": "verified",
+    "identifier": "url:https://github.com/openai/tiktoken",
+    "title": "https://github.com/openai/tiktoken",
+    "resolved": "openai/tiktoken",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "tokenizers": {
+    "status": "verified",
+    "identifier": "url:https://github.com/huggingface/tokenizers",
+    "title": "https://github.com/huggingface/tokenizers",
+    "resolved": "huggingface/tokenizers",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  }
+}

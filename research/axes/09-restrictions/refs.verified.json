@@ -1,0 +1,72 @@
+{
+  "anthropic2026fable52": {
+    "status": "manual",
+    "identifier": "url:https://www.anthropic.com/claude-fable-and-mythos-5-2",
+    "title": "Introducing Claude Fable 5.2 and Claude Mythos 5.2",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026fable5card": {
+    "status": "manual",
+    "identifier": "url:https://anthropic.com/claude-fable-5-mythos-5-system-card",
+    "title": "System Card: Claude Fable 5 & Claude Mythos 5",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026fablefallback": {
+    "status": "manual",
+    "identifier": "url:https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models",
+    "title": "Why Claude switched models in your conversation with Fable models",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026opusfallback": {
+    "status": "manual",
+    "identifier": "url:https://support.claude.com/en/articles/16049681-why-claude-switched-models-in-your-conversation-with-opus-5-or-opus-5-5",
+    "title": "Why Claude switched models in your conversation with Opus 5 or Opus 5.5",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026refusals": {
+    "status": "manual",
+    "identifier": "url:https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback",
+    "title": "Refusals and fallback",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026riskupdate": {
+    "status": "manual",
+    "identifier": "url:https://www.anthropic.com/news/risk-report-updates",
+    "title": "Updating the alignment and AI R&D risk assessments from our August Risk Report",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026safeguards": {
+    "status": "manual",
+    "identifier": "url:https://www.anthropic.com/news/expanding-safeguards-ai-research",
+    "title": "Expanding our safeguards on AI research",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "anthropic2026sonnetfallback": {
+    "status": "manual",
+    "identifier": "url:https://support.claude.com/en/articles/17161993-why-claude-switched-models-in-your-conversation-with-sonnet-5-5",
+    "title": "Why Claude switched models in your conversation with Sonnet 5.5",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "google2026geminiterms": {
+    "status": "manual",
+    "identifier": "url:https://ai.google.dev/gemini-api/terms",
+    "title": "Gemini API Additional Terms of Service",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "openai2026usage": {
+    "status": "manual",
+    "identifier": "url:https://openai.com/policies/usage-policies/",
+    "title": "Usage policies",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  }
+}

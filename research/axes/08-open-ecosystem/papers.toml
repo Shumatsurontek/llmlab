@@ -1,0 +1,65 @@
+[[paper]]
+key = "paszke2019pytorch"
+title = "PyTorch: An Imperative Style, High-Performance Deep Learning Library"
+authors = ["Paszke", "Gross", "Massa", "Lerer", "Bradbury", "Chanan", "Killeen", "Lin"]
+year = 2019
+arxiv = "1912.01703"
+venue = "NeurIPS 2019"
+kind = "foundational"
+priority = 2
+why = "States the design principle the whole lab depends on: a model is a regular Python program under the user's control, which is what makes every component rewritable."
+
+[[paper]]
+key = "osi2024open"
+title = "The Open Source AI Definition – 1.0"
+authors = ["Open Source Initiative"]
+year = 2024
+url = "https://opensource.org/ai/open-source-ai-definition"
+venue = "Open Source Initiative"
+kind = "foundational"
+priority = 1
+why = "The normative definition used here to separate open source from open weights: four freedoms plus data information, complete training code and parameters."
+
+[[paper]]
+key = "white2024model"
+title = "The Model Openness Framework: Promoting Completeness and Openness for Reproducibility, Transparency, and Usability in Artificial Intelligence"
+authors = ["White", "Haddad", "Osborne", "Liu", "Abdelmonsef", "Varghese", "Hors"]
+year = 2024
+arxiv = "2403.13784"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 2
+why = "Gives a three-class, 17-component checklist of code, data and documentation artefacts, usable as the lab's release-audit rubric."
+
+[[paper]]
+key = "liesenfeld2024rethinking"
+title = "Rethinking open source generative AI: open washing and the EU AI Act"
+authors = ["Liesenfeld", "Dingemanse"]
+year = 2024
+doi = "10.1145/3630106.3659005"
+venue = "FAccT 2024"
+kind = "controversy"
+priority = 1
+why = "Surveys over 45 systems on 14 openness dimensions and shows that most 'open source' models are open weight at best, with training data the element most often withheld."
+
+[[paper]]
+key = "widder2024why"
+title = "Why ‘open’ AI systems are actually closed, and why this matters"
+authors = ["Widder", "Whittaker", "West"]
+year = 2024
+doi = "10.1038/s41586-024-08141-1"
+venue = "Nature 635, 827-833"
+kind = "controversy"
+priority = 2
+why = "Argues that openness of models does not remove dependence on concentrated data, labour, frameworks and compute, which bounds what 'independent' research can mean."
+
+[[paper]]
+key = "groeneveld2024olmo"
+title = "OLMo: Accelerating the Science of Language Models"
+authors = ["Groeneveld", "Beltagy", "Walsh", "Bhagia", "Kinney", "Tafjord", "Jha", "Ivison"]
+year = 2024
+arxiv = "2402.00838"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 1
+why = "The reference case of a release that ships training data, training code and evaluation code with the weights, against which weights-only releases are compared."

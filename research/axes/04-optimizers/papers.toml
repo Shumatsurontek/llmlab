@@ -1,0 +1,135 @@
+# Axis 04 — optimizers. Unverified until `scripts/verify-refs` resolves each entry.
+# Titles are the titles returned by the arXiv API for the id on 2026-12-20.
+# `authors` lists the leading surnames returned by the API, not always the full author list.
+
+[[paper]]
+key = "kingma2014adam"
+title = "Adam: A Method for Stochastic Optimization"
+authors = ["Kingma", "Ba"]
+year = 2014
+arxiv = "1412.6980"
+venue = "ICLR 2015"
+kind = "foundational"
+priority = 1
+why = "Defines the bias-corrected first- and second-moment update that every optimizer in this axis is measured against, and is the base of the lab's AdamW baseline."
+
+[[paper]]
+key = "loshchilov2017decoupled"
+title = "Decoupled Weight Decay Regularization"
+authors = ["Loshchilov", "Hutter"]
+year = 2017
+arxiv = "1711.05101"
+venue = "ICLR 2019"
+kind = "foundational"
+priority = 1
+why = "Shows L2 regularisation and weight decay are not equivalent under Adam and introduces AdamW, the optimizer the lab baseline already uses."
+
+[[paper]]
+key = "shazeer2018adafactor"
+title = "Adafactor: Adaptive Learning Rates with Sublinear Memory Cost"
+authors = ["Shazeer", "Stern"]
+year = 2018
+arxiv = "1804.04235"
+venue = "ICML 2018"
+kind = "foundational"
+priority = 2
+why = "Factored second moments cut optimizer state from O(nm) to O(n+m) per matrix, and its warmup/decay-rate analysis is the lab's source for why slow second-moment decay destabilises training without warmup."
+
+[[paper]]
+key = "gupta2018shampoo"
+title = "Shampoo: Preconditioned Stochastic Tensor Optimization"
+authors = ["Gupta", "Koren", "Singer"]
+year = 2018
+arxiv = "1802.09568"
+venue = "ICML 2018"
+kind = "foundational"
+priority = 2
+why = "Introduces Kronecker-factored per-dimension preconditioners, the root of the matrix-preconditioned family (SOAP, and by a different route Muon) that leads recent benchmarks."
+
+[[paper]]
+key = "you2019large"
+title = "Large Batch Optimization for Deep Learning: Training BERT in 76 minutes"
+authors = ["You", "Li", "Reddi", "Hseu", "Kumar", "Bhojanapalli"]
+year = 2019
+arxiv = "1904.00962"
+venue = "ICLR 2020"
+kind = "foundational"
+priority = 3
+why = "Defines LAMB, the layer-wise trust-ratio variant of Adam built for very large batches; relevant to the lab as the reference for per-layer update normalisation, not as something tier 0 can reproduce."
+
+[[paper]]
+key = "dettmers20218bit"
+title = "8-bit Optimizers via Block-wise Quantization"
+authors = ["Dettmers", "Lewis", "Shleifer", "Zettlemoyer"]
+year = 2021
+arxiv = "2110.02861"
+venue = "ICLR 2022"
+kind = "foundational"
+priority = 2
+why = "Shows Adam and momentum states can be stored in 8 bits per value with block-wise dynamic quantization, the main published answer to the brief's question on optimizer-state memory."
+
+[[paper]]
+key = "chen2023symbolic"
+title = "Symbolic Discovery of Optimization Algorithms"
+authors = ["Chen", "Liang", "Huang", "Real", "Wang", "Liu"]
+year = 2023
+arxiv = "2302.06675"
+venue = "NeurIPS 2023"
+kind = "recent"
+priority = 2
+why = "Introduces Lion, a sign-of-momentum update with a single state tensor; its language-model gains are reported as small or absent at scale by the authors themselves and by later benchmarks."
+
+[[paper]]
+key = "liu2023sophia"
+title = "Sophia: A Scalable Stochastic Second-order Optimizer for Language Model Pre-training"
+authors = ["Liu", "Li", "Hall", "Liang", "Ma"]
+year = 2023
+arxiv = "2305.14342"
+venue = "ICLR 2024"
+kind = "recent"
+priority = 2
+why = "Clipped diagonal-Hessian preconditioning with a claimed 2x speed-up over Adam on GPT-2-scale models; the claim was later disputed, which makes it the lab's worked example of a contested optimizer result."
+
+[[paper]]
+key = "vyas2024soap"
+title = "SOAP: Improving and Stabilizing Shampoo using Adam"
+authors = ["Vyas", "Morwani", "Zhao", "Kwun", "Shapira", "Brandfonbrener"]
+year = 2024
+arxiv = "2409.11321"
+venue = "ICLR 2025"
+kind = "recent"
+priority = 1
+why = "Shows Shampoo is Adafactor run in the preconditioner's eigenbasis and derives SOAP (Adam in that basis), one of the two fastest optimizers in the largest independent benchmark."
+
+[[paper]]
+key = "liu2025muon"
+title = "Muon is Scalable for LLM Training"
+authors = ["Liu", "Su", "Yao", "Jiang", "Lai", "Du"]
+year = 2025
+arxiv = "2502.16982"
+venue = "arXiv preprint (technical report)"
+kind = "recent"
+priority = 1
+why = "Gives the written-down Muon update, adds weight decay and shape-aware update scaling, and claims about 2x compute efficiency over AdamW up to 1.5B parameters; the size of that gain is disputed."
+
+[[paper]]
+key = "zhao2024deconstructing"
+title = "Deconstructing What Makes a Good Optimizer for Language Models"
+authors = ["Zhao", "Morwani", "Brandfonbrener", "Vyas", "Kakade"]
+year = 2024
+arxiv = "2407.07972"
+venue = "ICLR 2025"
+kind = "controversy"
+priority = 1
+why = "Sweeps SGD, Adafactor, Adam, Lion and Sophia on 150M-1.2B language models and finds all but SGD comparable in best loss and in hyperparameter sensitivity; it is the template for the lab's equal-budget benchmark."
+
+[[paper]]
+key = "wen2025fantastic"
+title = "Fantastic Pretraining Optimizers and Where to Find Them"
+authors = ["Wen", "Hall", "Ma", "Liang"]
+year = 2025
+arxiv = "2509.02046"
+venue = "ICLR 2026"
+kind = "controversy"
+priority = 1
+why = "Re-tunes eleven optimizers per scale and finds claimed 1.4-2x speed-ups shrink to at most 1.4x, and to about 1.1x at 1.2B parameters; it sets the fairness protocol the lab's benchmark must meet."

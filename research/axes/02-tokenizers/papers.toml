@@ -1,0 +1,131 @@
+[[paper]]
+key = "sennrich2016neural"
+title = "Neural Machine Translation of Rare Words with Subword Units"
+authors = ["Sennrich", "Haddow", "Birch"]
+year = 2016
+arxiv = "1508.07909"
+venue = "ACL 2016"
+kind = "foundational"
+priority = 1
+why = "Adapted byte pair encoding from compression to subword segmentation with the merge count as its only hyperparameter; it is the algorithm the lab's first trained tokenizer must reproduce."
+
+[[paper]]
+key = "kudo2018subword"
+title = "Subword Regularization: Improving Neural Network Translation Models with Multiple Subword Candidates"
+authors = ["Kudo"]
+year = 2018
+arxiv = "1804.10959"
+venue = "ACL 2018"
+kind = "foundational"
+priority = 1
+why = "Defines the unigram language model tokenizer (EM over a pruned seed vocabulary, Viterbi segmentation) and segmentation sampling, the probabilistic alternative to greedy BPE that the benchmark compares against."
+
+[[paper]]
+key = "kudo2018sentencepiece"
+title = "SentencePiece: A simple and language independent subword tokenizer and detokenizer for Neural Text Processing"
+authors = ["Kudo", "Richardson"]
+year = 2018
+arxiv = "1808.06226"
+venue = "EMNLP 2018 (System Demonstrations)"
+kind = "foundational"
+priority = 2
+why = "Describes training subword models directly on raw sentences without language-specific pre-tokenization, the design that separates a library (SentencePiece) from the algorithms it hosts (BPE, Unigram)."
+
+[[paper]]
+key = "tao2024scaling"
+title = "Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies"
+authors = ["Tao", "Liu", "Dou", "Muennighoff", "Wan", "Luo", "Lin", "Wong"]
+year = 2024
+arxiv = "2407.13623"
+venue = "NeurIPS 2024"
+kind = "recent"
+priority = 2
+why = "Fits the compute-optimal vocabulary size across models from 33M to 3B parameters and reports that it grows with the compute budget, the only quantitative answer to the vocabulary-size trade-off and the reason a tier-0 optimum will not transfer."
+
+[[paper]]
+key = "pagnoni2025byte"
+title = "Byte Latent Transformer: Patches Scale Better Than Tokens"
+authors = ["Pagnoni", "Pasunuru", "Rodriguez", "Nguyen", "Muller", "Li", "Zhou", "Yu"]
+year = 2025
+arxiv = "2412.09871"
+venue = "ACL 2025"
+kind = "recent"
+priority = 1
+why = "Replaces the fixed vocabulary with entropy-based dynamic byte patches and reports a FLOP-controlled scaling study up to 8B parameters, the strongest published case that tokenization can be learned rather than fixed."
+
+[[paper]]
+key = "ali2024tokenizer"
+title = "Tokenizer Choice For LLM Training: Negligible or Crucial?"
+authors = ["Ali", "Fromm", "Thellmann", "Rutmann", "Lübbering", "Leveling", "Klug", "Ebert"]
+year = 2024
+arxiv = "2310.08754"
+venue = "Findings of NAACL 2024"
+kind = "recent"
+priority = 1
+why = "Trains 24 LLMs at 2.6B parameters varying only the tokenizer and finds fertility and parity are not reliable predictors of downstream quality, which constrains what the lab's intrinsic benchmark is allowed to conclude."
+
+[[paper]]
+key = "schmidt2024tokenization"
+title = "Tokenization Is More Than Compression"
+authors = ["Schmidt", "Reddy", "Zhang", "Alameddine", "Uzan", "Pinter", "Tanner"]
+year = 2024
+arxiv = "2402.18376"
+venue = "EMNLP 2024"
+kind = "controversy"
+priority = 1
+why = "Builds a minimum-token-count tokenizer (PathPiece) and shows fewer tokens do not give better models, refuting compression as the explanation of tokenizer quality and pointing at pre-tokenization instead."
+
+[[paper]]
+key = "dagan2024getting"
+title = "Getting the most out of your tokenizer for pre-training and domain adaptation"
+authors = ["Dagan", "Synnaeve", "Rozière"]
+year = 2024
+arxiv = "2402.01035"
+venue = "ICML 2024"
+kind = "recent"
+priority = 2
+why = "Ablates training data, vocabulary size and pre-tokenization regex for code tokenizers with compression and downstream code-generation results, the direct template for the lab's Python/C++/Rust benchmark."
+
+[[paper]]
+key = "singh2024tokenization"
+title = "Tokenization counts: the impact of tokenization on arithmetic in frontier LLMs"
+authors = ["Singh", "Strouse"]
+year = 2024
+arxiv = "2402.14903"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 2
+why = "Shows that the direction in which digits are grouped into tokens changes arithmetic accuracy in GPT-3.5 and GPT-4, the mechanism the lab's number-tokenization experiment tests from scratch."
+
+[[paper]]
+key = "petrov2023language"
+title = "Language Model Tokenizers Introduce Unfairness Between Languages"
+authors = ["Petrov", "La Malfa", "Torr", "Bibi"]
+year = 2023
+arxiv = "2305.15425"
+venue = "NeurIPS 2023"
+kind = "recent"
+priority = 2
+why = "Measures encoded-length disparities of up to 15 times between languages for the same content, including for byte-level encodings, which turns multilingual vocabulary design into a cost and context-budget question."
+
+[[paper]]
+key = "liu2025superbpe"
+title = "SuperBPE: Space Travel for Language Models"
+authors = ["Liu", "Hayase", "Hofmann", "Oh", "Smith", "Choi"]
+year = 2025
+arxiv = "2503.13423"
+venue = "COLM 2025"
+kind = "recent"
+priority = 2
+why = "Lets BPE merges cross whitespace after a subword stage and reports fewer tokens and better downstream results at 8B parameters with model size, vocabulary size and training compute fixed, evidence that the word-boundary constraint is a design choice."
+
+[[paper]]
+key = "gigant2026decoupling"
+title = "Decoupling the Benefits of Subword Tokenization for Language Model Training via Byte-level Simulation"
+authors = ["Gigant", "Peng", "Quesnelle"]
+year = 2026
+arxiv = "2604.27263"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 2
+why = "Simulates individual subword effects inside a byte-level model and attributes most of the subword advantage to training throughput and boundary information, which is the hypothesis the lab's byte-versus-BPE sweep is built to test."

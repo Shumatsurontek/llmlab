@@ -1,0 +1,13 @@
+title = "llmlab"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "generated or third-party trees that are never committed"
+paths = ['''^\.venv/''', '''^\.runs/''', '''^\.context/''', '''^\.git/''', '''^\.ruff_cache/''', '''^\.pytest_cache/''']
+
+[[allowlists]]
+description = "reference registries: `key = \"author2020word\"` is a citation key, not a credential"
+targetRules = ["generic-api-key"]
+paths = ['''^research/axes/[^/]+/(papers|repos|backlog|claims)\.toml$''']

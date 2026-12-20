@@ -1,0 +1,122 @@
+{
+  "ainslie2023gqa": {
+    "status": "verified",
+    "identifier": "arxiv:2305.13245",
+    "title": "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints",
+    "resolved": "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "deepseek-v3": {
+    "status": "verified",
+    "identifier": "url:https://github.com/deepseek-ai/DeepSeek-V3",
+    "title": "https://github.com/deepseek-ai/DeepSeek-V3",
+    "resolved": "deepseek-ai/DeepSeek-V3",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT (code); DeepSeek Model Agreement (weights)"
+  },
+  "deepseekai2024deepseekv2": {
+    "status": "verified",
+    "identifier": "arxiv:2405.04434",
+    "title": "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model",
+    "resolved": "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "fedus2021switch": {
+    "status": "verified",
+    "identifier": "arxiv:2101.03961",
+    "title": "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",
+    "resolved": "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "flash-linear-attention": {
+    "status": "verified",
+    "identifier": "url:https://github.com/fla-org/flash-linear-attention",
+    "title": "https://github.com/fla-org/flash-linear-attention",
+    "resolved": "fla-org/flash-linear-attention",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "gu2023mamba": {
+    "status": "verified",
+    "identifier": "arxiv:2312.00752",
+    "title": "Mamba: Linear-Time Sequence Modeling with Selective State Spaces",
+    "resolved": "Mamba: Linear-Time Sequence Modeling with Selective State Spaces",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "katharopoulos2020transformers": {
+    "status": "verified",
+    "identifier": "arxiv:2006.16236",
+    "title": "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention",
+    "resolved": "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "lahoti2026mamba": {
+    "status": "verified",
+    "identifier": "arxiv:2603.15569",
+    "title": "Mamba-3: Improved Sequence Modeling using State Space Principles",
+    "resolved": "Mamba-3: Improved Sequence Modeling using State Space Principles",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "mamba": {
+    "status": "verified",
+    "identifier": "url:https://github.com/state-spaces/mamba",
+    "title": "https://github.com/state-spaces/mamba",
+    "resolved": "state-spaces/mamba",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "press2021train": {
+    "status": "verified",
+    "identifier": "arxiv:2108.12409",
+    "title": "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation",
+    "resolved": "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "su2021roformer": {
+    "status": "verified",
+    "identifier": "arxiv:2104.09864",
+    "title": "RoFormer: Enhanced Transformer with Rotary Position Embedding",
+    "resolved": "RoFormer: Enhanced Transformer with Rotary Position Embedding",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "sun2023retentive": {
+    "status": "verified",
+    "identifier": "arxiv:2307.08621",
+    "title": "Retentive Network: A Successor to Transformer for Large Language Models",
+    "resolved": "Retentive Network: A Successor to Transformer for Large Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "vaswani2017attention": {
+    "status": "verified",
+    "identifier": "arxiv:1706.03762",
+    "title": "Attention Is All You Need",
+    "resolved": "Attention Is All You Need",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "waleffe2024empirical": {
+    "status": "verified",
+    "identifier": "arxiv:2406.07887",
+    "title": "An Empirical Study of Mamba-based Language Models",
+    "resolved": "An Empirical Study of Mamba-based Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "x-transformers": {
+    "status": "verified",
+    "identifier": "url:https://github.com/lucidrains/x-transformers",
+    "title": "https://github.com/lucidrains/x-transformers",
+    "resolved": "lucidrains/x-transformers",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "xiong2020layer": {
+    "status": "verified",
+    "identifier": "arxiv:2002.04745",
+    "title": "On Layer Normalization in the Transformer Architecture",
+    "resolved": "On Layer Normalization in the Transformer Architecture",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  }
+}

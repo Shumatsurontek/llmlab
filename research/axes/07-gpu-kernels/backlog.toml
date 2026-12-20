@@ -1,0 +1,71 @@
+[[experiment]]
+id = "kern-roofline-apple-gemm"
+hypothesis = "On the M5 Max, float32 square GEMM throughput (FLOP/s, counted as 2*N^3) grows by more than 2x between N=256 and N=4096 on each of PyTorch-MPS, MLX and CPU, while a three-operand elementwise op (a*b+c) plateaus: its effective bandwidth in GB/s varies by less than 20% across array sizes from 256 MB to 1 GB. If both hold, elementwise work on this machine is bandwidth-bound and GEMM is compute-bound, which is the roofline split this axis rests on."
+tier = 0
+parameters = 0
+tokens = 0
+memory_gb = 4.0
+wall_hours = 0.3
+cost_usd = 0.0
+metric = "GEMM FLOP/s versus N and elementwise effective bandwidth (bytes read + bytes written per second) versus array size, median of 20 synchronised repetitions after warm-up, on three backends (PyTorch 2.11 MPS, MLX, CPU). Baseline: the same op on the CPU backend."
+does_not_show = "Nothing about NVIDIA hardware: Apple GPUs expose no Tensor Core instruction and no programmer-visible shared memory, so absolute numbers and the position of the roofline knee do not transfer to an A100, H100 or B200. It measures library kernels, not a kernel we wrote."
+
+[[experiment]]
+id = "kern-mlx-fused-softmax"
+hypothesis = "A single fused row-softmax Metal kernel written with mx.fast.metal_kernel is at least 1.5x faster than the unfused MLX op chain (max, subtract, exp, sum, divide) on an 8192 x 8192 float32 matrix, because it reads and writes the matrix once instead of once per op; the gain shrinks below 1.2x when the unfused chain is wrapped in mx.compile."
+tier = 0
+parameters = 0
+tokens = 0
+memory_gb = 2.0
+wall_hours = 0.2
+cost_usd = 0.0
+metric = "Wall time per call (median of 50 evaluated calls) and max absolute error against mx.softmax, for three variants: unfused ops, unfused ops under mx.compile, hand-written fused Metal kernel. Baseline: mx.softmax."
+does_not_show = "Fusion on Metal says nothing about register pressure, occupancy or shared-memory bank conflicts on NVIDIA GPUs, and a softmax kernel has no matrix multiplication, so it does not exercise the hard part of FlashAttention (interleaving GEMM with softmax). A win over an unfused chain is not a win over a vendor-tuned kernel."
+
+[[experiment]]
+id = "kern-tiled-attention-memory"
+hypothesis = "Blockwise exact attention with the online-softmax recurrence (row blocks of 1024) at N=32768, d=64, one head, float32 matches naive attention to max absolute error below 1e-4 while keeping peak memory under 1 GB, against more than 8 GB for the naive version (S and P are each N^2 * 4 bytes = 4.29 GB)."
+tier = 0
+parameters = 0
+tokens = 32768
+memory_gb = 16.0
+wall_hours = 0.2
+cost_usd = 0.0
+metric = "Peak allocated memory (torch.mps.driver_allocated_memory sampled around each call, cross-checked by a CPU run with process RSS sampling) and max absolute difference of the output against naive softmax(QK^T/sqrt(d))V, for N in {4096, 8192, 16384, 32768}. Baseline: naive attention that materialises S and P."
+does_not_show = "Only the memory half of the FlashAttention result. A Python loop over blocks on MPS does not place tiles in on-chip SRAM, so it cannot test the IO-complexity theorem or any speed claim; the published speedups come from CUDA kernels on A100, H100 and B200 and are not reproduced here."
+
+[[experiment]]
+id = "kern-paged-kv-allocator"
+hypothesis = "In a CPU simulation of KV-cache slot allocation over 100000 requests with output lengths drawn from a log-normal distribution of mean 256 tokens capped at 2048, paged allocation with 16-token blocks keeps at least 90% of allocated slots holding token state, while contiguous reservation at the 2048-token maximum keeps below 40%; raising the block size to 256 drops paged utilisation below 75%."
+tier = 0
+parameters = 0
+tokens = 25600000
+memory_gb = 0.5
+wall_hours = 0.05
+cost_usd = 0.0
+metric = "Fraction of allocated KV slots that hold token state, averaged over simulated time, for contiguous max-length reservation, power-of-two reservation and paged allocation at block sizes {8, 16, 32, 64, 128, 256}. Baseline: max-length reservation."
+does_not_show = "Memory utilisation only. It does not measure serving throughput or latency, the 20-26% attention-kernel slowdown that block indirection cost in the vLLM paper, copy-on-write sharing, or behaviour on real request traces; a synthetic length distribution can flatter or penalise any allocator."
+
+[[experiment]]
+id = "kern-triton-matmul-autotune"
+hypothesis = "On one rented Ampere-or-newer NVIDIA GPU, the Triton tutorial FP16 matmul kernel at 4096 x 4096, after triton.autotune, reaches at least 80% of torch.matmul throughput, and grouped block ordering (GROUP_SIZE_M=8) is at least 5% faster than row-major ordering (GROUP_SIZE_M=1) at the same block sizes."
+tier = 1
+parameters = 0
+tokens = 0
+memory_gb = 1.0
+wall_hours = 2.0
+cost_usd = 1.0
+metric = "TFLOP/s (2*M*N*K per call divided by median wall time, CUDA-synchronised, 100 repetitions) for square sizes 256 to 4096, for torch.matmul, the autotuned Triton kernel and the Triton kernel with GROUP_SIZE_M=1. Also record the chosen block sizes, num_warps and num_stages. Baseline: torch.matmul."
+does_not_show = "A consumer GPU has a different Tensor Core generation, memory bandwidth and cache size from the A100 used in the tutorial and from Hopper or Blackwell parts, so the ratio to the vendor library and the best configuration do not transfer. Reproducing a tutorial kernel is not evidence that we can beat a vendor GEMM."
+
+[[experiment]]
+id = "kern-triton-attention-vs-flash"
+hypothesis = "On one rented 24 GB NVIDIA GPU, at batch 2, 8 heads, head dimension 64, FP16, the flash-attn FlashAttention-2 forward pass is at least 3x faster than naive PyTorch attention at N=8192, and the Triton tutorial fused-attention kernel reaches at least 50% of the FlashAttention-2 throughput at the same shape; naive attention runs out of memory at N=32768 while both fused kernels complete."
+tier = 1
+parameters = 0
+tokens = 65536
+memory_gb = 24.0
+wall_hours = 3.0
+cost_usd = 1.5
+metric = "Forward TFLOP/s (4*N^2*d per head, halved under a causal mask, the convention stated in the FlashAttention-2 paper) and peak GPU memory for N in {1024, 2048, 4096, 8192, 16384, 32768}, causal and non-causal, for naive attention, torch scaled_dot_product_attention, flash-attn and the Triton tutorial kernel. Baseline: naive attention."
+does_not_show = "Forward pass only, one consumer GPU, FlashAttention-2 only: FlashAttention-3 needs Hopper and FlashAttention-4 targets Hopper and Blackwell, so this says nothing about warp specialisation, asynchronous Tensor Core instructions or FP8. Kernel-level TFLOP/s is not end-to-end training throughput."

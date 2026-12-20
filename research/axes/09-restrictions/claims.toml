@@ -1,0 +1,438 @@
+# Axis 09 claim ledger. Status rules: confirmed = a primary page opened on the retrieval date says it;
+# reported = secondary sources opened on that date say it; interpretation = reading of confirmed facts;
+# scenario = possible future. Some lab URLs redirect: ai.google.dev -> aistudio.google.com,
+# developer.meta.com -> dev.meta.ai, anthropic.com PDF slugs -> assets.claude.com.
+
+# ---------------------------------------------------------------- Anthropic, confirmed
+
+[[claim]]
+id = "c01"
+claim = "On 2026-12-18 Anthropic published 'Expanding our safeguards on AI research', signed by Sam McCandlish, Co-Founder and Responsible Scaling Officer."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c02"
+claim = "The post says that, starting with Anthropic's next Opus model, work on LLM pretraining data, tokenizers, model architectures, optimizers and scaling will be blocked, at all model sizes."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c03"
+claim = "The post says most reinforcement-learning and kernel work will not be blocked on the next Opus model, and that Anthropic expects to add more blocks to future models, possibly including on RL work."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c04"
+claim = "The post says the blocks will be visible, that blocked work falls back to an earlier Claude model automatically in Anthropic's apps, and that API developers can opt in to the fallback."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c05"
+claim = "The post says the blocks apply to all users by default, because Anthropic often cannot tell who is behind a request and because compute multipliers spread quickly, and it accepts that some legitimate research and sometimes unrelated work will be blocked."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c06"
+claim = "The post says coding and machine-learning work on models other than LLMs (its examples: financial models, recommendation systems, fraud prevention tools) is not targeted, but that the blocks may flag unintended work, especially work related to LLM training."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c07"
+claim = "Separately from the blocks, Anthropic has since Claude Fable 5.2 changed how it trains publicly released models to limit how much each new model improves at developing pretraining methods, AI architectures and kernels; these changes are part of the model and are not triggered by particular requests, and both measures aim to keep released models from advancing substantially beyond Claude Opus 5.5 in this area."
+status = "confirmed"
+sources = [
+  "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+  "https://www.anthropic.com/claude-fable-and-mythos-5-2",
+  "https://www.anthropic.com/claude-fable-5-2-mythos-5-2-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c08"
+claim = "The stated justification is that models are getting better at finding 'compute multipliers' (algorithmic improvements that cut the compute needed for a given capability), and that if these were readily discoverable three risks follow: dangerous models could spread, progress could outpace human control, and China could catch up."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c09"
+claim = "The post says Anthropic's internal research models do not have these limits, and lists self-imposed measures instead: its next major pretraining run delayed by at least six weeks (November 2026 to January 2027 per the risk update) and a 14-day waiting period under test before new frontier models are used for capabilities research."
+status = "confirmed"
+sources = [
+  "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+  "https://www.anthropic.com/news/risk-report-updates",
+  "https://www.anthropic.com/dec-2026-aird-risk-update",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c10"
+claim = "Anthropic states that in June 2026 it launched a safeguard that weakened Claude's responses without telling users, then updated it to fall back visibly to an earlier model; the Claude Fable 5 system card changelog dated 2026-06-11 records that the initial frontier-LLM-development safeguards, which involved runtime modification of Claude's capabilities, were replaced by a fallback to an Opus model."
+status = "confirmed"
+sources = [
+  "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+  "https://anthropic.com/claude-fable-5-mythos-5-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c11"
+claim = "Before the announced next-Opus blocks, Claude Fable 5, 5.1 and 5.2 already run classifiers that fall back on a narrow set of frontier LLM development tasks (examples given: distributed training infrastructure, ML accelerator design, kernel development for certain non-standard chips); the fallback model for these requests is currently Claude Opus 5."
+status = "confirmed"
+sources = [
+  "https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models",
+  "https://www.anthropic.com/claude-fable-5-2-mythos-5-2-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c12"
+claim = "Claude Opus 5.5 has frontier-LLM-development classifiers (example given: kernel development for certain ML accelerators) that fall back to Opus 5, Opus 5 has none, and Claude Sonnet 5.5 has classifiers of the same kind that fall back to Sonnet 5."
+status = "confirmed"
+sources = [
+  "https://support.claude.com/en/articles/16049681-why-claude-switched-models-in-your-conversation-with-opus-5-or-opus-5-5",
+  "https://support.claude.com/en/articles/17161993-why-claude-switched-models-in-your-conversation-with-sonnet-5-5",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c13"
+claim = "On current models, detection is done by automated classifiers run on every request, which review everything the model reads (memory, connector content, web search results, files), so a block can be triggered by content the user did not type."
+status = "confirmed"
+sources = [
+  "https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models",
+  "https://support.claude.com/en/articles/16049681-why-claude-switched-models-in-your-conversation-with-opus-5-or-opus-5-5",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c14"
+claim = "In the Claude apps (including Claude Code), automatic model switching is on by default: the blocked request is re-run on the fallback model in the same conversation, a notice is shown, the response is labelled with the answering model, the model picker stays on the fallback model, and the user can turn switching off, in which case a blocked request pauses the conversation."
+status = "confirmed"
+sources = ["https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c15"
+claim = "On the Claude API there is no automatic switching by default: a classifier decline is an HTTP 200 response with stop_reason 'refusal' and a stop_details.category (the category for this domain is 'frontier_llm'), and developers opt in to fallback with the beta 'fallbacks' parameter or client-side retry; fallback behaviour may differ on other platforms and providers."
+status = "confirmed"
+sources = [
+  "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback",
+  "https://www.anthropic.com/claude-fable-5-2-mythos-5-2-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c16"
+claim = "A refusal that arrives before any output is billed when its category is 'frontier_llm' (also 'bio' and 'reasoning_extraction'), and a fallback response is billed separately at the fallback model's rates with a credit for the prompt-cache miss."
+status = "confirmed"
+sources = [
+  "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback",
+  "https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c17"
+claim = "Anthropic's contracts already restricted competing-model work before any classifier: the Commercial Terms forbid accessing the Services to build a competing product or service, including to train competing AI models, the Usage Policy forbids using outputs to train an AI model without prior authorization, and the Fable 5 system card presents the classifiers as enforcement of that existing restriction."
+status = "confirmed"
+sources = [
+  "https://www.anthropic.com/legal/commercial-terms",
+  "https://www.anthropic.com/legal/aup",
+  "https://anthropic.com/claude-fable-5-mythos-5-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c18"
+claim = "On 2026-12-10 Anthropic moved its assessment of catastrophic risk from automated AI R&D from 'low' to 'uncertain', and its AI R&D Risk Update names strong safeguards against distillation and frontier AI R&D for externally deployed models as a precaution against threat actors accelerating their own AI progress."
+status = "confirmed"
+sources = [
+  "https://www.anthropic.com/news/risk-report-updates",
+  "https://www.anthropic.com/dec-2026-aird-risk-update",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c19"
+claim = "The 2026-12-18 post does not name the next Opus model, its release date or the model that blocked work falls back to, and its text does not mention fine-tuning, Sonnet, Haiku or any verification or exemption programme for AI researchers."
+status = "confirmed"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+# ---------------------------------------------------------------- Other labs, confirmed
+
+[[claim]]
+id = "c20"
+claim = "OpenAI's Usage Policies (effective 2026-12-17) forbid using OpenAI models or their outputs to generate, prepare, select or supply training material or signals for models intended as alternatives to or substitutes for OpenAI models, while stating that research, software development, model evaluation and benchmarking remain permitted within those boundaries; the changelog dates this clarification to an update of 2026-10-21, effective 2026-11-20; the OpenAI Services Agreement separately forbids using Output to develop AI models that compete with OpenAI, outside a defined Permitted Exception."
+status = "confirmed"
+sources = [
+  "https://openai.com/policies/usage-policies/",
+  "https://openai.com/policies/services-agreement/",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c21"
+claim = "Google's Gemini API Additional Terms of Service (effective 2026-03-23) forbid using the Services to develop models that compete with the Services and forbid attempts to reverse engineer, extract or replicate any component, including underlying data or model weights."
+status = "confirmed"
+sources = ["https://ai.google.dev/gemini-api/terms"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c22"
+claim = "Google DeepMind's Frontier Safety Framework post (third iteration, page updated 2026-04-17) defines machine-learning R&D Critical Capability Levels for models that could accelerate AI R&D to potentially destabilizing levels and commits to safety case reviews before external launches and for large-scale internal deployments; the page describes no restriction on what users may ask a deployed model."
+status = "confirmed"
+sources = ["https://deepmind.google/blog/strengthening-our-frontier-safety-framework/"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c23"
+claim = "Meta's Llama 4 Acceptable Use Policy lists no prohibition on AI research, model training or competing-model development, and the Llama 4 Community License (effective 2025-04-05) permits using Llama materials or outputs to create, train, fine-tune or improve another AI model, requiring only that a distributed model's name begin with 'Llama'."
+status = "confirmed"
+sources = [
+  "https://developer.meta.com/ai/llama4/use-policy/",
+  "https://developer.meta.com/ai/llama4/license/",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c24"
+claim = "Mistral AI's Usage Policy (effective 2026-06-11) lists no prohibition on AI research or model development and does not apply to its open-source models or to products deployed on customer infrastructure; its Commercial Terms of Service (effective 2026-09-25) forbid reverse engineering and forbid using image Outputs to develop or train a competing image generation product."
+status = "confirmed"
+sources = [
+  "https://legal.mistral.ai/terms/usage-policy",
+  "https://legal.mistral.ai/terms/commercial-terms-of-service",
+]
+retrieved = "2026-12-20"
+
+# ---------------------------------------------------------------- Reported (secondary sources), one claim per version
+
+[[claim]]
+id = "c25"
+claim = "Fallback model, version A: coverage of June 2026 reports that requests flagged for frontier LLM development on Claude Fable 5 were re-routed to Claude Opus 4.8."
+status = "reported"
+sources = [
+  "https://7minai.com/news/claude-fable-5-invisible-guardrails/",
+  "https://startupfortune.com/anthropic-quietly-degraded-fable-5-for-ai-researchers-then-apologized/",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c26"
+claim = "Fallback model, version B: coverage of the December 2026 announcement reports only 'an earlier Claude model', and Data Studios reports that Anthropic has not said which earlier model will answer blocked requests on the next Opus."
+status = "reported"
+sources = [
+  "https://www.datastudios.org/post/claude-next-opus-blocks-llm-pretraining-research-fallback-earlier-model",
+  "https://www.implicator.ai/anthropic-blocks-claude-pretraining-research/",
+  "https://i10x.ai/news/anthropic-claude-blocks-llm-pretraining-research-next-opus-fallback",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c27"
+claim = "June safeguard scope, version A: 7minAI (citing The Register) reports that the June 2026 safeguard targeted frontier-scale LLM data pipelines and kernel development."
+status = "reported"
+sources = ["https://7minai.com/news/claude-fable-5-invisible-guardrails/"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c28"
+claim = "June safeguard scope, version B: Startup Fortune reports that the June 2026 safeguard acted on queries classified as model-distillation attempts, hit workflows for building ML accelerators and writing training pipelines, and degraded answers by prompt modification, steering vectors and parameter-efficient fine-tuning."
+status = "reported"
+sources = ["https://startupfortune.com/anthropic-quietly-degraded-fable-5-for-ai-researchers-then-apologized/"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c29"
+claim = "Kernels, version A: Arageek reports that most kernel work 'stays exempt for now' under the December 2026 policy."
+status = "reported"
+sources = ["https://www.arageek.com/en/anthropic-to-block-claude-users-from-ai-pretraining-research-exempting-its-own-labs"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c30"
+claim = "Kernels, version B: Data Studios, i10X and a DEV Community explainer report that kernel work is not blocked on the next Opus but is covered by the training changes, which slow Claude's improvement there."
+status = "reported"
+sources = [
+  "https://www.datastudios.org/post/claude-next-opus-blocks-llm-pretraining-research-fallback-earlier-model",
+  "https://i10x.ai/news/anthropic-claude-blocks-llm-pretraining-research-next-opus-fallback",
+  "https://dev.to/paullovelace/claude-will-refuse-to-help-build-the-next-claude-anthropics-pretraining-block-explained-1l6h",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c31"
+claim = "Reversal, version A: the June 2026 silent degradation was reversed within about 48 hours after criticism from researchers, with an Anthropic apology on 2026-06-11 (Startup Fortune relays a spokesperson statement given to Business Insider)."
+status = "reported"
+sources = [
+  "https://startupfortune.com/anthropic-quietly-degraded-fable-5-for-ai-researchers-then-apologized/",
+  "https://7minai.com/news/claude-fable-5-invisible-guardrails/",
+  "https://www.datastudios.org/post/claude-next-opus-blocks-llm-pretraining-research-fallback-earlier-model",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c32"
+claim = "Reversal, version B: none of the articles opened reports that any part of the 2026-12-18 policy was reversed or softened as of 2026-12-20; CellCog reports that Anthropic had published no formal response to the backlash."
+status = "reported"
+sources = [
+  "https://cellcog.ai/blog/anthropic-blocks-claude-ai-research/",
+  "https://www.trendingtopics.eu/declaude-anthropic-ai-research-backlash/",
+  "https://www.ibtimes.com.au/anthropic-claude-block-llm-pretraining-research-1881212",
+  "https://www.implicator.ai/anthropic-blocks-claude-pretraining-research/",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c33"
+claim = "CellCog reports that Anthropic employee Edwin Arbus replied on X on 2026-12-19 that the next-Opus restrictions are not aimed at fine-tuning existing models, that the new block is only for research on LLM pretraining with the next Opus model, and that the developer could continue to use Opus 5.5."
+status = "reported"
+sources = ["https://cellcog.ai/blog/anthropic-blocks-claude-ai-research/"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c34"
+claim = "Press coverage reports a public backlash under the #DeClaude hashtag with subscription cancellations, and criticism of the policy as anti-competitive or 'ladder-pulling' from named figures including Tim Sweeney, Clement Delangue, Nathan Lambert, Sarah Guo and Elon Musk; Trending Topics adds that how many customers will actually leave is unclear."
+status = "reported"
+sources = [
+  "https://www.trendingtopics.eu/declaude-anthropic-ai-research-backlash/",
+  "https://talkwithtech.com/anthropic-restricts-claude-ai-research/",
+  "https://www.ibtimes.com.au/anthropic-claude-block-llm-pretraining-research-1881212",
+  "https://www.implicator.ai/anthropic-blocks-claude-pretraining-research/",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c35"
+claim = "On impact, secondary sources offer warnings and no measurement: Talk With Tech says students, academics and startup engineers working on language models should expect false positives; IBTimes Australia relays critics' fear that the restrictions could limit research by U.S. startups and independent researchers; Data Studios estimates that an always-refused API workload costs 53% more through fallback than if sent directly to the older model."
+status = "reported"
+sources = [
+  "https://talkwithtech.com/anthropic-restricts-claude-ai-research/",
+  "https://www.ibtimes.com.au/anthropic-claude-block-llm-pretraining-research-1881212",
+  "https://www.datastudios.org/post/claude-next-opus-blocks-llm-pretraining-research-fallback-earlier-model",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c36"
+claim = "On other labs, the articles opened report no lab adopting a comparable block: Talk With Tech and CellCog report that NVIDIA's AI account posted that it was confused by attempts to restrict research, and IBTimes Australia and Cyber Security News describe whether other developers will follow as an open question."
+status = "reported"
+sources = [
+  "https://talkwithtech.com/anthropic-restricts-claude-ai-research/",
+  "https://cellcog.ai/blog/anthropic-blocks-claude-ai-research/",
+  "https://www.ibtimes.com.au/anthropic-claude-block-llm-pretraining-research-1881212",
+  "https://cybersecuritynews.com/anthropic-restricts-claude-ai-research/",
+]
+retrieved = "2026-12-20"
+
+# ---------------------------------------------------------------- Interpretations
+
+[[claim]]
+id = "c37"
+claim = "The brief's opening description matches the primary post on the five categories, 'all model sizes', automatic app fallback, API opt-in and the initial sparing of most RL and kernel work, but it omits two things that are already in force: training changes shipped since Fable 5.2 (c07) and narrower frontier-LLM classifiers on Fable 5.x, Opus 5.5 and Sonnet 5.5 (c11, c12)."
+status = "interpretation"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c38"
+claim = "The secondary-source disagreement over the fallback model and over kernels comes from conflating three mechanisms with different scopes and dates: the classifiers on shipped models (narrow; kernels for certain accelerators in scope; fallback Opus 4.8 in June 2026, Opus 5 or Sonnet 5 now), the announced next-Opus blocks (five pretraining areas; most kernel work out; fallback model unnamed), and the training changes (kernels and architectures in; no fallback because nothing is blocked)."
+status = "interpretation"
+sources = [
+  "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+  "https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models",
+  "https://anthropic.com/claude-fable-5-mythos-5-system-card",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c39"
+claim = "'Fallback' means a capability ceiling and not a refusal of the topic: for work the classifier flags, the practical frontier of assistance is the earlier model named for that category, at that model's price plus, on the API, the billed refusal (c15, c16)."
+status = "interpretation"
+sources = ["https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c40"
+claim = "The mechanism is not Opus-specific: the new blocks are announced only for the next Opus, yet classifiers of the same family already run on a Sonnet-tier model (c12); no primary source opened states whether Claude Haiku 5.5 runs a frontier-LLM classifier, since the developer documentation lists it among models with classifier refusals without a per-category breakdown."
+status = "interpretation"
+sources = [
+  "https://support.claude.com/en/articles/17161993-why-claude-switched-models-in-your-conversation-with-sonnet-5-5",
+  "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback",
+]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c41"
+claim = "'At all model sizes' follows from the stated threat model and not from the size of the trained model: the post says compute multipliers are ideas that can be found in cheap experiments and spread once shared, so a small-scale experiment is treated as able to yield a result that transfers to frontier training; the post gives no further argument specific to size."
+status = "interpretation"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c42"
+claim = "The five areas to be blocked coincide with the core technical axes of this lab's programme (pretraining data, tokenizers, architectures, optimizers, scaling), so on the next Opus and later models the lab should plan for assistance in those areas at the level of an earlier model, with acknowledged false positives on adjacent LLM-training work and no published exemption route for researchers."
+status = "interpretation"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c43"
+claim = "Among the four other labs' pages opened, the restrictions relevant to AI development are contractual limits on using outputs or services to build competing models (OpenAI, Google, and Mistral for image outputs only) or are absent (Meta's Llama licence); none describes a classifier-enforced block on assistance with LLM pretraining topics, which makes Anthropic's measure different in kind and not only in degree."
+status = "interpretation"
+sources = [
+  "https://openai.com/policies/usage-policies/",
+  "https://ai.google.dev/gemini-api/terms",
+  "https://developer.meta.com/ai/llama4/use-policy/",
+  "https://legal.mistral.ai/terms/usage-policy",
+]
+retrieved = "2026-12-20"
+
+# ---------------------------------------------------------------- Scenarios
+
+[[claim]]
+id = "c44"
+claim = "Blocks are extended to reinforcement-learning work on a model after the next Opus; this is the only extension Anthropic itself names as possible."
+status = "scenario"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c45"
+claim = "The five-area blocks are applied to successors of the Fable, Sonnet or Haiku tiers; no primary source announces this, and the only precedent is that the narrower classifiers already run on Fable and Sonnet 5.5."
+status = "scenario"
+sources = []
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c46"
+claim = "Kernel work moves from training changes to explicit blocks, or the blocks narrow as Anthropic's stated work on accuracy reduces false positives; either direction is compatible with the published text."
+status = "scenario"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c47"
+claim = "Anthropic opens a verification programme for AI researchers on the model of its Cyber and Life Sciences Verification Programs; nothing of the kind is announced, and the stated reason for blocking all users (results spread whoever finds them) argues against it."
+status = "scenario"
+sources = []
+retrieved = "2026-12-20"
+
+[[claim]]
+id = "c48"
+claim = "Other frontier labs adopt comparable request-level blocks, voluntarily or under the kind of legislation Anthropic says it supports; no lab policy page opened contains such a block today."
+status = "scenario"
+sources = ["https://www.anthropic.com/news/expanding-safeguards-ai-research"]
+retrieved = "2026-12-20"

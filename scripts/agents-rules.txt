@@ -1,0 +1,14 @@
+One unit of work is one directory
+`uv` only
+stop and report blocked
+No config field has a default
+a violated bound raises
+Results are written once
+No silent fallback
+parity test
+Write the hypothesis and the expected number before the run
+Cite only keys that `scripts/verify-refs` resolved
+Never commit or push without the owner's explicit go
+Agents run tier 0 only
+Agents never publish
+read against `experiments/core-noise-floor/`

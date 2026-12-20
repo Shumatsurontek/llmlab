@@ -1,0 +1,71 @@
+[[experiment]]
+id = "tok-bpe-from-scratch"
+hypothesis = "A byte-level BPE trainer written in this repository produces the same 3,840 merges as the minbpe reference on the 1.1 MB tiny-shakespeare corpus (vocabulary 4,096), round-trips 100% of the corpus, and an incremental pair-count variant is at least 50 times faster than the naive rescan-per-merge loop."
+tier = 0
+parameters = 0
+tokens = 1115394
+memory_gb = 2.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Merge-list equality and encode equality against minbpe; decode(encode(x)) == x on the full corpus; trainer wall seconds, naive versus incremental, same machine."
+does_not_show = "Correctness and speed on 1 MB of English say nothing about the quality of the vocabulary for a model, about behaviour on multilingual or adversarial Unicode input, or about training on the multi-gigabyte corpora frontier tokenizers are fitted on."
+
+[[experiment]]
+id = "tok-bench-domains"
+hypothesis = "At vocabulary 8,192, removing pre-tokenization reduces the token count on Python, C++ and Rust source by at least 10% relative to a GPT-4-style regex, while changing the training mix from text-only to text-plus-code moves it by less than 6 percentage points."
+tier = 0
+parameters = 0
+tokens = 64000000
+memory_gb = 4.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Bytes per token, fertility, normalized sequence length against the byte baseline, encode MB/s and round-trip rate per tokenizer (byte, own BPE, SentencePiece BPE and Unigram, WordPiece, tiktoken as fixed reference) on eight 8 MB slices: French, English, Python, C++, Rust, mathematical expressions, JSON, multilingual."
+does_not_show = "Intrinsic metrics only: the literature reports that compression, fertility and parity do not reliably predict downstream model quality, so a ranking here is not a ranking of tokenizers for training; vocabulary 8,192 is 4 to 30 times smaller than production vocabularies."
+
+[[experiment]]
+id = "tok-vocab-sweep-bpb"
+hypothesis = "With 821,504 non-embedding parameters and 65.5 M token positions per run, BPE at vocabulary 1,024 reaches at least 5% lower validation bits per byte than the byte-level baseline, and at an equal number of training bytes that advantage shrinks below 2%; vocabulary 8,192 is worse than 1,024 in both arms."
+tier = 0
+parameters = 1870080
+tokens = 2359296000
+memory_gb = 2.0
+wall_hours = 3.5
+cost_usd = 0.0
+metric = "Validation bits per byte on a held-out split of a 100 MB corpus for vocabularies 256, 512, 1,024, 2,048, 4,096, 8,192, in an equal-token arm and an equal-byte arm, 3 seeds each, against the byte-level GPT baseline."
+does_not_show = "A sub-2 M-parameter model where the embedding table reaches 56% of the parameters cannot locate the optimal vocabulary of a billion-parameter model; published work reports the optimum grows with compute, so the sign of the effect may hold while the best size does not transfer."
+
+[[experiment]]
+id = "tok-digit-arithmetic"
+hypothesis = "On addition of two 7- to 9-digit integers, a model trained with right-to-left 3-digit number tokens reaches at least 10 points higher exact-match accuracy than the same model with left-to-right 3-digit tokens, and single-digit tokens land within 5 points of right-to-left."
+tier = 0
+parameters = 964864
+tokens = 294912000
+memory_gb = 2.0
+wall_hours = 0.3
+cost_usd = 0.0
+metric = "Exact-match accuracy on held-out synthetic additions by operand length, for three number tokenizations (single digit, left-to-right 3-digit, right-to-left 3-digit), 3 seeds, equal steps and non-embedding parameters."
+does_not_show = "A model trained from scratch on synthetic addition is not a pretrained LLM doing arithmetic in context; the published effect was measured at inference on GPT-3.5 and GPT-4 and narrowed with model scale, so a gap here does not predict its size at frontier scale."
+
+[[experiment]]
+id = "tok-multilingual-parity"
+hypothesis = "An English-only BPE at vocabulary 8,192 produces at least 30% more tokens on French than on parallel English text (parity at least 1.3), and a tokenizer trained on balanced English and French at the same vocabulary brings parity below 1.15 at the price of at most 10% more tokens on English."
+tier = 0
+parameters = 0
+tokens = 20000000
+memory_gb = 2.0
+wall_hours = 0.2
+cost_usd = 0.0
+metric = "Parity (token-count ratio on parallel sentences) and bytes per token per language, for English-only, French-only and balanced tokenizers at vocabularies 4,096, 8,192 and 16,384, with the byte-level encoding as reference."
+does_not_show = "Two closely related Latin-script languages understate the problem: the published disparities of up to 15 times involve other scripts and morphologies, and parity is an intrinsic metric that published work found not to predict downstream quality."
+
+[[experiment]]
+id = "tok-noise-robustness"
+hypothesis = "When 5% of validation characters are randomly substituted, the BPE-1,024 model's bits per byte rise by at least 1.5 times the absolute rise of the byte-level model trained on the same bytes."
+tier = 0
+parameters = 952576
+tokens = 393216000
+memory_gb = 2.0
+wall_hours = 0.4
+cost_usd = 0.0
+metric = "Increase in validation bits per byte and in token count at character-substitution rates 0, 1, 2, 5 and 10%, byte-level versus BPE-1,024 models at equal training bytes, 3 seeds."
+does_not_show = "Uniform random substitutions are not natural typos, and a 1 M-parameter model has little capacity to recover from noise; larger subword models trained on noisy web text may close a gap that appears here."

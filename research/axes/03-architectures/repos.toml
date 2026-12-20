@@ -1,0 +1,27 @@
+[[repo]]
+key = "x-transformers"
+url = "https://github.com/lucidrains/x-transformers"
+license = "MIT"
+openness = ["code"]
+why = "Pure-PyTorch Transformer with switches for rotary and ALiBi positions, grouped key-value heads and pre/post normalisation; the readable reference to check the lab's own variants against."
+
+[[repo]]
+key = "mamba"
+url = "https://github.com/state-spaces/mamba"
+license = "Apache-2.0"
+openness = ["code", "weights"]
+why = "Official Mamba, Mamba-2 and Mamba-3 blocks and released checkpoints; its README lists Linux as a core requirement and CUDA for the fused selective scan, so tier 0 ports the mathematics instead of depending on it."
+
+[[repo]]
+key = "flash-linear-attention"
+url = "https://github.com/fla-org/flash-linear-attention"
+license = "MIT"
+openness = ["code", "training-code"]
+why = "One library with Triton kernels and model definitions for retention, gated linear attention, delta-rule and Mamba-2 layers; the reference for chunkwise-parallel training of linear recurrences at tier 1."
+
+[[repo]]
+key = "deepseek-v3"
+url = "https://github.com/deepseek-ai/DeepSeek-V3"
+license = "MIT (code); DeepSeek Model Agreement (weights)"
+openness = ["code", "weights"]
+why = "The single file inference/model.py holds runnable reference classes for MLA, the expert gate and the shared-plus-routed MoE layer, which is the shortest path from the DeepSeek-V2 equations to code."

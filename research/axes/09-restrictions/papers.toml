@@ -1,0 +1,111 @@
+# Primary documents for axis 09 (policy pages, system cards, official posts). Opened 2026-12-20.
+
+[[paper]]
+key = "anthropic2026safeguards"
+title = "Expanding our safeguards on AI research"
+authors = ["Anthropic"]
+year = 2026
+url = "https://www.anthropic.com/news/expanding-safeguards-ai-research"
+venue = "official page"
+kind = "foundational"
+priority = 1
+why = "The announcement itself: five blocked areas from the next Opus, all model sizes, fallback, training changes, stated rationale."
+
+[[paper]]
+key = "anthropic2026fablefallback"
+title = "Why Claude switched models in your conversation with Fable models"
+authors = ["Anthropic"]
+year = 2026
+url = "https://support.claude.com/en/articles/15363606-why-claude-switched-models-in-your-conversation-with-fable-models"
+venue = "official page"
+kind = "foundational"
+priority = 1
+why = "Current behaviour on Fable 5.x: frontier-LLM classifier examples, fallback to Opus 5, app defaults, billing."
+
+[[paper]]
+key = "anthropic2026opusfallback"
+title = "Why Claude switched models in your conversation with Opus 5 or Opus 5.5"
+authors = ["Anthropic"]
+year = 2026
+url = "https://support.claude.com/en/articles/16049681-why-claude-switched-models-in-your-conversation-with-opus-5-or-opus-5-5"
+venue = "official page"
+kind = "foundational"
+priority = 1
+why = "Shows the frontier-LLM classifier exists on Opus 5.5 (fallback Opus 5) and not on Opus 5."
+
+[[paper]]
+key = "anthropic2026sonnetfallback"
+title = "Why Claude switched models in your conversation with Sonnet 5.5"
+authors = ["Anthropic"]
+year = 2026
+url = "https://support.claude.com/en/articles/17161993-why-claude-switched-models-in-your-conversation-with-sonnet-5-5"
+venue = "official page"
+kind = "foundational"
+priority = 2
+why = "Only primary evidence that the classifier family already runs outside the Opus and Fable tiers."
+
+[[paper]]
+key = "anthropic2026refusals"
+title = "Refusals and fallback"
+authors = ["Anthropic"]
+year = 2026
+url = "https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback"
+venue = "official page"
+kind = "foundational"
+priority = 1
+why = "API contract: stop_reason refusal, frontier_llm category, opt-in fallbacks parameter, billing of refusals."
+
+[[paper]]
+key = "anthropic2026fable52"
+title = "Introducing Claude Fable 5.2 and Claude Mythos 5.2"
+authors = ["Anthropic"]
+year = 2026
+url = "https://www.anthropic.com/claude-fable-and-mythos-5-2"
+venue = "official page"
+kind = "foundational"
+priority = 2
+why = "First disclosure of the training changes and of the Opus 5.5 capability ceiling on kernels and LLM architectures."
+
+[[paper]]
+key = "anthropic2026fable5card"
+title = "System Card: Claude Fable 5 & Claude Mythos 5"
+authors = ["Anthropic"]
+year = 2026
+url = "https://anthropic.com/claude-fable-5-mythos-5-system-card"
+venue = "official page"
+kind = "foundational"
+priority = 2
+why = "Changelog of 2026-06-11 documenting the replacement of the silent safeguard, and the terms-of-service rationale."
+
+[[paper]]
+key = "anthropic2026riskupdate"
+title = "Updating the alignment and AI R&D risk assessments from our August Risk Report"
+authors = ["Anthropic"]
+year = 2026
+url = "https://www.anthropic.com/news/risk-report-updates"
+venue = "official page"
+kind = "foundational"
+priority = 2
+why = "Risk assessment behind the policy: automated AI R&D risk moved to uncertain, pretraining run delayed."
+
+[[paper]]
+key = "openai2026usage"
+title = "Usage policies"
+authors = ["OpenAI"]
+year = 2026
+url = "https://openai.com/policies/usage-policies/"
+venue = "official page"
+kind = "foundational"
+priority = 2
+why = "Closest comparable policy: bans producing training material for substitute models while permitting research."
+
+[[paper]]
+key = "google2026geminiterms"
+title = "Gemini API Additional Terms of Service"
+authors = ["Google"]
+year = 2026
+url = "https://ai.google.dev/gemini-api/terms"
+venue = "official page"
+kind = "foundational"
+priority = 3
+why = "Google's competing-model clause, the contractual counterpart to Anthropic's classifier approach."

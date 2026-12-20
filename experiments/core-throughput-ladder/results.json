@@ -1,0 +1,151 @@
+{
+  "schema_version": 2,
+  "experiment": "core-throughput-ladder",
+  "kind": "train",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T15:19:26+00:00",
+  "runs": [
+    {
+      "name": "p0.85m-d128-l4",
+      "overrides": {
+        "model.d_model": 128,
+        "model.n_layers": 4,
+        "model.n_heads": 4
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 60,
+        "tokens_seen": 983040,
+        "wall_seconds": 2.278,
+        "tokens_per_second": 431469.0,
+        "train_tokens_per_second": 439042.2,
+        "steady_tokens_per_second": 491407.9,
+        "last_train_loss_nats": 2.696633815765381,
+        "val_loss_nats": 2.7222321033477783,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 3.927350755648572,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 60,
+          "train_loss": 2.696633815765381,
+          "val_loss": 2.7222321033477783
+        }
+      ]
+    },
+    {
+      "name": "p4.9m-d256-l6",
+      "overrides": {
+        "model.d_model": 256,
+        "model.n_layers": 6,
+        "model.n_heads": 8
+      },
+      "metrics": {
+        "parameters": 4856320,
+        "steps": 60,
+        "tokens_seen": 983040,
+        "wall_seconds": 6.137,
+        "tokens_per_second": 160180.4,
+        "train_tokens_per_second": 163391.7,
+        "steady_tokens_per_second": 172403.7,
+        "last_train_loss_nats": 2.5180108547210693,
+        "val_loss_nats": 2.539353132247925,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 3.663512170959937,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 3453665280
+      },
+      "history": [
+        {
+          "step": 60,
+          "train_loss": 2.5180108547210693,
+          "val_loss": 2.539353132247925
+        }
+      ]
+    },
+    {
+      "name": "p25m-d512-l8",
+      "overrides": {
+        "model.d_model": 512,
+        "model.n_layers": 8,
+        "model.n_heads": 8
+      },
+      "metrics": {
+        "parameters": 25445376,
+        "steps": 60,
+        "tokens_seen": 983040,
+        "wall_seconds": 18.188,
+        "tokens_per_second": 54050.2,
+        "train_tokens_per_second": 55184.4,
+        "steady_tokens_per_second": 57293.4,
+        "last_train_loss_nats": 2.536407709121704,
+        "val_loss_nats": 2.5489978790283203,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 3.6774265993106434,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 10090708992
+      },
+      "history": [
+        {
+          "step": 60,
+          "train_loss": 2.536407709121704,
+          "val_loss": 2.5489978790283203
+        }
+      ]
+    },
+    {
+      "name": "p85m-d768-l12",
+      "overrides": {
+        "model.d_model": 768,
+        "model.n_layers": 12,
+        "model.n_heads": 12
+      },
+      "metrics": {
+        "parameters": 85366272,
+        "steps": 60,
+        "tokens_seen": 983040,
+        "wall_seconds": 55.379,
+        "tokens_per_second": 17751.1,
+        "train_tokens_per_second": 18154.2,
+        "steady_tokens_per_second": 17882.6,
+        "last_train_loss_nats": 2.619838237762451,
+        "val_loss_nats": 2.6397265195846558,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 3.808320359107866,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 16938778624
+      },
+      "history": [
+        {
+          "step": 60,
+          "train_loss": 2.619838237762451,
+          "val_loss": 2.6397265195846558
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "device": "mps",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "01b4eb7195b66fd5b6a923caece590c28d01b12df80bba9e1f5b369569b7f7d0",
+    "experiment_code": "c8c98658f623783d973a26a1cf427ca39ae1a8590ae33410f243637fb2560341",
+    "config": "d7af19689347155d8ef6b763d4afa9fcee5d5cb173d8f6df150c45d1648b4375",
+    "lockfile": "cb5c40fcb9ad83c129063b2d135717eef412c0b0eb0695f2758902460623088f"
+  }
+}

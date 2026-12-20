@@ -1,0 +1,132 @@
+[[paper]]
+key = "schulman2017proximal"
+title = "Proximal Policy Optimization Algorithms"
+authors = ["Schulman", "Wolski", "Dhariwal", "Radford", "Klimov"]
+year = 2017
+arxiv = "1707.06347"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 1
+why = "Defines the clipped surrogate objective that RLHF-PPO and GRPO both reuse; every on-policy experiment in this axis implements its ratio, clip and advantage."
+
+[[paper]]
+key = "ouyang2022training"
+title = "Training language models to follow instructions with human feedback"
+authors = ["Ouyang", "Wu", "Jiang", "Almeida", "Wainwright", "Mishkin", "Zhang", "Agarwal"]
+year = 2022
+arxiv = "2203.02155"
+venue = "NeurIPS 2022"
+kind = "foundational"
+priority = 1
+why = "The reference RLHF pipeline (SFT, pairwise reward model, PPO with a per-token KL penalty) and the only source here that reports post-training cost relative to pretraining."
+
+[[paper]]
+key = "rafailov2023direct"
+title = "Direct Preference Optimization: Your Language Model is Secretly a Reward Model"
+authors = ["Rafailov", "Sharma", "Mitchell", "Ermon", "Manning", "Finn"]
+year = 2023
+arxiv = "2305.18290"
+venue = "NeurIPS 2023"
+kind = "foundational"
+priority = 1
+why = "Derives the closed-form optimum of KL-regularised reward maximisation and turns RLHF into an offline classification loss; the offline baseline for every comparison in the backlog."
+
+[[paper]]
+key = "azar2023general"
+title = "A General Theoretical Paradigm to Understand Learning from Human Preferences"
+authors = ["Gheshlaghi Azar", "Rowland", "Piot", "Guo", "Calandriello", "Valko", "Munos"]
+year = 2023
+arxiv = "2310.12036"
+venue = "AISTATS 2024"
+kind = "foundational"
+priority = 2
+why = "Introduces IPO and shows DPO's regularisation vanishes under deterministic preferences, which is exactly the regime of verifier-labelled pairs this lab will generate."
+
+[[paper]]
+key = "ethayarajh2024kto"
+title = "KTO: Model Alignment as Prospect Theoretic Optimization"
+authors = ["Ethayarajh", "Xu", "Muennighoff", "Jurafsky", "Kiela"]
+year = 2024
+arxiv = "2402.01306"
+venue = "ICML 2024"
+kind = "recent"
+priority = 2
+why = "Learns from a binary desirable/undesirable signal instead of pairs, so a pass/fail verifier feeds it directly without constructing preference pairs."
+
+[[paper]]
+key = "shao2024deepseekmath"
+title = "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models"
+authors = ["Shao", "Wang", "Zhu", "Xu", "Song", "Bi", "Zhang", "Zhang"]
+year = 2024
+arxiv = "2402.03300"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 1
+why = "Introduces GRPO and a unified gradient-coefficient view of SFT, rejection-sampling fine-tuning, DPO, PPO and GRPO, which is the template for this lab's same-budget comparison."
+
+[[paper]]
+key = "guo2025deepseek"
+title = "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning"
+authors = ["Guo", "Yang", "Zhang", "Song", "Wang", "Zhu", "Xu"]
+year = 2025
+arxiv = "2501.12948"
+doi = "10.1038/s41586-025-09422-z"
+venue = "Nature 645, 633-638 (2025)"
+kind = "recent"
+priority = 1
+why = "Shows GRPO with rule-based (verifiable) rewards alone raises reasoning accuracy at scale, and reports that neural reward models and process reward models were abandoned because of reward hacking."
+
+[[paper]]
+key = "bai2022constitutional"
+title = "Constitutional AI: Harmlessness from AI Feedback"
+authors = ["Bai", "Kadavath", "Kundu", "Askell", "Kernion", "Jones", "Chen", "Goldie"]
+year = 2022
+arxiv = "2212.08073"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 2
+why = "Defines RLAIF: a preference model trained on AI-generated comparisons replaces human labels as the RL reward, with a written list of principles as the only human input."
+
+[[paper]]
+key = "lightman2023lets"
+title = "Let's Verify Step by Step"
+authors = ["Lightman", "Kosaraju", "Burda", "Edwards", "Baker", "Lee", "Leike", "Schulman"]
+year = 2023
+arxiv = "2305.20050"
+venue = "ICLR 2024"
+kind = "foundational"
+priority = 2
+why = "The controlled comparison of process and outcome reward models as rerankers of a fixed generator; defines the PRM solution score used in the process-reward experiment."
+
+[[paper]]
+key = "xu2024is"
+title = "Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study"
+authors = ["Xu", "Fu", "Gao", "Ye", "Liu", "Mei", "Wang", "Yu"]
+year = 2024
+arxiv = "2404.10719"
+venue = "ICML 2024"
+kind = "controversy"
+priority = 1
+why = "Argues DPO can exploit out-of-distribution responses and isolates the three PPO ingredients that decide its performance; the direct source for the question of when DPO can replace PPO."
+
+[[paper]]
+key = "gao2022scaling"
+title = "Scaling Laws for Reward Model Overoptimization"
+authors = ["Gao", "Schulman", "Hilton"]
+year = 2022
+arxiv = "2210.10760"
+venue = "ICML 2023"
+kind = "foundational"
+priority = 1
+why = "Measures reward hacking with a gold/proxy reward-model setup and gives the best-of-n KL formula; the lab's overoptimisation experiment copies its protocol with an exact verifier as gold reward."
+
+[[paper]]
+key = "liu2025understanding"
+title = "Understanding R1-Zero-Like Training: A Critical Perspective"
+authors = ["Liu", "Chen", "Li", "Qi", "Pang", "Du", "Lee", "Lin"]
+year = 2025
+arxiv = "2503.20783"
+venue = "arXiv preprint"
+kind = "controversy"
+priority = 1
+why = "Shows GRPO's length and standard-deviation normalisations bias the gradient and that base-model and template choices confound reported RL gains; source of the Dr. GRPO ablation."

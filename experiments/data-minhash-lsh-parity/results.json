@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "experiment": "data-minhash-lsh-parity",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T15:21:49+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "levels": [
+          {
+            "layout": "random",
+            "similarity": 0.7,
+            "pairs": 5000,
+            "flag_rate": 0.5586,
+            "flag_rate_closed_form": 0.5645040423914174,
+            "flag_rate_abs_error": 0.005904042391417397,
+            "flag_rate_standard_error": 0.007011978729505193,
+            "estimate_mean": 0.6992660714285713,
+            "estimate_bias": -0.0007339285714286214,
+            "estimate_rmse": 0.04304679021668379,
+            "estimate_rmse_closed_form": 0.04330127018922193,
+            "estimate_rmse_ratio": 0.9941230367740694
+          },
+          {
+            "layout": "random",
+            "similarity": 0.75,
+            "pairs": 5000,
+            "flag_rate": 0.7894,
+            "flag_rate_closed_form": 0.7716335687619111,
+            "flag_rate_abs_error": 0.017766431238088853,
+            "flag_rate_standard_error": 0.005936584949643491,
+            "estimate_mean": 0.7495535714285714,
+            "estimate_bias": -0.00044642857142862535,
+            "estimate_rmse": 0.04045342497041177,
+            "estimate_rmse_closed_form": 0.04091585441924857,
+            "estimate_rmse_ratio": 0.9886980375846861
+          },
+          {
+            "layout": "random",
+            "similarity": 0.8,
+            "pairs": 5000,
+            "flag_rate": 0.9206,
+            "flag_rate_closed_form": 0.9235475586325811,
+            "flag_rate_abs_error": 0.0029475586325811154,
+            "flag_rate_standard_error": 0.0037578575166278003,
+            "estimate_mean": 0.7998714285714287,
+            "estimate_bias": -0.00012857142857136683,
+            "estimate_rmse": 0.03745456431137735,
+            "estimate_rmse_closed_form": 0.03779644730092272,
+            "estimate_rmse_ratio": 0.9909546263217965
+          },
+          {
+            "layout": "random",
+            "similarity": 0.85,
+            "pairs": 5000,
+            "flag_rate": 0.9878,
+            "flag_rate_closed_form": 0.9883656759977398,
+            "flag_rate_abs_error": 0.0005656759977398229,
+            "flag_rate_standard_error": 0.0015165069407866616,
+            "estimate_mean": 0.8500857142857141,
+            "estimate_bias": 8.571428571413353e-05,
+            "estimate_rmse": 0.033465067074274844,
+            "estimate_rmse_closed_form": 0.0337400779065914,
+            "estimate_rmse_ratio": 0.9918491346381026
+          },
+          {
+            "layout": "consecutive",
+            "similarity": 0.7,
+            "pairs": 5000,
+            "flag_rate": 0.2416,
+            "flag_rate_closed_form": 0.5645040423914174,
+            "flag_rate_abs_error": 0.32290404239141735,
+            "flag_rate_standard_error": 0.007011978729505193,
+            "estimate_mean": 0.6181196428571429,
+            "estimate_bias": -0.08188035714285702,
+            "estimate_rmse": 0.09298800874525788,
+            "estimate_rmse_closed_form": 0.04330127018922193,
+            "estimate_rmse_ratio": 2.1474660752192767
+          },
+          {
+            "layout": "consecutive",
+            "similarity": 0.75,
+            "pairs": 5000,
+            "flag_rate": 0.4416,
+            "flag_rate_closed_form": 0.7716335687619111,
+            "flag_rate_abs_error": 0.33003356876191114,
+            "flag_rate_standard_error": 0.005936584949643491,
+            "estimate_mean": 0.6728,
+            "estimate_bias": -0.07720000000000005,
+            "estimate_rmse": 0.08838834764831845,
+            "estimate_rmse_closed_form": 0.04091585441924857,
+            "estimate_rmse_ratio": 2.160246899469287
+          },
+          {
+            "layout": "consecutive",
+            "similarity": 0.8,
+            "pairs": 5000,
+            "flag_rate": 0.6802,
+            "flag_rate_closed_form": 0.9235475586325811,
+            "flag_rate_abs_error": 0.24334755863258106,
+            "flag_rate_standard_error": 0.0037578575166278003,
+            "estimate_mean": 0.7312910714285714,
+            "estimate_bias": -0.06870892857142863,
+            "estimate_rmse": 0.079522991958301,
+            "estimate_rmse_closed_form": 0.03779644730092272,
+            "estimate_rmse_ratio": 2.1039806023345378
+          },
+          {
+            "layout": "consecutive",
+            "similarity": 0.85,
+            "pairs": 5000,
+            "flag_rate": 0.866,
+            "flag_rate_closed_form": 0.9883656759977398,
+            "flag_rate_abs_error": 0.12236567599773984,
+            "flag_rate_standard_error": 0.0015165069407866616,
+            "estimate_mean": 0.77845,
+            "estimate_bias": -0.07155,
+            "estimate_rmse": 0.08157228076862823,
+            "estimate_rmse_closed_form": 0.0337400779065914,
+            "estimate_rmse_ratio": 2.4176672322588924
+          }
+        ],
+        "wall_seconds": 2.905
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "cpu",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "01b4eb7195b66fd5b6a923caece590c28d01b12df80bba9e1f5b369569b7f7d0",
+    "experiment_code": "123b0e3a9aebd3852f52b1a44ed83230acbb957301ce7688b5d4315eb6f0176b",
+    "config": "166182e8589a3e9dc552407050589b79ba5db2f78de92545e44fc23a3eaddf77",
+    "lockfile": "cb5c40fcb9ad83c129063b2d135717eef412c0b0eb0695f2758902460623088f"
+  }
+}

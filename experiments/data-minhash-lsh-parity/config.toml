@@ -1,0 +1,16 @@
+experiment = "data-minhash-lsh-parity"
+kind = "script"
+tier = 0
+uses_accelerator = false
+seed = 20261220
+max_wall_seconds = 300.0
+
+[params]
+num_hashes = 112
+bands = 14
+rows = 8
+union_size = 200
+intersections = [140, 150, 160, 170]
+pairs_per_level = 5000
+pairs_per_hash_family = 500
+layouts = ["random", "consecutive"]

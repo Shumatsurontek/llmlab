@@ -1,0 +1,220 @@
+{
+  "schema_version": 2,
+  "experiment": "arch-rope-vs-learned",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T16:06:02+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "self_checks": [
+          "rotation_matches_complex_multiplication",
+          "rotation_preserves_norm_and_is_identity_at_position_zero",
+          "scores_depend_only_on_relative_position",
+          "model_is_causal_and_translation_invariant",
+          "shared_weights_start_equal_to_the_baseline"
+        ],
+        "arm_runs": [
+          {
+            "arm": "learned",
+            "seed": 1,
+            "parameters": 854272,
+            "val_loss_nats": 1.548378586769104,
+            "val_bits_per_byte": 2.2338381085504477,
+            "trained_length_second_half_nats": 1.5407292527379468,
+            "double_length_first_half_nats": null,
+            "double_length_second_half_nats": null,
+            "wall_seconds": 34.619,
+            "steady_tokens_per_second": 485040.5,
+            "history": [
+              [
+                250,
+                2.1235044300556183
+              ],
+              [
+                500,
+                1.725365899503231
+              ],
+              [
+                750,
+                1.5975121930241585
+              ],
+              [
+                1000,
+                1.548378586769104
+              ]
+            ]
+          },
+          {
+            "arm": "learned",
+            "seed": 2,
+            "parameters": 854272,
+            "val_loss_nats": 1.537118412554264,
+            "val_bits_per_byte": 2.2175931110511526,
+            "trained_length_second_half_nats": 1.5246869329130277,
+            "double_length_first_half_nats": null,
+            "double_length_second_half_nats": null,
+            "wall_seconds": 34.408,
+            "steady_tokens_per_second": 486337.9,
+            "history": [
+              [
+                250,
+                2.1965071707963943
+              ],
+              [
+                500,
+                1.76281076669693
+              ],
+              [
+                750,
+                1.5990762934088707
+              ],
+              [
+                1000,
+                1.537118412554264
+              ]
+            ]
+          },
+          {
+            "arm": "learned",
+            "seed": 3,
+            "parameters": 854272,
+            "val_loss_nats": 1.566701926290989,
+            "val_bits_per_byte": 2.260273099611196,
+            "trained_length_second_half_nats": 1.555640601203777,
+            "double_length_first_half_nats": null,
+            "double_length_second_half_nats": null,
+            "wall_seconds": 34.458,
+            "steady_tokens_per_second": 485697.9,
+            "history": [
+              [
+                250,
+                2.203729584813118
+              ],
+              [
+                500,
+                1.755752108991146
+              ],
+              [
+                750,
+                1.6097286194562912
+              ],
+              [
+                1000,
+                1.566701926290989
+              ]
+            ]
+          },
+          {
+            "arm": "rope",
+            "seed": 1,
+            "parameters": 821504,
+            "val_loss_nats": 1.5039287358522415,
+            "val_bits_per_byte": 2.1697105290644365,
+            "trained_length_second_half_nats": 1.488675520871766,
+            "double_length_first_half_nats": 1.50146076065721,
+            "double_length_second_half_nats": 2.4301479113200912,
+            "wall_seconds": 41.295,
+            "steady_tokens_per_second": 407461.0,
+            "history": [
+              [
+                250,
+                1.805341511964798
+              ],
+              [
+                500,
+                1.6119087189435959
+              ],
+              [
+                750,
+                1.5216581299901009
+              ],
+              [
+                1000,
+                1.5039287358522415
+              ]
+            ]
+          },
+          {
+            "arm": "rope",
+            "seed": 2,
+            "parameters": 821504,
+            "val_loss_nats": 1.5081039816141129,
+            "val_bits_per_byte": 2.175734135419581,
+            "trained_length_second_half_nats": 1.4932417846575845,
+            "double_length_first_half_nats": 1.5060315857990645,
+            "double_length_second_half_nats": 2.5205066240159795,
+            "wall_seconds": 41.295,
+            "steady_tokens_per_second": 405843.6,
+            "history": [
+              [
+                250,
+                1.824124000966549
+              ],
+              [
+                500,
+                1.6215997636318207
+              ],
+              [
+                750,
+                1.5358621627092361
+              ],
+              [
+                1000,
+                1.5081039816141129
+              ]
+            ]
+          },
+          {
+            "arm": "rope",
+            "seed": 3,
+            "parameters": 821504,
+            "val_loss_nats": 1.4924776181578636,
+            "val_bits_per_byte": 2.153190058354122,
+            "trained_length_second_half_nats": 1.477836490579648,
+            "double_length_first_half_nats": 1.4920254239550559,
+            "double_length_second_half_nats": 2.1948404254362686,
+            "wall_seconds": 41.352,
+            "steady_tokens_per_second": 405002.5,
+            "history": [
+              [
+                250,
+                1.807984672486782
+              ],
+              [
+                500,
+                1.59367436170578
+              ],
+              [
+                750,
+                1.5104128047823906
+              ],
+              [
+                1000,
+                1.4924776181578636
+              ]
+            ]
+          }
+        ],
+        "wall_seconds": 231.527
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "accelerator",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "1b458c8987af67177d0ae0739c93be92d817462b895ab67c4eb61ebb26f96307",
+    "experiment_code": "ea4206085d5cc76fa9d5f1097453f7e25ac01e5e63e3862660a0b52b741c4c5e",
+    "config": "7ebc9dae61252e9151c1ece1aa2a07728b3c7d835111d973e2214934c4666cc7",
+    "lockfile": "cb5c40fcb9ad83c129063b2d135717eef412c0b0eb0695f2758902460623088f"
+  }
+}

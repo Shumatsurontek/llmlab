@@ -1,0 +1,122 @@
+{
+  "azar2023general": {
+    "status": "verified",
+    "identifier": "arxiv:2310.12036",
+    "title": "A General Theoretical Paradigm to Understand Learning from Human Preferences",
+    "resolved": "A General Theoretical Paradigm to Understand Learning from Human Preferences",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "bai2022constitutional": {
+    "status": "verified",
+    "identifier": "arxiv:2212.08073",
+    "title": "Constitutional AI: Harmlessness from AI Feedback",
+    "resolved": "Constitutional AI: Harmlessness from AI Feedback",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "ethayarajh2024kto": {
+    "status": "verified",
+    "identifier": "arxiv:2402.01306",
+    "title": "KTO: Model Alignment as Prospect Theoretic Optimization",
+    "resolved": "KTO: Model Alignment as Prospect Theoretic Optimization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "gao2022scaling": {
+    "status": "verified",
+    "identifier": "arxiv:2210.10760",
+    "title": "Scaling Laws for Reward Model Overoptimization",
+    "resolved": "Scaling Laws for Reward Model Overoptimization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "guo2025deepseek": {
+    "status": "verified",
+    "identifier": "arxiv:2501.12948",
+    "title": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",
+    "resolved": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "lightman2023lets": {
+    "status": "verified",
+    "identifier": "arxiv:2305.20050",
+    "title": "Let's Verify Step by Step",
+    "resolved": "Let's Verify Step by Step",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "liu2025understanding": {
+    "status": "verified",
+    "identifier": "arxiv:2503.20783",
+    "title": "Understanding R1-Zero-Like Training: A Critical Perspective",
+    "resolved": "Understanding R1-Zero-Like Training: A Critical Perspective",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "nano-aha-moment": {
+    "status": "verified",
+    "identifier": "url:https://github.com/McGill-NLP/nano-aha-moment",
+    "title": "https://github.com/McGill-NLP/nano-aha-moment",
+    "resolved": "McGill-NLP/nano-aha-moment",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "ouyang2022training": {
+    "status": "verified",
+    "identifier": "arxiv:2203.02155",
+    "title": "Training language models to follow instructions with human feedback",
+    "resolved": "Training language models to follow instructions with human feedback",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "rafailov2023direct": {
+    "status": "verified",
+    "identifier": "arxiv:2305.18290",
+    "title": "Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+    "resolved": "Direct Preference Optimization: Your Language Model is Secretly a Reward Model",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "schulman2017proximal": {
+    "status": "verified",
+    "identifier": "arxiv:1707.06347",
+    "title": "Proximal Policy Optimization Algorithms",
+    "resolved": "Proximal Policy Optimization Algorithms",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "shao2024deepseekmath": {
+    "status": "verified",
+    "identifier": "arxiv:2402.03300",
+    "title": "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models",
+    "resolved": "DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "trl": {
+    "status": "verified",
+    "identifier": "url:https://github.com/huggingface/trl",
+    "title": "https://github.com/huggingface/trl",
+    "resolved": "huggingface/trl",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "verifiers": {
+    "status": "verified",
+    "identifier": "url:https://github.com/PrimeIntellect-ai/verifiers",
+    "title": "https://github.com/PrimeIntellect-ai/verifiers",
+    "resolved": "PrimeIntellect-ai/verifiers",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "verl": {
+    "status": "verified",
+    "identifier": "url:https://github.com/verl-project/verl",
+    "title": "https://github.com/verl-project/verl",
+    "resolved": "verl-project/verl",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "xu2024is": {
+    "status": "verified",
+    "identifier": "arxiv:2404.10719",
+    "title": "Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study",
+    "resolved": "Is DPO Superior to PPO for LLM Alignment? A Comprehensive Study",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  }
+}

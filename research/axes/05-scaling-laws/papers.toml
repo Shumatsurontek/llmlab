@@ -1,0 +1,131 @@
+[[paper]]
+key = "kaplan2020scaling"
+title = "Scaling Laws for Neural Language Models"
+authors = ["Kaplan", "McCandlish", "Henighan"]
+year = 2020
+arxiv = "2001.08361"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 1
+why = "Established that test loss follows power laws in non-embedding parameters, dataset size and compute, and derived a compute-optimal allocation; it is the functional form and the vocabulary every later study, and this lab's fits, start from."
+
+[[paper]]
+key = "hoffmann2022training"
+title = "Training Compute-Optimal Large Language Models"
+authors = ["Hoffmann", "Borgeaud", "Mensch"]
+year = 2022
+arxiv = "2203.15556"
+venue = "NeurIPS 2022"
+kind = "foundational"
+priority = 1
+why = "Introduced the additive loss form E + A/N^alpha + B/D^beta and three estimation procedures showing parameters and tokens should grow about equally with compute; the lab's scaling grid reuses its IsoFLOP and parametric-fit protocol."
+
+[[paper]]
+key = "besiroglu2024chinchilla"
+title = "Chinchilla Scaling: A replication attempt"
+authors = ["Besiroglu", "Erdil", "Barnett", "You"]
+year = 2024
+arxiv = "2404.10102"
+venue = "arXiv preprint"
+kind = "controversy"
+priority = 1
+why = "Showed that the published Chinchilla parametric fit and its confidence intervals came from an optimizer that stopped early, and that a converged refit agrees with the other two approaches; it is the cautionary example for the lab's own curve-fitting code."
+
+[[paper]]
+key = "porian2024resolving"
+title = "Resolving Discrepancies in Compute-Optimal Scaling of Language Models"
+authors = ["Porian", "Wortsman", "Jitsev", "Schmidt", "Carmon"]
+year = 2024
+arxiv = "2406.19146"
+venue = "NeurIPS 2024"
+kind = "recent"
+priority = 1
+why = "Reproduced the Kaplan exponent with 5M to 901M-parameter models and removed it step by step (last-layer FLOPs, warmup length, per-scale optimizer tuning), which tells this lab exactly which training details bias an exponent measured at small scale."
+
+[[paper]]
+key = "pearce2024reconciling"
+title = "Reconciling Kaplan and Chinchilla Scaling Laws"
+authors = ["Pearce", "Song"]
+year = 2024
+arxiv = "2406.12907"
+venue = "TMLR 2024"
+kind = "recent"
+priority = 2
+why = "Showed analytically that counting non-embedding parameters at small scale turns the Chinchilla law into a local exponent close to Kaplan's, so a power law fitted on small models is a local slope and parameter-counting conventions must be reported."
+
+[[paper]]
+key = "muennighoff2023scaling"
+title = "Scaling Data-Constrained Language Models"
+authors = ["Muennighoff", "Rush", "Barak"]
+year = 2023
+arxiv = "2305.16264"
+venue = "NeurIPS 2023"
+kind = "recent"
+priority = 2
+why = "Extended the Chinchilla form to repeated data with an exponentially decaying value of extra epochs; the lab's corpora are small enough that the unique-token limit, not compute, is often the binding constraint."
+
+[[paper]]
+key = "gadre2024language"
+title = "Language models scale reliably with over-training and on downstream tasks"
+authors = ["Gadre", "Smyrnis", "Shankar"]
+year = 2024
+arxiv = "2403.08540"
+venue = "ICLR 2025"
+kind = "recent"
+priority = 1
+why = "Fitted a law in compute and tokens-per-parameter on 11M to 411M-parameter models and predicted the loss of 1.4B and 6.9B models, the strongest published evidence on how far a small-model fit extrapolates and under which conditions."
+
+[[paper]]
+key = "sardana2024beyond"
+title = "Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws"
+authors = ["Sardana", "Portes", "Doubov", "Frankle"]
+year = 2024
+arxiv = "2401.00448"
+venue = "ICML 2024"
+kind = "recent"
+priority = 2
+why = "Added inference cost to the allocation objective and trained up to 10,000 tokens per parameter, showing that coefficients fitted at ordinary ratios overestimate the value of data at extreme ratios, i.e. a documented change of regime."
+
+[[paper]]
+key = "snell2024scaling"
+title = "Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters"
+authors = ["Snell", "Lee", "Xu", "Kumar"]
+year = 2024
+arxiv = "2408.03314"
+venue = "ICLR 2025"
+kind = "recent"
+priority = 2
+why = "Defined a FLOPs exchange rate between pretraining and test-time compute and showed the trade depends on question difficulty; it gives the lab a formula to compare a small model plus search against a larger model."
+
+[[paper]]
+key = "schaeffer2023are"
+title = "Are Emergent Abilities of Large Language Models a Mirage?"
+authors = ["Schaeffer", "Miranda", "Koyejo"]
+year = 2023
+arxiv = "2304.15004"
+venue = "NeurIPS 2023"
+kind = "controversy"
+priority = 1
+why = "Argued that sharp 'emergent' jumps can be produced by nonlinear or discontinuous metrics applied to a smoothly improving per-token loss; it supplies the testable model the lab uses to separate metric artefacts from real transitions."
+
+[[paper]]
+key = "li2025misfitting"
+title = "(Mis)Fitting: A Survey of Scaling Laws"
+authors = ["Li", "Kudugunta", "Zettlemoyer"]
+year = 2025
+arxiv = "2502.18969"
+venue = "ICLR 2025"
+kind = "survey"
+priority = 1
+why = "Surveyed 51 scaling-law papers, showed that the fitted law depends on the functional form, the training setup and the fitting optimizer, and proposed a reporting checklist that the lab adopts for every fit it publishes."
+
+[[paper]]
+key = "ardalani2026how"
+title = "How Text Quality Interventions Reshape Neural Scaling Laws for LLMs: Empirical Study"
+authors = ["Ardalani", "Kang", "Kuchnik"]
+year = 2026
+url = "https://openreview.net/forum?id=ZC5QBfdOw7"
+venue = "ICLR 2026"
+kind = "recent"
+priority = 2
+why = "Reports, from over 2,000 runs on 23 curated datasets, that deduplication, filtering and rewriting change the exponents and not only the coefficients of fitted scaling laws; only the abstract was read for this review, so the lab treats it as a claim to test."

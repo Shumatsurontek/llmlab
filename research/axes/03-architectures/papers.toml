@@ -1,0 +1,131 @@
+[[paper]]
+key = "vaswani2017attention"
+title = "Attention Is All You Need"
+authors = ["Vaswani", "Shazeer", "Parmar", "Uszkoreit", "Jones", "Gomez", "Kaiser", "Polosukhin"]
+year = 2017
+arxiv = "1706.03762"
+venue = "NeurIPS 2017"
+kind = "foundational"
+priority = 1
+why = "Defines scaled dot-product and multi-head attention, the post-LN block, sinusoidal positions and the O(n^2 d) versus O(n d^2) cost table that every variant on this axis is measured against."
+
+[[paper]]
+key = "xiong2020layer"
+title = "On Layer Normalization in the Transformer Architecture"
+authors = ["Xiong", "Yang", "He", "Zheng", "Zheng", "Xing", "Zhang", "Lan", "Wang", "Liu"]
+year = 2020
+arxiv = "2002.04745"
+venue = "ICML 2020"
+kind = "foundational"
+priority = 2
+why = "Proves that the last-layer gradient at initialisation scales as O(d sqrt(ln d)) for post-LN but O(d sqrt(ln d / L)) for pre-LN, which is the reason the lab baseline is pre-LN."
+
+[[paper]]
+key = "su2021roformer"
+title = "RoFormer: Enhanced Transformer with Rotary Position Embedding"
+authors = ["Su", "Lu", "Pan", "Murtadha", "Wen", "Liu"]
+year = 2021
+arxiv = "2104.09864"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 1
+why = "Derives RoPE: rotating queries and keys by a position-dependent angle makes the attention score depend only on relative position; first positional scheme the lab should swap in for learned positions."
+
+[[paper]]
+key = "press2021train"
+title = "Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation"
+authors = ["Press", "Smith", "Lewis"]
+year = 2021
+arxiv = "2108.12409"
+venue = "ICLR 2022"
+kind = "foundational"
+priority = 2
+why = "Introduces ALiBi, a fixed distance penalty on attention scores, and is the reference measurement of how sinusoidal, rotary and T5-bias positions behave beyond the training length."
+
+[[paper]]
+key = "ainslie2023gqa"
+title = "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints"
+authors = ["Ainslie", "Lee-Thorp", "de Jong", "Zemlyanskiy", "Lebrón", "Sanghai"]
+year = 2023
+arxiv = "2305.13245"
+venue = "EMNLP 2023"
+kind = "recent"
+priority = 1
+why = "Defines grouped-query attention as the interpolation between multi-head and multi-query attention and quantifies the quality/decode-speed trade-off of sharing key-value heads."
+
+[[paper]]
+key = "fedus2021switch"
+title = "Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity"
+authors = ["Fedus", "Zoph", "Shazeer"]
+year = 2021
+arxiv = "2101.03961"
+venue = "JMLR"
+kind = "foundational"
+priority = 1
+why = "Reduces mixture-of-experts to top-1 routing with a load-balancing loss and a capacity factor: the simplest MoE that answers how parameters can grow while per-token compute stays constant."
+
+[[paper]]
+key = "deepseekai2024deepseekv2"
+title = "DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model"
+authors = ["DeepSeek-AI", "Liu", "Feng", "Wang", "Wang", "Liu", "Zhao", "Deng", "Ruan"]
+year = 2024
+arxiv = "2405.04434"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 1
+why = "Primary source for Multi-head Latent Attention (low-rank joint key-value compression with decoupled RoPE) and for DeepSeekMoE as deployed (shared plus fine-grained routed experts), with the KV-cache accounting table."
+
+[[paper]]
+key = "katharopoulos2020transformers"
+title = "Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention"
+authors = ["Katharopoulos", "Vyas", "Pappas", "Fleuret"]
+year = 2020
+arxiv = "2006.16236"
+venue = "ICML 2020"
+kind = "foundational"
+priority = 2
+why = "Shows that a kernel feature map plus associativity turns causal attention into a recurrence on a fixed-size state; the algebraic bridge between attention and every recurrent alternative on this axis."
+
+[[paper]]
+key = "sun2023retentive"
+title = "Retentive Network: A Successor to Transformer for Large Language Models"
+authors = ["Sun", "Dong", "Huang", "Ma", "Xia", "Xue", "Wang", "Wei"]
+year = 2023
+arxiv = "2307.08621"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 3
+why = "Retention has exactly equivalent parallel, recurrent and chunkwise forms, which makes it the cleanest test case for the train-in-parallel, decode-in-O(1) claim; its 'successor' claim is treated here as contested."
+
+[[paper]]
+key = "gu2023mamba"
+title = "Mamba: Linear-Time Sequence Modeling with Selective State Spaces"
+authors = ["Gu", "Dao"]
+year = 2023
+arxiv = "2312.00752"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 1
+why = "Introduces input-dependent (selective) state-space recurrences with linear-time training and constant-memory decoding; the reference non-attention architecture."
+
+[[paper]]
+key = "waleffe2024empirical"
+title = "An Empirical Study of Mamba-based Language Models"
+authors = ["Waleffe", "Byeon", "Riach", "Norick", "Korthikanti", "Dao", "Gu", "Hatamizadeh", "Singh"]
+year = 2024
+arxiv = "2406.07887"
+venue = "arXiv preprint"
+kind = "controversy"
+priority = 1
+why = "Controlled 8B-parameter comparison on up to 3.5T tokens: pure SSMs lag Transformers on copying and in-context learning, while a hybrid with 7% attention layers beats both; the best evidence on where fixed-state models fail."
+
+[[paper]]
+key = "lahoti2026mamba"
+title = "Mamba-3: Improved Sequence Modeling using State Space Principles"
+authors = ["Lahoti", "Li", "Chen", "Wang", "Bick", "Kolter", "Dao", "Gu"]
+year = 2026
+arxiv = "2603.15569"
+venue = "ICLR 2026"
+kind = "recent"
+priority = 2
+why = "Current state of the SSM line: trapezoidal discretisation, complex (rotational) state transitions and MIMO updates, with a same-data four-scale comparison against Transformer, Mamba-2 and Gated DeltaNet and an explicit bet on hybrids."
