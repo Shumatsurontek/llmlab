@@ -17,6 +17,9 @@ directory under `experiments/` holds the hypothesis written before the run, the 
 | month 2, `tok-vocab-sweep-bpb` | `tok-vocab-small-corpus`, 1 MB, 2 seeds | BPE is 10 % better per byte at equal tokens and equal within noise at equal bytes: it buys compute, not modelling |
 | week 3, `data-minhash-lsh-parity` | same, plus `data-minhash-mixed-ids` | closed forms hold on random ids; on consecutive ids the detector misses more than half the pairs, fixed by mixing ids first |
 | week 4, `arch-position-extrapolation` | `arch-rope-vs-learned`, 2 arms | rotary positions gain 0.049 nats at trained length and lose 1.29 bits per byte past it |
+| same entry, ALiBi arm | `arch-alibi-extrapolation` | no readable gain at trained length (0.004 nats); 0.018 bits per byte better on windows four times longer; 7 % slower. Sinusoidal arm not run |
+| follow-up to the baseline | `opt-adamw-grid-extension` | learning rate bracketed (2e-2 is 0.03 to 0.15 nats worse); weight decay not readably bracketed; the baseline stays at 6e-3 and 0.3 |
+| follow-up to the noise floor | `core-repeat-spread-tuned` | equal-seed repeats: usually within 0.004 nats, 0.012 in the worst recorded case; one sweep's values fall outside the repeats for a reason not found |
 
 What the runs change in the plan:
 
@@ -24,8 +27,8 @@ What the runs change in the plan:
   that needs about 33 seeds per arm. Each such entry needs a larger threshold, more tokens or more seeds
   before it is run; decide per experiment, in its README.
 - **Baseline.** Every backlog entry sized at 0.85M parameters and 1,000 steps should start from learning
-  rate 6e-3 and weight decay 0.3, and the grid should be extended above 1e-2 and 0.3 before anyone
-  compares optimizers (`opt-family-equal-budget`).
+  rate 6e-3 and weight decay 0.3. `opt-adamw-grid-extension` bracketed the learning rate; the loss is flat
+  within noise from 6e-3 to 1e-2 and from decay 0.3 to 0.6, so `opt-family-equal-budget` can start from it.
 - **Envelopes.** `scripts/backlog-envelopes` restates every wall clock from the ladder: 17 of the 34 tier-0
   entries with training tokens differ by more than 2x. The scaling-law axis is the outlier:
   `scale-isoflop-byte-grid` and `scale-noise-shifts-optimal-ratio` are listed at 49 h together and come
@@ -33,9 +36,11 @@ What the runs change in the plan:
 - **Corpus.** Everything above ran on 1 MB of text. The backlogs assume corpora of 50 MB and more; a
   pinned larger corpus is the next thing the data axis must provide, and it needs the owner's decision on
   the `datasets` dependency or a direct download.
+- **Pairing.** A pair of runs at equal seed is not a paired comparison: repeats of one seed differ by up
+  to 0.012 nats. Compare 3-seed means, and when the other arm is read from an earlier experiment, say so.
 - **Still open from weeks 1 to 4:** sampling for the GPT, `tok-bpe-from-scratch` against an external
-  reference, `tok-bench-domains`, `scale-fit-procedure-replication`, `data-dedup-fixed-budget`, ALiBi and
-  grouped-query attention, `arch-kv-sharing-cache`, `opt-family-equal-budget`.
+  reference, `tok-bench-domains`, `scale-fit-procedure-replication`, `data-dedup-fixed-budget`, the sinusoidal
+  arm of the position experiment, grouped-query attention, `arch-kv-sharing-cache`, `opt-family-equal-budget`.
 
 Experiment ids refer to the `backlog.toml` of each axis. All of weeks 1 to 4 is tier 0.
 
