@@ -1,0 +1,71 @@
+[[experiment]]
+id = "data-minhash-lsh-parity"
+hypothesis = "A from-scratch MinHash-LSH with 112 hashes in 14 bands of 8 flags pairs of shingle sets built with exact Jaccard similarity s in {0.70, 0.75, 0.80, 0.85} at rates within 0.03 of 1-(1-s^8)^14 (0.565, 0.772, 0.924, 0.988) over 5,000 pairs per level, and its 112-hash Jaccard estimate has RMSE within 10% of sqrt(s(1-s)/112)."
+tier = 0
+parameters = 0
+tokens = 0
+memory_gb = 1.0
+wall_hours = 0.2
+cost_usd = 0.0
+metric = "Empirical flag rate per similarity level against the closed-form S-curve; RMSE of the Jaccard estimate against the binomial prediction; flag-rate agreement with datasketch at the same band configuration."
+does_not_show = "Nothing about throughput or memory at web scale (billions of documents, distributed shuffles), nothing about real documents whose shingle sets are not uniform random sets, and nothing about whether removing the flagged documents helps a model."
+
+[[experiment]]
+id = "data-dedup-fixed-budget"
+hypothesis = "On a corpus where 30% of training bytes are injected near-duplicates (source documents copied 20 times with 5% word substitutions), MinHash dedup removes at least 95% of the injected copies and exact-hash dedup under 5%; at a fixed budget of 50M training bytes the MinHash-deduplicated arm reaches held-out loss at least 0.01 nats/byte below the raw arm, and the share of 1,000 unprompted 512-byte samples containing a 200-byte verbatim training span falls at least 5x."
+tier = 0
+parameters = 4921856
+tokens = 450000000
+memory_gb = 8.0
+wall_hours = 2.8
+cost_usd = 0.0
+metric = "Recall of injected duplicates per dedup method; held-out loss in nats/byte at equal training bytes (3 arms x 3 seeds, mean and range); memorized-sample rate; all against the raw-corpus arm."
+does_not_show = "Injected duplicates are not web duplication (templates, mirrors, re-crawls), a 4.9M-parameter byte-level model on a narrow corpus is not a web-scale LLM, and the result cannot arbitrate the published disagreement on whether aggressive global dedup helps or hurts at hundreds of billions of tokens."
+
+[[experiment]]
+id = "data-quality-filter-ablation"
+hypothesis = "On a pool where 40% of documents are synthetic noise (shuffled words, repeated lines, navigation-style boilerplate), a heuristic line/repetition filter and a bag-of-n-grams linear classifier each reach F1 of at least 0.90 against the known noise labels, and training on either filtered pool recovers at least 80% of the held-out loss gap between noisy-pool and clean-pool training at a fixed 50M-byte budget, against at most 20% for a random subsample of equal size."
+tier = 0
+parameters = 4921856
+tokens = 750000000
+memory_gb = 8.0
+wall_hours = 4.6
+cost_usd = 0.0
+metric = "Filter precision, recall and F1 against ground-truth noise labels; retained fraction; fraction of the clean-vs-noisy held-out loss gap recovered at equal training bytes (5 arms x 3 seeds)."
+does_not_show = "Synthetic noise has a ground truth that real web text lacks; the experiment says nothing about which filter family wins on Common Crawl at 1B+ parameters, nor about downstream benchmarks, toxicity or coverage loss caused by filtering."
+
+[[experiment]]
+id = "data-mixture-doremi"
+hypothesis = "DoReMi run with a 0.85M-parameter proxy over 4 open-source domains returns weights at total-variation distance of at least 0.10 from uniform that are stable across 3 proxy seeds (pairwise total-variation distance at most 0.05), and a 4.9M-parameter model trained on those weights for 50M bytes has lower held-out loss than the uniform-mixture model on at least 3 of the 4 domains."
+tier = 0
+parameters = 4921856
+tokens = 340000000
+memory_gb = 8.0
+wall_hours = 1.9
+cost_usd = 0.0
+metric = "Domain weights and their seed-to-seed total-variation distance; per-domain held-out loss in nats/byte of the reweighted model against the uniform-mixture model at equal training bytes (3 seeds each)."
+does_not_show = "A 5.8x proxy-to-main ratio over 4 coarse domains does not test the 30x transfer or the 22-domain setting of the paper, and per-domain loss is not downstream task accuracy."
+
+[[experiment]]
+id = "data-contamination-overlap"
+hypothesis = "Held-out documents planted k times in a 50M-byte training stream show a loss drop against matched unplanted documents that is monotone in k over {1, 4, 16} and at least 0.05 nats/byte at k=16; an exact-substring scan at 50 bytes flags 100% of planted documents but also more than 10% of unplanted controls on a formulaic corpus, while the same scan at 200 bytes flags under 1% of controls."
+tier = 0
+parameters = 4921856
+tokens = 150000000
+memory_gb = 8.0
+wall_hours = 0.9
+cost_usd = 0.0
+metric = "Per-document loss gap between planted and control documents as a function of k (paired, 3 seeds); precision and recall of the corpus-side overlap scan at each span length."
+does_not_show = "Verbatim planting is the easiest contamination to detect; the experiment says nothing about paraphrased or translated leakage, about benchmarks with short answers, or about detection on a model whose training corpus cannot be inspected."
+
+[[experiment]]
+id = "data-repeat-epochs"
+hypothesis = "At a fixed budget of 50M training bytes, 4 epochs over 12.5M unique bytes costs less than 0.02 nats/byte of held-out loss against 1 epoch over 50M unique bytes, 64 epochs over 0.78M unique bytes costs more than 0.10 nats/byte, and fitting the effective-data formula to the 4 arms gives a repetition constant between 5 and 30 epochs."
+tier = 0
+parameters = 4921856
+tokens = 600000000
+memory_gb = 8.0
+wall_hours = 3.7
+cost_usd = 0.0
+metric = "Held-out loss in nats/byte at equal training bytes for 1, 4, 16 and 64 epochs (3 seeds each); fitted repetition constant against the published value."
+does_not_show = "One model size and one budget cannot fit a scaling law in both parameters and data; the constant fitted on a 4.9M-parameter byte-level model is not evidence about its value for billion-parameter models, and nothing here locates a compute-optimal model size."

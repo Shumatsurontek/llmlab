@@ -1,0 +1,257 @@
+experiment = "opt-adamw-weak-baseline"
+kind = "train"
+tier = 0
+device = "mps"
+tokenizer = "byte"
+
+[model]
+vocab_size = 256
+context_length = 256
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[data]
+name = "tiny-shakespeare"
+url = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
+sha256 = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
+max_bytes = 2000000
+download_timeout_seconds = 60.0
+val_fraction = 0.1
+
+[train]
+batch_size = 64
+learning_rate = 0.001
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.1
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 1000
+max_tokens = 16384000
+max_wall_seconds = 180.0
+eval_every_steps = 250
+eval_batches = 16
+seed = 1337
+
+[[variant]]
+name = "lr0.0003-wd0-s1"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.0003-wd0-s2"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.0003-wd0-s3"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.0003-wd0.1-s1"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.0003-wd0.1-s2"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.0003-wd0.1-s3"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.0003-wd0.3-s1"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.0003-wd0.3-s2"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.0003-wd0.3-s3"
+set = { "train.learning_rate" = 0.0003, "train.weight_decay" = 0.3, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.001-wd0-s1"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.001-wd0-s2"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.001-wd0-s3"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s1"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s2"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s3"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.001-wd0.3-s1"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.001-wd0.3-s2"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.001-wd0.3-s3"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.3, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.002-wd0-s1"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.002-wd0-s2"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.002-wd0-s3"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.002-wd0.1-s1"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.002-wd0.1-s2"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.002-wd0.1-s3"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.002-wd0.3-s1"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.002-wd0.3-s2"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.002-wd0.3-s3"
+set = { "train.learning_rate" = 0.002, "train.weight_decay" = 0.3, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.003-wd0-s1"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.003-wd0-s2"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.003-wd0-s3"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.003-wd0.1-s1"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.003-wd0.1-s2"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.003-wd0.1-s3"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.003-wd0.3-s1"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.003-wd0.3-s2"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.003-wd0.3-s3"
+set = { "train.learning_rate" = 0.003, "train.weight_decay" = 0.3, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.006-wd0-s1"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.006-wd0-s2"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.006-wd0-s3"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.006-wd0.1-s1"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.006-wd0.1-s2"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.006-wd0.1-s3"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.006-wd0.3-s1"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.006-wd0.3-s2"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.006-wd0.3-s3"
+set = { "train.learning_rate" = 0.006, "train.weight_decay" = 0.3, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.01-wd0-s1"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.0, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.01-wd0-s2"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.0, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.01-wd0-s3"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.0, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.01-wd0.1-s1"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.01-wd0.1-s2"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.01-wd0.1-s3"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.1, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.01-wd0.3-s1"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.3, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.01-wd0.3-s2"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.3, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.01-wd0.3-s3"
+set = { "train.learning_rate" = 0.01, "train.weight_decay" = 0.3, "train.seed" = 3 }

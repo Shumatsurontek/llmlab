@@ -1,0 +1,83 @@
+[[repo]]
+key = "pytorch"
+url = "https://github.com/pytorch/pytorch"
+license = "BSD-3-Clause"
+openness = ["code", "training-code"]
+why = "The tensor and autograd library every tier of this lab runs on; licence read from the LICENSE file (three-clause BSD text with several copyright holders, reported as NOASSERTION by the GitHub API)."
+
+[[repo]]
+key = "transformers"
+url = "https://github.com/huggingface/transformers"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "The model-definition library that most open-weight checkpoints are published against, hence the parity reference for any from-scratch reimplementation."
+
+[[repo]]
+key = "nanogpt"
+url = "https://github.com/karpathy/nanoGPT"
+license = "MIT"
+openness = ["code", "training-code"]
+why = "A roughly 300-line model and 300-line training loop that reproduce GPT-2 124M; marked deprecated by its author in November 2025 but still the smallest readable baseline."
+
+[[repo]]
+key = "nanochat"
+url = "https://github.com/karpathy/nanochat"
+license = "MIT"
+openness = ["code", "training-code"]
+why = "The maintained successor of nanoGPT covering tokenization, pretraining, fine-tuning, evaluation and inference on one GPU node, with a documented CPU/MPS path."
+
+[[repo]]
+key = "litgpt"
+url = "https://github.com/Lightning-AI/litgpt"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "From-scratch implementations of 20+ published LLM architectures with pretrain, fine-tune and deploy recipes, useful as a second readable reference beside Transformers."
+
+[[repo]]
+key = "torchtitan"
+url = "https://github.com/pytorch/torchtitan"
+license = "BSD-3-Clause"
+openness = ["code", "training-code"]
+why = "PyTorch-native reference for composing FSDP, tensor, pipeline, context and expert parallelism; readable on tier 0, runnable only from tier 2."
+
+[[repo]]
+key = "megatron-lm"
+url = "https://github.com/NVIDIA/Megatron-LM"
+license = "BSD-3-Clause"
+openness = ["code", "training-code"]
+why = "NVIDIA's large-scale training reference (Megatron Core); NVIDIA's own code is under a three-clause BSD text and the LICENSE file adds Apache-2.0, MIT and BSD sections for third-party code (GitHub API: NOASSERTION)."
+
+[[repo]]
+key = "maxtext"
+url = "https://github.com/AI-Hypercomputer/maxtext"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "The JAX reference implementation for LLM training on Google Cloud TPUs and GPUs, the non-PyTorch point of comparison for large-scale training code."
+
+[[repo]]
+key = "unsloth"
+url = "https://github.com/unslothai/unsloth"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "Memory-reduced fine-tuning of open-weight models that also runs on macOS; the core package is Apache-2.0 while Unsloth Desktop and Studio are AGPL-3.0, per its README."
+
+[[repo]]
+key = "llama-cpp"
+url = "https://github.com/ggml-org/llama.cpp"
+license = "MIT"
+openness = ["code"]
+why = "C/C++ inference with Metal enabled by default on macOS, the most direct way to run quantized open-weight checkpoints on tier 0."
+
+[[repo]]
+key = "jax"
+url = "https://github.com/jax-ml/jax"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "Array computation with composable transformations compiled by XLA, the substrate of MaxText and the main non-PyTorch route; on a Mac it runs on CPU, with the Apple GPU listed as experimental."
+
+[[repo]]
+key = "deepspeed"
+url = "https://github.com/deepspeedai/DeepSpeed"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "The ZeRO family of memory and communication optimisations for distributed training, a third open design to read beside torchtitan and Megatron-LM."

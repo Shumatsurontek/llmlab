@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "experiment": "core-byte-gpt-smoke",
+  "kind": "train",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T15:25:28+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.421,
+        "tokens_per_second": 475992.7,
+        "train_tokens_per_second": 486410.6,
+        "steady_tokens_per_second": 488705.6,
+        "last_train_loss_nats": 1.655602216720581,
+        "val_loss_nats": 1.8106405586004257,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.6122021547252565,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.324251651763916,
+          "val_loss": 2.3583028465509415
+        },
+        {
+          "step": 500,
+          "train_loss": 1.964440107345581,
+          "val_loss": 2.0480542555451393
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7381114959716797,
+          "val_loss": 1.8768426403403282
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.655602216720581,
+          "val_loss": 1.8106405586004257
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "device": "mps",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "a8215f406c706bacdf52e57fce16e8f80543eca18af0ae039b1e2bb014d05489",
+    "experiment_code": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "config": "6179800d6ed6f04b17324b0f6a51f2ac0a5370c432027377af54b20f1d058773",
+    "lockfile": "cb5c40fcb9ad83c129063b2d135717eef412c0b0eb0695f2758902460623088f"
+  }
+}

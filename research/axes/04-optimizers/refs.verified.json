@@ -1,0 +1,122 @@
+{
+  "algoperf": {
+    "status": "verified",
+    "identifier": "url:https://github.com/mlcommons/algorithmic-efficiency",
+    "title": "https://github.com/mlcommons/algorithmic-efficiency",
+    "resolved": "mlcommons/algorithmic-efficiency",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "bitsandbytes": {
+    "status": "verified",
+    "identifier": "url:https://github.com/bitsandbytes-foundation/bitsandbytes",
+    "title": "https://github.com/bitsandbytes-foundation/bitsandbytes",
+    "resolved": "bitsandbytes-foundation/bitsandbytes",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "chen2023symbolic": {
+    "status": "verified",
+    "identifier": "arxiv:2302.06675",
+    "title": "Symbolic Discovery of Optimization Algorithms",
+    "resolved": "Symbolic Discovery of Optimization Algorithms",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "dettmers20218bit": {
+    "status": "verified",
+    "identifier": "arxiv:2110.02861",
+    "title": "8-bit Optimizers via Block-wise Quantization",
+    "resolved": "8-bit Optimizers via Block-wise Quantization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "gupta2018shampoo": {
+    "status": "verified",
+    "identifier": "arxiv:1802.09568",
+    "title": "Shampoo: Preconditioned Stochastic Tensor Optimization",
+    "resolved": "Shampoo: Preconditioned Stochastic Tensor Optimization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "kingma2014adam": {
+    "status": "verified",
+    "identifier": "arxiv:1412.6980",
+    "title": "Adam: A Method for Stochastic Optimization",
+    "resolved": "Adam: A Method for Stochastic Optimization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "liu2023sophia": {
+    "status": "verified",
+    "identifier": "arxiv:2305.14342",
+    "title": "Sophia: A Scalable Stochastic Second-order Optimizer for Language Model Pre-training",
+    "resolved": "Sophia: A Scalable Stochastic Second-order Optimizer for Language Model Pre-training",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "liu2025muon": {
+    "status": "verified",
+    "identifier": "arxiv:2502.16982",
+    "title": "Muon is Scalable for LLM Training",
+    "resolved": "Muon is Scalable for LLM Training",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "loshchilov2017decoupled": {
+    "status": "verified",
+    "identifier": "arxiv:1711.05101",
+    "title": "Decoupled Weight Decay Regularization",
+    "resolved": "Decoupled Weight Decay Regularization",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "muon": {
+    "status": "verified",
+    "identifier": "url:https://github.com/KellerJordan/Muon",
+    "title": "https://github.com/KellerJordan/Muon",
+    "resolved": "KellerJordan/Muon",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "pytorch-optimizer": {
+    "status": "verified",
+    "identifier": "url:https://github.com/kozistr/pytorch_optimizer",
+    "title": "https://github.com/kozistr/pytorch_optimizer",
+    "resolved": "kozistr/pytorch_optimizer",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "shazeer2018adafactor": {
+    "status": "verified",
+    "identifier": "arxiv:1804.04235",
+    "title": "Adafactor: Adaptive Learning Rates with Sublinear Memory Cost",
+    "resolved": "Adafactor: Adaptive Learning Rates with Sublinear Memory Cost",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "vyas2024soap": {
+    "status": "verified",
+    "identifier": "arxiv:2409.11321",
+    "title": "SOAP: Improving and Stabilizing Shampoo using Adam",
+    "resolved": "SOAP: Improving and Stabilizing Shampoo using Adam",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "wen2025fantastic": {
+    "status": "verified",
+    "identifier": "arxiv:2509.02046",
+    "title": "Fantastic Pretraining Optimizers and Where to Find Them",
+    "resolved": "Fantastic Pretraining Optimizers and Where to Find Them",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "you2019large": {
+    "status": "verified",
+    "identifier": "arxiv:1904.00962",
+    "title": "Large Batch Optimization for Deep Learning: Training BERT in 76 minutes",
+    "resolved": "Large Batch Optimization for Deep Learning: Training BERT in 76 minutes",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "zhao2024deconstructing": {
+    "status": "verified",
+    "identifier": "arxiv:2407.07972",
+    "title": "Deconstructing What Makes a Good Optimizer for Language Models",
+    "resolved": "Deconstructing What Makes a Good Optimizer for Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  }
+}

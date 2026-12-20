@@ -1,0 +1,27 @@
+[[repo]]
+key = "datatrove"
+url = "https://github.com/huggingface/datatrove"
+license = "Apache-2.0"
+openness = ["code"]
+why = "Pipeline library behind FineWeb (readers, extractors, filters, MinHash / sentence / exact-substring dedup, local, Slurm and Ray executors) and it ships the script that reproduces FineWeb; it is the reference our from-scratch stages are checked against."
+
+[[repo]]
+key = "dclm"
+url = "https://github.com/mlfoundations/dclm"
+license = "MIT"
+openness = ["code", "training-code"]
+why = "DataComp-LM tooling: Ray processing pipeline, Rust fuzzy dedup, tokenize-shuffle, training and evaluation configs; it is the reference for a fixed-budget data-ablation harness."
+
+[[repo]]
+key = "datasketch"
+url = "https://github.com/ekzhu/datasketch"
+license = "MIT"
+openness = ["code"]
+why = "Maintained Python implementation of MinHash and MinHash-LSH; it is the parity target for the lab's own MinHash-LSH implementation."
+
+[[repo]]
+key = "text-dedup"
+url = "https://github.com/ChenghaoMou/text-dedup"
+license = "Apache-2.0"
+openness = ["code"]
+why = "One package with MinHash-LSH, SimHash, suffix-array exact-substring and Bloom-filter dedup plus published precision / recall numbers on labelled duplicate sets; it is a second baseline and a source of labelled evaluation sets."

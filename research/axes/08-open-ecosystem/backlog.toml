@@ -1,0 +1,59 @@
+[[experiment]]
+id = "core-mps-throughput-calibration"
+hypothesis = "On PyTorch 2.11 MPS, bfloat16 autocast trains a 124M-parameter GPT at context 512 at no less than 1.3 times the float32 tokens per second, with the step-200 training loss within 0.02 nats of the float32 run."
+tier = 0
+parameters = 124000000
+tokens = 21626880
+memory_gb = 12.0
+wall_hours = 1.0
+cost_usd = 0.0
+metric = "Tokens per second and peak driver memory for 10M, 30M and 124M GPTs under float32, bfloat16 autocast, and each with torch.compile; baseline is float32 without compile."
+does_not_show = "Says nothing about CUDA throughput, multi-GPU scaling or frontier-scale training efficiency; it only calibrates the wall-clock estimates of tier-0 experiments in the other axes."
+
+[[experiment]]
+id = "core-gpt2-logit-parity"
+hypothesis = "The lab's from-scratch GPT loaded with the MIT-licensed GPT-2 124M checkpoint reproduces the Transformers reference logits with a maximum absolute difference of at most 1e-4 in float32 on CPU and at most 1e-2 on MPS over 64 sequences of 1,024 tokens."
+tier = 0
+parameters = 124000000
+tokens = 65536
+memory_gb = 4.0
+wall_hours = 0.1
+cost_usd = 0.0
+metric = "Maximum absolute logit difference and next-token argmax agreement rate against the Transformers GPT-2 implementation, compared batch by batch."
+does_not_show = "Forward parity on one 2019 architecture does not establish training parity, nor that modern open-weight architectures can be reimplemented as easily."
+
+[[experiment]]
+id = "core-mlx-vs-mps-throughput"
+hypothesis = "For the same 30M-parameter GPT (context 512, batch 16, float32, AdamW), MLX trains at no less than 1.2 times the tokens per second of PyTorch 2.11 MPS, with the step-1000 training loss of the two runs within 0.03 nats."
+tier = 0
+parameters = 30000000
+tokens = 16384000
+memory_gb = 6.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Tokens per second, peak memory and loss at step 1,000 for the MLX run against the PyTorch MPS run from the same initial weights and batches."
+does_not_show = "A single-model, single-machine comparison says nothing about operator coverage, larger models or any non-Apple hardware, and cannot rank the frameworks at scale."
+
+[[experiment]]
+id = "core-seed-determinism"
+hypothesis = "Two same-seed runs of a 10M-parameter GPT for 1,000 steps give bitwise-identical final weights on CPU (0 differing tensors) and final validation losses that differ by less than 1e-3 nats on MPS."
+tier = 0
+parameters = 10000000
+tokens = 16384000
+memory_gb = 3.0
+wall_hours = 0.75
+cost_usd = 0.0
+metric = "Number of differing weight tensors and absolute difference in final validation loss between the two runs of each device pair."
+does_not_show = "Run-to-run determinism on one machine is not reproducibility across hardware, framework versions or distributed training, and says nothing about reproducing a published model."
+
+[[experiment]]
+id = "core-throughput-ladder"
+hypothesis = "On PyTorch 2.11 MPS in float32, tokens per second times parameter count stays within a factor of 2 of constant across decoder-only GPTs of about 5M, 20M and 85M parameters at context 256, while the measured 0.85M baseline (468,296 tokens/s) falls short of that line by more than 2x because fixed per-step overhead dominates."
+tier = 0
+parameters = 85000000
+tokens = 40000000
+memory_gb = 16.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Tokens per second and peak process memory at each size over 200 timed steps after 20 warm-up steps, 3 repeats; reported as a table that replaces the extrapolated throughput anchors in every axis."
+does_not_show = "Nothing about loss or model quality, nothing about CUDA hardware, and nothing beyond 85M parameters or context 256; the memory and wall figures of this entry are guesses that the experiment itself replaces."

@@ -1,0 +1,27 @@
+[[repo]]
+key = "trl"
+url = "https://github.com/huggingface/trl"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "One library with SFT, DPO (including the IPO loss), KTO, RLOO and GRPO trainers, so the same model and data can be pushed through competing post-training losses."
+
+[[repo]]
+key = "verl"
+url = "https://github.com/verl-project/verl"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "The distributed RL post-training framework behind several open reasoning-model recipes; reference for PPO/GRPO dataflows, function-based rewards and multi-turn tool calling at tier 2 and above."
+
+[[repo]]
+key = "verifiers"
+url = "https://github.com/PrimeIntellect-ai/verifiers"
+license = "MIT"
+openness = ["code"]
+why = "A library for writing RL environments and evaluations for LLMs; the design reference for this lab's verifiable-task environment interface."
+
+[[repo]]
+key = "nano-aha-moment"
+url = "https://github.com/McGill-NLP/nano-aha-moment"
+license = "MIT"
+openness = ["code", "weights", "training-code"]
+why = "A single-file, no-RL-library implementation of R1-Zero-style training on one GPU; the readable reference for the lab's own GRPO loop."

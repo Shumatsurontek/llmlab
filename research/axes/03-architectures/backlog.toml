@@ -1,0 +1,71 @@
+[[experiment]]
+id = "arch-position-extrapolation"
+hypothesis = "Trained on 256-byte windows and evaluated on 1024-byte windows, the ALiBi model's validation loss is within +0.02 bits/byte of its own 256-byte loss, while the sinusoidal and RoPE models each degrade by more than 0.10 bits/byte; the learned-position baseline cannot be evaluated past 256 at all."
+tier = 0
+parameters = 854272
+tokens = 192000000
+memory_gb = 3.0
+wall_hours = 0.13
+cost_usd = 0.0
+metric = "Validation bits/byte at evaluation lengths 256, 512 and 1024 for four position schemes (learned, sinusoidal, RoPE, ALiBi), 3 seeds each, against the learned-position baseline at 256."
+does_not_show = "Nothing about extrapolation at 100K-token contexts, about BPE vocabularies, or about RoPE with frequency rescaling; a byte model at 0.85M parameters has a short dependency horizon, so a flat ALiBi curve may only reflect its recency bias."
+
+[[experiment]]
+id = "arch-kv-sharing-cache"
+hypothesis = "With 8 query heads, grouped-query attention with 2 key-value heads (64 cached elements per token per layer instead of 256) stays within 0.01 bits/byte of multi-head attention, multi-query attention (32 elements) is worse than the 2-group model by more than 0.01 bits/byte, and latent attention at 72 elements is no worse than the 2-group model."
+tier = 0
+parameters = 854272
+tokens = 192000000
+memory_gb = 2.0
+wall_hours = 0.13
+cost_usd = 0.0
+metric = "Validation bits/byte, counted KV-cache elements per token and measured decode latency per byte for MHA, GQA-2, MQA and MLA (d_c = 4 d_h, d_h^R = d_h / 2), 3 seeds each, against the 8-head MHA arm."
+does_not_show = "That the ranking holds at 128 heads, 60 layers or 128K context, where the cache is the binding constraint; at this scale the whole cache is about 1 MB, so the memory-bandwidth speed-up reported for large decoders cannot appear."
+
+[[experiment]]
+id = "arch-moe-active-params"
+hypothesis = "At equal active parameters per token (0.85M) and equal training bytes, an 8-expert top-1 MoE with a load-balancing loss reaches a validation loss at least 0.02 bits/byte below the dense baseline, and without that loss the most-used expert receives more than 2/8 of the tokens in at least one layer."
+tier = 0
+parameters = 4528384
+tokens = 240000000
+memory_gb = 6.0
+wall_hours = 0.54
+cost_usd = 0.0
+metric = "Validation bits/byte and per-layer expert load histogram for five arms (dense, dense widened to 4.53M parameters as the upper bound, top-1 MoE with and without balancing loss, 1 shared + 3 of 31 routed quarter-size experts), 3 seeds each, against the dense baseline."
+does_not_show = "Any wall-clock or cost advantage: on one device every expert sits in the same memory and the dense-dispatch implementation computes all of them. It also says nothing about routing stability, dropped tokens or cross-device communication at hundreds of experts, and the result is void if the corpus is small enough for the 4.53M-parameter arms to overfit."
+
+[[experiment]]
+id = "arch-fixed-state-copy"
+hypothesis = "Trained on the same 8M bytes of copy examples with lengths up to 64, causal attention keeps per-byte copy accuracy at or above 99% up to a string length at least 4 times longer than linear attention, retention or a selective SSM (each with a 4096-float state per layer), while on byte-level language modelling the four mixers end within 0.05 bits/byte of each other."
+tier = 0
+parameters = 854272
+tokens = 288000000
+memory_gb = 6.0
+wall_hours = 0.7
+cost_usd = 0.0
+metric = "Longest copy length with per-byte accuracy >= 99% (tested up to 192) and validation bits/byte on the lab corpus, for four sequence mixers at matched parameters, 3 seeds each, against the causal-attention arm."
+does_not_show = "That fixed-state models fail at retrieval at scale: published 8B-parameter results differ by task, and at 0.85M parameters the outcome depends on optimisation and on the lab's unfused scan as much as on capacity. A positive result is one mechanism observed once, not a ranking of architectures."
+
+[[experiment]]
+id = "arch-context-scaling-bench"
+hypothesis = "At d_model = 128 the measured training cost per token of full attention doubles relative to its 256-token value at a context between 1024 and 4096 tokens (analytic prediction 1280), its peak memory at 8192 tokens exceeds 20 GB, and sliding-window attention, linear attention, retention and the selective SSM each stay within 20% of their own 256-token cost per token up to 8192."
+tier = 0
+parameters = 854272
+tokens = 9830400
+memory_gb = 28.0
+wall_hours = 0.12
+cost_usd = 0.0
+metric = "Analytic FLOPs per token, measured training tokens/s, peak allocated memory and decode ms/token for five mixers at context lengths 256 to 8192 (20 timed steps of 16384 tokens per cell), against each mixer's own 256-token cell."
+does_not_show = "Anything about quality, and little about production speed: the timings are those of unfused PyTorch on MPS. Fused attention and scan kernels move every constant and can reorder the mixers; only the growth exponents are expected to transfer."
+
+[[experiment]]
+id = "arch-hybrid-ssm-attention"
+hypothesis = "At about 125M parameters and 1B training tokens, a hybrid with 2 attention layers among 12 mixer layers matches the Transformer's validation loss within 1%, beats the pure SSM by at least 10 accuracy points on a phonebook-lookup probe, and carries a decode state at 8192 tokens at least 4 times smaller than the Transformer's KV cache."
+tier = 1
+parameters = 125000000
+tokens = 3000000000
+memory_gb = 12.0
+wall_hours = 20.8
+cost_usd = 10.4
+metric = "Validation loss, phonebook-lookup accuracy and measured decode-state bytes at 8192 tokens for Transformer, pure Mamba-2 and the 5:1 hybrid, one seed each, against the Transformer arm."
+does_not_show = "That the 8B-parameter, 3.5T-token result reproduces: one seed at 125M parameters and 1B tokens is more than three orders of magnitude short in tokens, far from the downstream tasks of that study, and cannot separate a 1% loss gap from seed noise."

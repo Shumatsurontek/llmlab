@@ -1,0 +1,131 @@
+[[paper]]
+key = "broder1997resemblance"
+title = "On the resemblance and containment of documents"
+authors = ["Broder"]
+year = 1997
+doi = "10.1109/SEQUEN.1997.666900"
+venue = "Compression and Complexity of Sequences (SEQUENCES) 1997"
+kind = "foundational"
+priority = 1
+why = "Defines resemblance and containment over shingle sets and the min-wise sketch that estimates them; every near-duplicate stage in this lab's pipeline is an instance of it."
+
+[[paper]]
+key = "lee2021deduplicating"
+title = "Deduplicating Training Data Makes Language Models Better"
+authors = ["Lee", "Ippolito", "Nystrom", "Zhang", "Eck", "Callison-Burch", "Carlini"]
+year = 2021
+arxiv = "2107.06499"
+venue = "ACL 2022"
+kind = "foundational"
+priority = 1
+why = "Gives the two reference dedup procedures for LM corpora (suffix-array ExactSubstr, MinHash NearDup) and measures their effect on memorization, train-validation overlap and perplexity; it is the protocol our dedup experiments copy."
+
+[[paper]]
+key = "penedo2024fineweb"
+title = "The FineWeb Datasets: Decanting the Web for the Finest Text Data at Scale"
+authors = ["Penedo", "Kydlíček", "Ben allal", "Lozhkov", "Mitchell", "Raffel", "Von Werra", "Wolf"]
+year = 2024
+arxiv = "2406.17557"
+venue = "NeurIPS 2024 Datasets and Benchmarks Track"
+kind = "recent"
+priority = 1
+why = "Fully documented web-to-corpus pipeline in which each extraction, filtering and dedup choice is justified by a training ablation; it is the template for our pipeline and the source of the per-snapshot dedup finding."
+
+[[paper]]
+key = "li2024datacomp"
+title = "DataComp-LM: In search of the next generation of training sets for language models"
+authors = ["Li", "Fang", "Smyrnis"]
+year = 2024
+arxiv = "2406.11794"
+venue = "NeurIPS 2024"
+kind = "recent"
+priority = 1
+why = "Turns data curation into a controlled benchmark (fixed model, fixed token budget, varying data) and compares quality filters head to head; our experiments reuse that fixed-budget design at small scale."
+
+[[paper]]
+key = "penedo2025fineweb2"
+title = "FineWeb2: One Pipeline to Scale Them All -- Adapting Pre-Training Data Processing to Every Language"
+authors = ["Penedo", "Kydlíček", "Sabolčec", "Messmer", "Foroutan", "Kargaran", "Raffel", "Jaggi", "Von Werra", "Wolf"]
+year = 2025
+arxiv = "2506.20920"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 2
+why = "Shows how language identification, filter thresholds and dedup must be re-derived per language, and introduces duplicate-count-aware upsampling (rehydration); needed as soon as the corpus is not English-only."
+
+[[paper]]
+key = "xie2023doremi"
+title = "DoReMi: Optimizing Data Mixtures Speeds Up Language Model Pretraining"
+authors = ["Xie", "Pham", "Dong", "Du", "Liu", "Lu", "Liang", "Le", "Ma", "Yu"]
+year = 2023
+arxiv = "2305.10429"
+venue = "NeurIPS 2023"
+kind = "recent"
+priority = 1
+why = "Formulates domain-mixture selection as a minimax problem solved with a small proxy model, with no downstream task; it is the mixture-optimization baseline we can run end to end on tier 0."
+
+[[paper]]
+key = "bengio2009curriculum"
+title = "Curriculum learning"
+authors = ["Bengio", "Louradour", "Collobert", "Weston"]
+year = 2009
+doi = "10.1145/1553374.1553380"
+venue = "ICML 2009"
+kind = "foundational"
+priority = 3
+why = "Formalizes ordering training examples from easy to hard and frames it as a continuation method; it is the reference point for any data-ordering experiment."
+
+[[paper]]
+key = "eldan2023tinystories"
+title = "TinyStories: How Small Can Language Models Be and Still Speak Coherent English?"
+authors = ["Eldan", "Li"]
+year = 2023
+arxiv = "2305.07759"
+venue = "arXiv preprint"
+kind = "recent"
+priority = 2
+why = "Shows that a deliberately narrow synthetic corpus lets models under 10M parameters produce coherent text, which makes it the natural tier-0 corpus and the clearest case of data distribution standing in for model size."
+
+[[paper]]
+key = "shumailov2023curse"
+title = "The Curse of Recursion: Training on Generated Data Makes Models Forget"
+authors = ["Shumailov", "Shumaylov", "Zhao", "Gal", "Papernot", "Anderson"]
+year = 2023
+arxiv = "2305.17493"
+venue = "arXiv preprint; revised version published in Nature 631 (2024) under a different title"
+kind = "controversy"
+priority = 2
+why = "Names model collapse: training on model-generated data erases the tails of the original distribution; it is the argument for tracking synthetic-data provenance in a corpus."
+
+[[paper]]
+key = "golchin2023time"
+title = "Time Travel in LLMs: Tracing Data Contamination in Large Language Models"
+authors = ["Golchin", "Surdeanu"]
+year = 2023
+arxiv = "2308.08493"
+venue = "ICLR 2024"
+kind = "recent"
+priority = 2
+why = "Gives a model-side contamination test (guided versus general completion prompts) usable without access to the training corpus, complementing corpus-side overlap checks."
+
+[[paper]]
+key = "gebru2018datasheets"
+title = "Datasheets for Datasets"
+authors = ["Gebru", "Morgenstern", "Vecchione", "Vaughan", "Wallach", "Daumé", "Crawford"]
+year = 2018
+arxiv = "1803.09010"
+venue = "Communications of the ACM 64(12), 2021"
+kind = "foundational"
+priority = 2
+why = "Proposes that every dataset ship a standard document covering motivation, composition, collection process and recommended uses; it is the documentation format the pipeline deliverable must emit."
+
+[[paper]]
+key = "longpre2023pretrainer"
+title = "A Pretrainer's Guide to Training Data: Measuring the Effects of Data Age, Domain Coverage, Quality, & Toxicity"
+authors = ["Longpre", "Yauney", "Reif", "Lee", "Roberts", "Zoph", "Zhou", "Wei", "Robinson", "Mimno", "Ippolito"]
+year = 2023
+arxiv = "2305.13169"
+venue = "NAACL 2024"
+kind = "recent"
+priority = 2
+why = "Pretrains 28 models of 1.5B parameters while varying data age, quality and toxicity filters and domain mix; it is the controlled evidence that filtering is a trade-off rather than a free gain, which our filter ablation must be read against."

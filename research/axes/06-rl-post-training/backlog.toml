@@ -1,0 +1,71 @@
+[[experiment]]
+id = "rl-grpo-vs-rft-verifiable"
+hypothesis = "From an SFT checkpoint stopped at 40-60% held-out exact-match, 500 GRPO steps (64 prompts x 16 samples, binary verifier reward) raise exact-match by at least 10 absolute points more than offline rejection-sampling fine-tuning fed the same 512,000 sampled sequences, with online rejection-sampling fine-tuning in between, on at least 2 of 3 tasks (4-digit addition, sorting 8 digits, Dyck-2 bracket completion)."
+tier = 0
+parameters = 854272
+tokens = 4988928000
+memory_gb = 2.0
+wall_hours = 4.4
+cost_usd = 0.0
+metric = "Held-out exact-match under greedy decoding, mean and range over 3 seeds, for GRPO, online RFT and offline RFT, against two baselines: the frozen SFT checkpoint and the same checkpoint given continued SFT on gold answers for the same number of gradient tokens."
+does_not_show = "That GRPO beats rejection sampling on a pretrained model, on tasks with long reasoning chains, or at frontier scale; a 0.85 M-parameter model trained from scratch has no pretrained knowledge for RL to elicit, and an exact verifier removes every reward-model failure mode."
+
+[[experiment]]
+id = "rl-dpo-ipo-kto-vs-grpo"
+hypothesis = "With pairs and binary labels built once from 512,000 verifier-scored samples of the SFT policy, DPO, IPO and KTO each recover less than 50% of GRPO's exact-match gain at the same sample budget; re-sampling from the current policy in 4 rounds (iterated DPO) recovers at least 50% of it; and DPO's mean implicit-reward margin keeps growing over training while IPO's log-ratio gap stays within a factor 2 of its target 1/(2 tau)."
+tier = 0
+parameters = 854272
+tokens = 5357568000
+memory_gb = 2.0
+wall_hours = 4.8
+cost_usd = 0.0
+metric = "Held-out exact-match gain over the SFT checkpoint per arm (DPO, IPO, KTO, iterated DPO, GRPO), 3 seeds, at equal sampled sequences; KL from the SFT policy estimated on policy samples; mean implicit-reward margin between correct and incorrect completions."
+does_not_show = "Anything about human-preference data, where labels are noisy and intransitive and the offline methods were designed to work; nor that the ranking holds for pretrained models, where the offline data covers a much smaller share of what the policy can generate."
+
+[[experiment]]
+id = "rl-grpo-normalisation-ablation"
+hypothesis = "On scratchpad addition with free-length output (up to 96 bytes), GRPO with the 1/|o| length normalisation ends with incorrect responses at least 20% longer on average than the same run without it, at exact-match within 2 absolute points; removing the standard-deviation normalisation changes final exact-match by less than 2 points."
+tier = 0
+parameters = 854272
+tokens = 9584640000
+memory_gb = 2.0
+wall_hours = 8.5
+cost_usd = 0.0
+metric = "Mean response length split by correct and incorrect, and held-out exact-match, for the 2x2 of length normalisation and standard-deviation normalisation, 3 seeds each, against the Dr. GRPO cell (both removed) as baseline."
+does_not_show = "That the length bias matters at the response lengths (thousands of tokens) and group sizes used for reasoning models, or that removing it changes accuracy there; a 96-byte ceiling bounds how far length can inflate."
+
+[[experiment]]
+id = "rl-proxy-reward-overoptimisation"
+hypothesis = "Under GRPO against a learned proxy reward model trained on N verifier-labelled samples, gold (verifier) accuracy peaks and then falls by at least 5 absolute points while proxy reward keeps rising for N in {500, 2000}, and does not fall for N = 32000; under best-of-n against the same proxies (n up to 256) the drop from peak is smaller than under GRPO at matched KL from the initial policy."
+tier = 0
+parameters = 854272
+tokens = 7354128000
+memory_gb = 2.0
+wall_hours = 6.5
+cost_usd = 0.0
+metric = "Gold accuracy and proxy reward as functions of sqrt(KL(pi || pi_init)) for GRPO and for best-of-n with KL = log n - (n-1)/n, per reward-model data size N in {500, 2000, 8000, 32000}, 3 seeds; baseline is GRPO trained on the gold verifier directly."
+does_not_show = "The functional forms or coefficients measured on billion-parameter reward models, or anything about human-label noise; the proxy here imitates an exact rule, so it can in principle become perfect, which a model of human preference cannot."
+
+[[experiment]]
+id = "rl-process-vs-outcome-reward"
+hypothesis = "On scratchpad addition where every carry step is machine-checkable, GRPO with per-step verifier rewards reaches 90% held-out exact-match in at most half the sampled sequences that outcome-only reward needs for 8-digit operands, and the ratio is closer to 1 for 4-digit operands."
+tier = 0
+parameters = 854272
+tokens = 9633792000
+memory_gb = 2.0
+wall_hours = 8.6
+cost_usd = 0.0
+metric = "Sampled sequences needed to reach 90% held-out exact-match (or accuracy at budget exhaustion if never reached), process versus outcome reward, operand lengths 4 and 8 digits, 3 seeds; baseline is the outcome-only arm."
+does_not_show = "That learned process reward models help: the step rewards here come from an exact verifier, so the experiment isolates credit assignment and says nothing about the reward hacking reported when the step scorer is itself a neural model, nor about domains where a step cannot be defined."
+
+[[experiment]]
+id = "rl-tool-use-grpo-qwen05b"
+hypothesis = "Needs a pretrained open-weight model: GRPO with a binary exact-match reward on Qwen2.5-0.5B-Instruct in a two-turn calculator environment raises held-out exact-match on 4-digit by 4-digit multiplication by at least 30 absolute points within 150 steps of 64 episodes and ends with a tool-call rate above 90%, while the same run with the tool disabled gains less than 10 points."
+tier = 0
+parameters = 494032768
+tokens = 29491200
+memory_gb = 16.0
+wall_hours = 27.3
+cost_usd = 0.0
+metric = "Held-out exact-match and tool-call rate before and after RL, tool-enabled versus tool-disabled arm, 2 seeds each, against the untrained model evaluated with the identical prompt, template and decoding settings."
+does_not_show = "That RL teaches multi-step agentic behaviour: one tool, two turns and a 256-token budget is the smallest possible tool-use loop. It says nothing about long-horizon credit assignment, sandboxed code execution or reward hacking of weak test suites, and throughput on this machine is unmeasured so the wall-clock figure is an assumption."

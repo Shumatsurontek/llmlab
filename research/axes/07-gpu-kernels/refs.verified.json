@@ -1,0 +1,122 @@
+{
+  "dao2022flashattention": {
+    "status": "verified",
+    "identifier": "arxiv:2205.14135",
+    "title": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+    "resolved": "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "dao2023flashattention": {
+    "status": "verified",
+    "identifier": "arxiv:2307.08691",
+    "title": "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning",
+    "resolved": "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "flash-attention": {
+    "status": "verified",
+    "identifier": "url:https://github.com/Dao-AILab/flash-attention",
+    "title": "https://github.com/Dao-AILab/flash-attention",
+    "resolved": "Dao-AILab/flash-attention",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "BSD-3-Clause",
+    "declared_license": "BSD-3-Clause"
+  },
+  "guo2024fast": {
+    "status": "verified",
+    "identifier": "arxiv:2407.10960",
+    "title": "Fast Matrix Multiplications for Lookup Table-Quantized LLMs",
+    "resolved": "Fast Matrix Multiplications for Lookup Table-Quantized LLMs",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "korthikanti2022reducing": {
+    "status": "verified",
+    "identifier": "arxiv:2205.05198",
+    "title": "Reducing Activation Recomputation in Large Transformer Models",
+    "resolved": "Reducing Activation Recomputation in Large Transformer Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "kwon2023efficient": {
+    "status": "verified",
+    "identifier": "arxiv:2309.06180",
+    "title": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+    "resolved": "Efficient Memory Management for Large Language Model Serving with PagedAttention",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "mlx": {
+    "status": "verified",
+    "identifier": "url:https://github.com/ml-explore/mlx",
+    "title": "https://github.com/ml-explore/mlx",
+    "resolved": "ml-explore/mlx",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "narayanan2021efficient": {
+    "status": "verified",
+    "identifier": "arxiv:2104.04473",
+    "title": "Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM",
+    "resolved": "Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "nvidia2026cuda-best-practices": {
+    "status": "manual",
+    "identifier": "url:https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/",
+    "title": "CUDA C++ Best Practices Guide",
+    "resolved": null,
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "nvidia2026cuda-programming": {
+    "status": "manual",
+    "identifier": "url:https://docs.nvidia.com/cuda/cuda-programming-guide/index.html",
+    "title": "CUDA Programming Guide",
+    "resolved": null,
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "shah2024flashattention": {
+    "status": "verified",
+    "identifier": "arxiv:2407.08608",
+    "title": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision",
+    "resolved": "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "tillet2019triton": {
+    "status": "verified",
+    "identifier": "doi:10.1145/3315508.3329973",
+    "title": "Triton: an intermediate language and compiler for tiled neural network computations",
+    "resolved": "Triton: an intermediate language and compiler for tiled neural network computations",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "triton": {
+    "status": "verified",
+    "identifier": "url:https://github.com/triton-lang/triton",
+    "title": "https://github.com/triton-lang/triton",
+    "resolved": "triton-lang/triton",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "vllm": {
+    "status": "verified",
+    "identifier": "url:https://github.com/vllm-project/vllm",
+    "title": "https://github.com/vllm-project/vllm",
+    "resolved": "vllm-project/vllm",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "yan2026scalable": {
+    "status": "verified",
+    "identifier": "arxiv:2603.07685",
+    "title": "Scalable Training of Mixture-of-Experts Models with Megatron Core",
+    "resolved": "Scalable Training of Mixture-of-Experts Models with Megatron Core",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "zadouri2026flashattention": {
+    "status": "verified",
+    "identifier": "arxiv:2603.05451",
+    "title": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling",
+    "resolved": "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  }
+}

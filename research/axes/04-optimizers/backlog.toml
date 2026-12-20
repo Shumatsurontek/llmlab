@@ -1,0 +1,75 @@
+# Axis 04 — optimizers. Every envelope number is an estimate; the arithmetic is in README.md, "Compute and cost".
+# Tier 0 runs reuse the 854,272-parameter byte-level GPT of `experiments/core-byte-gpt-smoke`
+# (batch 64 x context 256 = 16,384 tokens per step, 1000 steps = 16,384,000 tokens, about 38 s on MPS).
+
+[[experiment]]
+id = "opt-adamw-weak-baseline"
+hypothesis = "Tuning only the learning rate and weight decay of the lab's AdamW baseline (currently lr 1e-3, wd 0.1) lowers validation loss at 16.4M tokens by at least 0.03 nats per byte (3-seed mean), i.e. the current baseline is under-tuned and would inflate any comparison made against it."
+tier = 0
+parameters = 854272
+tokens = 884736000
+memory_gb = 2.0
+wall_hours = 0.6
+cost_usd = 0.0
+metric = "Final validation loss (nats per byte, mean and standard deviation over 3 seeds) for each cell of a 6 learning rates x 3 weight decays grid, against the untuned baseline cell; also the fraction of tokens the best cell needs to reach the baseline's final loss."
+does_not_show = "That frontier AdamW recipes are under-tuned, or by how much: it shows only that this lab's own baseline was, on a 0.85M-parameter model and a 1 MB corpus. The size of the tuning gain at 100M+ parameters is a published claim (Wen et al.), not something this run measures."
+
+[[experiment]]
+id = "opt-family-equal-budget"
+hypothesis = "With 16 tuning trials each, AdamW, Adafactor and Lion finish within 0.02 nats per byte of one another at 16.4M tokens, while SGD with Nesterov momentum finishes at least 0.10 nats per byte worse."
+tier = 0
+parameters = 854272
+tokens = 2064384000
+memory_gb = 2.0
+wall_hours = 1.5
+cost_usd = 0.0
+metric = "For 7 optimizers (SGD+momentum, RMSProp, Adam with L2, AdamW, Adafactor, Lion, Muon on hidden matrices with AdamW elsewhere): best-of-16 final validation loss with 3 seeds on the best configuration, loss-versus-learning-rate sensitivity curve, pre-clip gradient norm, share of diverged runs, optimizer state bytes and milliseconds per step, all against the tuned AdamW from opt-adamw-weak-baseline."
+does_not_show = "Any ranking at frontier scale. Published rankings change with model size and data-to-model ratio, 16 trials is a small tuning budget, and a byte-level 0.85M model has no large vocabulary matrix, which is where adaptivity is reported to matter most."
+
+[[experiment]]
+id = "opt-warmup-beta2-schedule"
+hypothesis = "At 3x the tuned peak learning rate, AdamW with beta2 = 0.999 and no warmup ends at least 0.05 nats per byte worse than with 100 warmup steps (or diverges), while with beta2 = 0.95 the same gap is below 0.02 nats per byte."
+tier = 0
+parameters = 854272
+tokens = 2359296000
+memory_gb = 2.0
+wall_hours = 1.6
+cost_usd = 0.0
+metric = "Final validation loss, share of diverged runs and maximum pre-clip gradient norm over warmup {0, 10, 100, 300 steps} x beta2 {0.95, 0.999} x schedule {cosine to 10%, linear to zero, constant} x peak learning rate {tuned, 3x tuned}, 3 seeds per cell, against the tuned AdamW cell."
+does_not_show = "The right warmup length or schedule for large models: the optimal warmup is reported to shift with scale, and a 1000-step run cannot reproduce the late-training effects of learning-rate decay seen over hundreds of thousands of steps."
+
+[[experiment]]
+id = "opt-state-memory-8bit"
+hypothesis = "AdamW with both moments stored as block-wise dynamically quantized 8-bit values (about 25% of the 32-bit state bytes) ends within 0.01 nats per byte of 32-bit AdamW over 3 seeds with unchanged hyperparameters."
+tier = 0
+parameters = 854272
+tokens = 507904000
+memory_gb = 2.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Final validation loss and measured optimizer state bytes for 32-bit AdamW, 8-bit block-wise dynamic AdamW, 8-bit linear-quantized AdamW, Lion and Adafactor without momentum, against 32-bit AdamW; milliseconds per step reported separately because the PyTorch-level quantization is not optimised."
+does_not_show = "That 8-bit states are stable above 1B parameters, where the source paper itself reports instabilities, or that the memory saved matters in practice: here the whole 32-bit state is under 7 MB, so the run tests the arithmetic of the quantizer, not a memory limit."
+
+[[experiment]]
+id = "opt-matrix-budget-crossing"
+hypothesis = "Muon on hidden matrices and SOAP each reach tuned AdamW's final validation loss with at most 77% of the tokens (token speed-up of at least 1.3x) at every budget from 4.1M to 32.8M tokens."
+tier = 0
+parameters = 854272
+tokens = 815104000
+memory_gb = 2.0
+wall_hours = 1.0
+cost_usd = 0.0
+metric = "Token speed-up over tuned AdamW (tokens AdamW needs for the same final loss, from a fit of AdamW loss against tokens, divided by tokens used), wall-clock speed-up after the measured per-step overhead, and whether the ranking at 25% of a run matches the ranking at its end; 4 budgets, each its own full schedule, 3 seeds."
+does_not_show = "That matrix-preconditioned optimizers help at frontier scale: the published speed-up shrinks from about 1.4x at 0.1B parameters to about 1.1x at 1.2B. The 32.8M-token budget is also about 33 passes over a 1 MB corpus, so the largest budget measures memorisation as much as optimisation."
+
+[[experiment]]
+id = "opt-muon-124m-replication"
+hypothesis = "At about 124M parameters and about 20 tokens per parameter, Muon reaches tuned AdamW's final validation loss with a token speed-up between 1.2x and 1.5x; a speed-up of 1.8x or more, or of 1.1x or less, falsifies agreement with the independent benchmark."
+tier = 1
+parameters = 124000000
+tokens = 15000000000
+memory_gb = 16.0
+wall_hours = 83.0
+cost_usd = 42.0
+metric = "Token speed-up of Muon (hidden matrices, AdamW elsewhere) over AdamW at a 2.5B-token budget, 2 seeds each, after 4 learning-rate trials per optimizer at a quarter budget; final validation loss in nats per token and optimizer milliseconds per step."
+does_not_show = "Which of the disputed Muon claims holds above 1B parameters: this is one model size and one data-to-model ratio, tuned with 4 trials at a shorter budget, which the benchmark it replicates identifies as a source of unfair comparisons."

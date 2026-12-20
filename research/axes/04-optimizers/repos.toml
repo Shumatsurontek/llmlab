@@ -1,0 +1,29 @@
+# Axis 04 — optimizers. Licences are the SPDX ids reported by the GitHub API on 2026-12-20.
+
+[[repo]]
+key = "muon"
+url = "https://github.com/KellerJordan/Muon"
+license = "MIT"
+openness = ["code"]
+why = "Original Muon implementation and the only primary source for Jordan's method (there is no arXiv paper): which parameters it applies to, defaults, and the speedrun evidence behind the original claim."
+
+[[repo]]
+key = "algoperf"
+url = "https://github.com/mlcommons/algorithmic-efficiency"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "MLCommons AlgoPerf benchmark: fixed workloads and hardware, time-to-result scoring, and tuning counted as part of the algorithm; the reference protocol for a fair optimizer comparison."
+
+[[repo]]
+key = "pytorch-optimizer"
+url = "https://github.com/kozistr/pytorch_optimizer"
+license = "Apache-2.0"
+openness = ["code"]
+why = "One PyTorch API over 100+ optimizers including Lion, LAMB, Sophia, Shampoo, SOAP and Muon; the lab's cross-check for its own implementations rather than a dependency to trust blindly."
+
+[[repo]]
+key = "bitsandbytes"
+url = "https://github.com/bitsandbytes-foundation/bitsandbytes"
+license = "MIT"
+openness = ["code"]
+why = "Reference implementation of 8-bit optimizers; its README lists them as not yet available on Apple Metal, which is why the tier 0 experiment re-implements the quantization in PyTorch."

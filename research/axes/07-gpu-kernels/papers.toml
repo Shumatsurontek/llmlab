@@ -1,0 +1,131 @@
+[[paper]]
+key = "dao2022flashattention"
+title = "FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness"
+authors = ["Dao", "Fu", "Ermon", "Rudra", "Ré"]
+year = 2022
+arxiv = "2205.14135"
+venue = "NeurIPS 2022"
+kind = "foundational"
+priority = 1
+why = "Established that exact attention can be tiled with an online softmax so the N x N matrix never reaches slow GPU memory, with an IO-complexity bound; it is the template for every fused kernel this lab will study."
+
+[[paper]]
+key = "dao2023flashattention"
+title = "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning"
+authors = ["Dao"]
+year = 2023
+arxiv = "2307.08691"
+venue = "ICLR 2024"
+kind = "recent"
+priority = 1
+why = "Shows that the remaining gap to GEMM-level utilisation is non-matmul FLOPs, occupancy and warp-level work partitioning, which makes it the clearest worked example of the CUDA concepts in this axis."
+
+[[paper]]
+key = "shah2024flashattention"
+title = "FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision"
+authors = ["Shah", "Bikshandi", "Zhang", "Thakkar", "Ramani", "Dao"]
+year = 2024
+arxiv = "2407.08608"
+venue = "NeurIPS 2024"
+kind = "recent"
+priority = 2
+why = "Documents how a kernel must be redesigned for Hopper (warp specialisation, asynchronous Tensor Core and memory-copy instructions, FP8), with an ablation that prices each technique."
+
+[[paper]]
+key = "zadouri2026flashattention"
+title = "FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling"
+authors = ["Zadouri", "Hoehnerbach", "Shah", "Liu", "Thakkar", "Dao"]
+year = 2026
+arxiv = "2603.05451"
+venue = "MLSys 2026"
+kind = "recent"
+priority = 1
+why = "Current state of the art on Blackwell and the best published roofline analysis of an attention kernel: it shows the bottleneck moving from Tensor Cores to shared-memory traffic and exponentials."
+
+[[paper]]
+key = "kwon2023efficient"
+title = "Efficient Memory Management for Large Language Model Serving with PagedAttention"
+authors = ["Kwon", "Li", "Zhuang", "Sheng", "Zheng", "Yu", "Gonzalez", "Zhang", "Stoica"]
+year = 2023
+arxiv = "2309.06180"
+venue = "SOSP 2023"
+kind = "foundational"
+priority = 1
+why = "Introduced paged, non-contiguous KV-cache storage and the vLLM engine; it is the reference design for KV-cache management and for the memory side of an inference engine."
+
+[[paper]]
+key = "tillet2019triton"
+title = "Triton: an intermediate language and compiler for tiled neural network computations"
+authors = ["Tillet", "Kung", "Cox"]
+year = 2019
+doi = "10.1145/3315508.3329973"
+venue = "MAPL 2019 (ACM SIGPLAN workshop at PLDI)"
+kind = "foundational"
+priority = 2
+why = "Founding paper of the tile-level kernel language the brief asks us to benchmark; needed to understand why Triton reasons about blocks rather than threads."
+
+[[paper]]
+key = "narayanan2021efficient"
+title = "Efficient Large-Scale Language Model Training on GPU Clusters Using Megatron-LM"
+authors = ["Narayanan", "Shoeybi", "Casper", "LeGresley", "Patwary", "Korthikanti", "Vainbrand", "Kashinkunti"]
+year = 2021
+arxiv = "2104.04473"
+venue = "SC 2021"
+kind = "foundational"
+priority = 1
+why = "Gives the communication-volume and pipeline-bubble formulas for composing tensor, pipeline and data parallelism; the lab needs them to reason about multi-GPU envelopes before renting anything."
+
+[[paper]]
+key = "korthikanti2022reducing"
+title = "Reducing Activation Recomputation in Large Transformer Models"
+authors = ["Korthikanti", "Casper", "Lym", "McAfee", "Andersch", "Shoeybi", "Catanzaro"]
+year = 2022
+arxiv = "2205.05198"
+venue = "arXiv preprint"
+kind = "foundational"
+priority = 2
+why = "Defines sequence parallelism and selective activation recomputation with closed-form activation-memory formulas per layer."
+
+[[paper]]
+key = "yan2026scalable"
+title = "Scalable Training of Mixture-of-Experts Models with Megatron Core"
+authors = ["Yan", "Bai", "Yao", "Liu", "Liu", "Liu", "Li", "Wu"]
+year = 2026
+arxiv = "2603.07685"
+venue = "arXiv technical report"
+kind = "recent"
+priority = 2
+why = "Most complete public account of expert parallelism and of what limits MoE training throughput (memory, communication, compute); answers the brief's MoE-throughput question from the systems side."
+
+[[paper]]
+key = "guo2024fast"
+title = "Fast Matrix Multiplications for Lookup Table-Quantized LLMs"
+authors = ["Guo", "Brandon", "Cholakov", "Ragan-Kelley", "Xing", "Kim"]
+year = 2024
+arxiv = "2407.10960"
+venue = "Findings of EMNLP 2024"
+kind = "recent"
+priority = 3
+why = "A worked quantisation kernel (FLUTE): shows what a GEMM must change when weights are low-bit lookup-table codes and decoding is memory-bandwidth bound."
+
+[[paper]]
+key = "nvidia2026cuda-programming"
+title = "CUDA Programming Guide"
+authors = ["NVIDIA"]
+year = 2026
+url = "https://docs.nvidia.com/cuda/cuda-programming-guide/index.html"
+venue = "CUDA Toolkit documentation v13.5"
+kind = "foundational"
+priority = 1
+why = "Primary definition of the execution model (grids, thread blocks, warps, SIMT), the GPU memory types, per-compute-capability limits and the newer tile-kernel model."
+
+[[paper]]
+key = "nvidia2026cuda-best-practices"
+title = "CUDA C++ Best Practices Guide"
+authors = ["NVIDIA"]
+year = 2026
+url = "https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/"
+venue = "CUDA Toolkit documentation v13.5"
+kind = "foundational"
+priority = 1
+why = "Primary source for coalesced global-memory access, shared-memory bank conflicts and occupancy, with measured bandwidth numbers on a tiled matrix multiplication."

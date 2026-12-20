@@ -1,0 +1,122 @@
+{
+  "analyzing-chinchilla": {
+    "status": "verified",
+    "identifier": "url:https://github.com/epoch-research/analyzing-chinchilla",
+    "title": "https://github.com/epoch-research/analyzing-chinchilla",
+    "resolved": "epoch-research/analyzing-chinchilla",
+    "checked_at": "2026-12-20T14:50:11+00:00",
+    "resolved_license": null,
+    "declared_license": "unknown"
+  },
+  "ardalani2026how": {
+    "status": "manual",
+    "identifier": "url:https://openreview.net/forum?id=ZC5QBfdOw7",
+    "title": "How Text Quality Interventions Reshape Neural Scaling Laws for LLMs: Empirical Study",
+    "resolved": null,
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "besiroglu2024chinchilla": {
+    "status": "verified",
+    "identifier": "arxiv:2404.10102",
+    "title": "Chinchilla Scaling: A replication attempt",
+    "resolved": "Chinchilla Scaling: A replication attempt",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "gadre2024language": {
+    "status": "verified",
+    "identifier": "arxiv:2403.08540",
+    "title": "Language models scale reliably with over-training and on downstream tasks",
+    "resolved": "Language models scale reliably with over-training and on downstream tasks",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "hoffmann2022training": {
+    "status": "verified",
+    "identifier": "arxiv:2203.15556",
+    "title": "Training Compute-Optimal Large Language Models",
+    "resolved": "Training Compute-Optimal Large Language Models",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "kaplan2020scaling": {
+    "status": "verified",
+    "identifier": "arxiv:2001.08361",
+    "title": "Scaling Laws for Neural Language Models",
+    "resolved": "Scaling Laws for Neural Language Models",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "kyo-takano-chinchilla": {
+    "status": "verified",
+    "identifier": "url:https://github.com/kyo-takano/chinchilla",
+    "title": "https://github.com/kyo-takano/chinchilla",
+    "resolved": "kyo-takano/chinchilla",
+    "checked_at": "2026-12-20T14:50:11+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "li2025misfitting": {
+    "status": "verified",
+    "identifier": "arxiv:2502.18969",
+    "title": "(Mis)Fitting: A Survey of Scaling Laws",
+    "resolved": "(Mis)Fitting: A Survey of Scaling Laws",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "mlfoundations-scaling": {
+    "status": "verified",
+    "identifier": "url:https://github.com/mlfoundations/scaling",
+    "title": "https://github.com/mlfoundations/scaling",
+    "resolved": "mlfoundations/scaling",
+    "checked_at": "2026-12-20T14:50:11+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "muennighoff2023scaling": {
+    "status": "verified",
+    "identifier": "arxiv:2305.16264",
+    "title": "Scaling Data-Constrained Language Models",
+    "resolved": "Scaling Data-Constrained Language Models",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "pearce2024reconciling": {
+    "status": "verified",
+    "identifier": "arxiv:2406.12907",
+    "title": "Reconciling Kaplan and Chinchilla Scaling Laws",
+    "resolved": "Reconciling Kaplan and Chinchilla Scaling Laws",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "porian2024resolving": {
+    "status": "verified",
+    "identifier": "arxiv:2406.19146",
+    "title": "Resolving Discrepancies in Compute-Optimal Scaling of Language Models",
+    "resolved": "Resolving Discrepancies in Compute-Optimal Scaling of Language Models",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "resolving-scaling-law-discrepancies": {
+    "status": "verified",
+    "identifier": "url:https://github.com/formll/resolving-scaling-law-discrepancies",
+    "title": "https://github.com/formll/resolving-scaling-law-discrepancies",
+    "resolved": "formll/resolving-scaling-law-discrepancies",
+    "checked_at": "2026-12-20T14:50:11+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "sardana2024beyond": {
+    "status": "verified",
+    "identifier": "arxiv:2401.00448",
+    "title": "Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws",
+    "resolved": "Beyond Chinchilla-Optimal: Accounting for Inference in Language Model Scaling Laws",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "schaeffer2023are": {
+    "status": "verified",
+    "identifier": "arxiv:2304.15004",
+    "title": "Are Emergent Abilities of Large Language Models a Mirage?",
+    "resolved": "Are Emergent Abilities of Large Language Models a Mirage?",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  },
+  "snell2024scaling": {
+    "status": "verified",
+    "identifier": "arxiv:2408.03314",
+    "title": "Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters",
+    "resolved": "Scaling LLM Test-Time Compute Optimally can be More Effective than Scaling Model Parameters",
+    "checked_at": "2026-12-20T14:50:11+00:00"
+  }
+}

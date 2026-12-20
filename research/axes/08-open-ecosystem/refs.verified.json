@@ -1,0 +1,152 @@
+{
+  "deepspeed": {
+    "status": "verified",
+    "identifier": "url:https://github.com/deepspeedai/DeepSpeed",
+    "title": "https://github.com/deepspeedai/DeepSpeed",
+    "resolved": "deepspeedai/DeepSpeed",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "groeneveld2024olmo": {
+    "status": "verified",
+    "identifier": "arxiv:2402.00838",
+    "title": "OLMo: Accelerating the Science of Language Models",
+    "resolved": "OLMo: Accelerating the Science of Language Models",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "jax": {
+    "status": "verified",
+    "identifier": "url:https://github.com/jax-ml/jax",
+    "title": "https://github.com/jax-ml/jax",
+    "resolved": "jax-ml/jax",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "liesenfeld2024rethinking": {
+    "status": "verified",
+    "identifier": "doi:10.1145/3630106.3659005",
+    "title": "Rethinking open source generative AI: open washing and the EU AI Act",
+    "resolved": "Rethinking open source generative AI: open washing and the EU AI Act",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "litgpt": {
+    "status": "verified",
+    "identifier": "url:https://github.com/Lightning-AI/litgpt",
+    "title": "https://github.com/Lightning-AI/litgpt",
+    "resolved": "Lightning-AI/litgpt",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "llama-cpp": {
+    "status": "verified",
+    "identifier": "url:https://github.com/ggml-org/llama.cpp",
+    "title": "https://github.com/ggml-org/llama.cpp",
+    "resolved": "ggml-org/llama.cpp",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "maxtext": {
+    "status": "verified",
+    "identifier": "url:https://github.com/AI-Hypercomputer/maxtext",
+    "title": "https://github.com/AI-Hypercomputer/maxtext",
+    "resolved": "AI-Hypercomputer/maxtext",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "megatron-lm": {
+    "status": "verified",
+    "identifier": "url:https://github.com/NVIDIA/Megatron-LM",
+    "title": "https://github.com/NVIDIA/Megatron-LM",
+    "resolved": "NVIDIA/Megatron-LM",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "NOASSERTION",
+    "declared_license": "BSD-3-Clause"
+  },
+  "nanochat": {
+    "status": "verified",
+    "identifier": "url:https://github.com/karpathy/nanochat",
+    "title": "https://github.com/karpathy/nanochat",
+    "resolved": "karpathy/nanochat",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "nanogpt": {
+    "status": "verified",
+    "identifier": "url:https://github.com/karpathy/nanoGPT",
+    "title": "https://github.com/karpathy/nanoGPT",
+    "resolved": "karpathy/nanoGPT",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "MIT",
+    "declared_license": "MIT"
+  },
+  "osi2024open": {
+    "status": "manual",
+    "identifier": "url:https://opensource.org/ai/open-source-ai-definition",
+    "title": "The Open Source AI Definition \u2013 1.0",
+    "resolved": null,
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "paszke2019pytorch": {
+    "status": "verified",
+    "identifier": "arxiv:1912.01703",
+    "title": "PyTorch: An Imperative Style, High-Performance Deep Learning Library",
+    "resolved": "PyTorch: An Imperative Style, High-Performance Deep Learning Library",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "pytorch": {
+    "status": "verified",
+    "identifier": "url:https://github.com/pytorch/pytorch",
+    "title": "https://github.com/pytorch/pytorch",
+    "resolved": "pytorch/pytorch",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "NOASSERTION",
+    "declared_license": "BSD-3-Clause"
+  },
+  "torchtitan": {
+    "status": "verified",
+    "identifier": "url:https://github.com/pytorch/torchtitan",
+    "title": "https://github.com/pytorch/torchtitan",
+    "resolved": "pytorch/torchtitan",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "BSD-3-Clause",
+    "declared_license": "BSD-3-Clause"
+  },
+  "transformers": {
+    "status": "verified",
+    "identifier": "url:https://github.com/huggingface/transformers",
+    "title": "https://github.com/huggingface/transformers",
+    "resolved": "huggingface/transformers",
+    "checked_at": "2026-12-20T15:07:35+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "unsloth": {
+    "status": "verified",
+    "identifier": "url:https://github.com/unslothai/unsloth",
+    "title": "https://github.com/unslothai/unsloth",
+    "resolved": "unslothai/unsloth",
+    "checked_at": "2026-12-20T15:31:20+00:00",
+    "resolved_license": "Apache-2.0",
+    "declared_license": "Apache-2.0"
+  },
+  "white2024model": {
+    "status": "verified",
+    "identifier": "arxiv:2403.13784",
+    "title": "The Model Openness Framework: Promoting Completeness and Openness for Reproducibility, Transparency, and Usability in Artificial Intelligence",
+    "resolved": "The Model Openness Framework: Promoting Completeness and Openness for Reproducibility, Transparency, and Usability in Artificial Intelligence",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  },
+  "widder2024why": {
+    "status": "verified",
+    "identifier": "doi:10.1038/s41586-024-08141-1",
+    "title": "Why \u2018open\u2019 AI systems are actually closed, and why this matters",
+    "resolved": "Why \u2018open\u2019 AI systems are actually closed, and why this matters",
+    "checked_at": "2026-12-20T15:00:47+00:00"
+  }
+}

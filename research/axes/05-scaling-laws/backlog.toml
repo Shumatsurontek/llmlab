@@ -1,0 +1,71 @@
+[[experiment]]
+id = "scale-fit-procedure-replication"
+hypothesis = "On the Chinchilla data points reconstructed by Besiroglu et al., fitting L = E + A/N^alpha + B/D^beta with the Huber loss averaged over runs (L-BFGS at default tolerance) versus summed and run to convergence moves the compute-optimal exponent a = beta/(alpha+beta) by at least 0.03 and narrows its bootstrap 80% interval by at least 10x."
+tier = 0
+parameters = 0
+tokens = 0
+memory_gb = 1.0
+wall_hours = 0.5
+cost_usd = 0.0
+metric = "Fitted a and its bootstrap 80% interval under each fitting procedure, compared with the published values (0.454 to 0.455 in Hoffmann et al., 0.51 with standard error 0.018 in Besiroglu et al.); the same code is then run on the public Porian et al. run table as a second check."
+does_not_show = "No model is trained (parameters and tokens are 0 for that reason). Passing shows only that the lab's fitting code reproduces a known fitting failure and its fix on other people's data; it says nothing about the scaling of this lab's models and nothing new about frontier models."
+
+[[experiment]]
+id = "scale-isoflop-byte-grid"
+hypothesis = "For byte-level decoder-only GPTs of 0.08M to 85M parameters trained single-epoch at five compute budgets from 3e14 to 3e16 FLOPs (C = 6ND), the compute-optimal size follows N_opt proportional to C^a with a in [0.45, 0.65], and the bootstrap 80% interval of a excludes 0.73."
+tier = 0
+parameters = 85366272
+tokens = 14900000000
+memory_gb = 13.0
+wall_hours = 38.0
+cost_usd = 0.0
+metric = "Validation loss in nats per byte for 25 (N, D) cells plus 16 seed replicates and a 9-run learning-rate sweep; exponent a estimated two ways (IsoFLOP minima, parametric fit) with bootstrap intervals; baseline is the two published exponents, 0.73 and 0.50."
+does_not_show = "An exponent measured over two decades of compute on one byte corpus is a local slope. It does not establish the exponent, the coefficients or the irreducible loss for subword tokenizers, other corpora or models above 1e8 parameters, and it cannot detect curvature that only appears at larger budgets. Only cells up to about 16M parameters sit near a plausible optimum; the 38M and 85M cells are undertrained by construction."
+
+[[experiment]]
+id = "scale-heldout-compute-extrapolation"
+hypothesis = "A parametric law fitted only on the grid cells with C <= 1e16 FLOPs predicts the validation loss of two held-out runs at C = 1e17 FLOPs (17.9M and 38.0M parameters, 10x beyond the fitted compute range) within 2% relative error, and the error at 10x is at least twice the error at 3x (the C = 3e16 cells)."
+tier = 0
+parameters = 38036480
+tokens = 1370000000
+memory_gb = 8.0
+wall_hours = 28.0
+cost_usd = 0.0
+metric = "Relative error between predicted and measured validation loss at 3x and 10x compute beyond the fitting range, for the Chinchilla form and for the over-training form L(C, M); baseline is the 0.7% relative error reported by Gadre et al. for a 300x extrapolation."
+does_not_show = "It tests extrapolation in compute and tokens by one decade, with model sizes that are inside the fitted range. It does not test extrapolation in model size, and a pass at 10x does not license the 4000x step from this grid to a 1e9-parameter model at 20 tokens per parameter."
+
+[[experiment]]
+id = "scale-noise-shifts-optimal-ratio"
+hypothesis = "Replacing 30% of training bytes with uniformly random bytes shifts the IsoFLOP-optimal tokens-per-parameter ratio at C = 1e16 FLOPs by at least 4x relative to the clean corpus (equivalently N_opt by at least 2x), both evaluated on the same clean validation split."
+tier = 0
+parameters = 85366272
+tokens = 5700000000
+memory_gb = 13.0
+wall_hours = 11.0
+cost_usd = 0.0
+metric = "Location of the IsoFLOP minimum (parabola fit in log N) at C = 3e15 and 1e16 for the corrupted corpus, against the clean-corpus minima from scale-isoflop-byte-grid, with bootstrap intervals over cells."
+does_not_show = "Random-byte corruption is a crude stand-in for data quality; it says nothing about deduplication, filtering or rewriting of real web text, which is where the published claim of exponent shifts comes from. Two budgets locate an optimum but do not identify an exponent, and a null result at this scale does not contradict results obtained at 100M to 8B parameters."
+
+[[experiment]]
+id = "scale-metric-induced-emergence"
+hypothesis = "Across seven model sizes from 0.08M to 38M parameters trained on 1e8 tokens of 10-digit addition, per-token validation cross-entropy decreases monotonically with N while exact-match accuracy rises from below 10% to above 90% within one decade of N, and exp(-T * CE) with T the answer length predicts exact-match within 15 absolute points at every size."
+tier = 0
+parameters = 38036480
+tokens = 700000000
+memory_gb = 8.0
+wall_hours = 5.5
+cost_usd = 0.0
+metric = "Per-token cross-entropy, exact-match accuracy and token edit distance on a fixed test set of at least 10,000 problems, per model size; residual between measured exact-match and the independence model exp(-T * CE)."
+does_not_show = "A synthetic algorithmic task with a known answer length is the most favourable case for the metric-artefact account. A pass does not show that reported emergent abilities of large models are artefacts, and a fail (a real jump in per-token loss) shows a transition on this task only."
+
+[[experiment]]
+id = "scale-testtime-vs-parameters"
+hypothesis = "On 10-digit addition, a 2.76M-parameter model with best-of-13 sampling and an exact verifier (13 = FLOPs-matched to a 13.8x larger model when inference dominates) matches or exceeds the greedy exact-match of the 38.0M-parameter model on problems where its own pass@1 is at least 10%, and stays at least 20 points below it on problems where its pass@1 is under 1%."
+tier = 0
+parameters = 38036480
+tokens = 216000000
+memory_gb = 8.0
+wall_hours = 4.0
+cost_usd = 0.0
+metric = "Exact-match accuracy per difficulty bin (bins defined by the small model's pass@1 estimated from 256 samples) for best-of-k, k in {1, 4, 13, 64, 256}, against greedy decoding of the larger model, at FLOPs matched with the 6ND training and 2ND inference approximations."
+does_not_show = "An arithmetic checker is a perfect verifier, which real tasks do not have; the result bounds what search can buy and says nothing about learned verifiers, revision strategies or open-ended reasoning. The two models are 13.8x apart at toy scale, so no exchange rate for large models follows from it."

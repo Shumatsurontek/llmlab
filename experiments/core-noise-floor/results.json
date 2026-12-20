@@ -1,0 +1,383 @@
+{
+  "schema_version": 2,
+  "experiment": "core-noise-floor",
+  "kind": "train",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T15:20:51+00:00",
+  "runs": [
+    {
+      "name": "same-seed-a",
+      "overrides": {
+        "train.seed": 1337
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.268,
+        "tokens_per_second": 478112.5,
+        "train_tokens_per_second": 488482.5,
+        "steady_tokens_per_second": 490875.8,
+        "last_train_loss_nats": 1.6552529335021973,
+        "val_loss_nats": 1.8116885498166084,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.613714086455739,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.324369430541992,
+          "val_loss": 2.3580994307994843
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9564306735992432,
+          "val_loss": 2.0485453084111214
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7424627542495728,
+          "val_loss": 1.8782798945903778
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6552529335021973,
+          "val_loss": 1.8116885498166084
+        }
+      ]
+    },
+    {
+      "name": "same-seed-b",
+      "overrides": {
+        "train.seed": 1337
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.307,
+        "tokens_per_second": 477567.6,
+        "train_tokens_per_second": 488140.6,
+        "steady_tokens_per_second": 488749.6,
+        "last_train_loss_nats": 1.6552205085754395,
+        "val_loss_nats": 1.8110240399837494,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.612755401415251,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.324315071105957,
+          "val_loss": 2.3582346588373184
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9734803438186646,
+          "val_loss": 2.053176559507847
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7382092475891113,
+          "val_loss": 1.8735504671931267
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6552205085754395,
+          "val_loss": 1.8110240399837494
+        }
+      ]
+    },
+    {
+      "name": "same-seed-c",
+      "overrides": {
+        "train.seed": 1337
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.294,
+        "tokens_per_second": 477758.0,
+        "train_tokens_per_second": 488186.9,
+        "steady_tokens_per_second": 488786.3,
+        "last_train_loss_nats": 1.6550458669662476,
+        "val_loss_nats": 1.8088136538863182,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.6095664883540373,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.324211359024048,
+          "val_loss": 2.3583368360996246
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9639910459518433,
+          "val_loss": 2.0501316636800766
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7386274337768555,
+          "val_loss": 1.8735185414552689
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6550458669662476,
+          "val_loss": 1.8088136538863182
+        }
+      ]
+    },
+    {
+      "name": "seed-1",
+      "overrides": {
+        "train.seed": 1
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.845,
+        "tokens_per_second": 470190.9,
+        "train_tokens_per_second": 480688.3,
+        "steady_tokens_per_second": 481094.7,
+        "last_train_loss_nats": 1.7073390483856201,
+        "val_loss_nats": 1.8532098829746246,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.673616707893907,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.3254454135894775,
+          "val_loss": 2.346842259168625
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9760626554489136,
+          "val_loss": 2.0505928993225098
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7603328227996826,
+          "val_loss": 1.9113489836454391
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.7073390483856201,
+          "val_loss": 1.8532098829746246
+        }
+      ]
+    },
+    {
+      "name": "seed-2",
+      "overrides": {
+        "train.seed": 2
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 35.015,
+        "tokens_per_second": 467908.5,
+        "train_tokens_per_second": 478262.3,
+        "steady_tokens_per_second": 479343.3,
+        "last_train_loss_nats": 1.6424307823181152,
+        "val_loss_nats": 1.8226599618792534,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.629542488230066,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.321153163909912,
+          "val_loss": 2.3482631146907806
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9663498401641846,
+          "val_loss": 2.0526457503437996
+        },
+        {
+          "step": 750,
+          "train_loss": 1.731384515762329,
+          "val_loss": 1.8838370591402054
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6424307823181152,
+          "val_loss": 1.8226599618792534
+        }
+      ]
+    },
+    {
+      "name": "seed-3",
+      "overrides": {
+        "train.seed": 3
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.344,
+        "tokens_per_second": 477056.5,
+        "train_tokens_per_second": 487457.8,
+        "steady_tokens_per_second": 488213.1,
+        "last_train_loss_nats": 1.6819415092468262,
+        "val_loss_nats": 1.8173219859600067,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.621841416842984,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.320030689239502,
+          "val_loss": 2.3459506034851074
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9716510772705078,
+          "val_loss": 2.038835197687149
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7408850193023682,
+          "val_loss": 1.8723211362957954
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6819415092468262,
+          "val_loss": 1.8173219859600067
+        }
+      ]
+    },
+    {
+      "name": "seed-4",
+      "overrides": {
+        "train.seed": 4
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.354,
+        "tokens_per_second": 476916.9,
+        "train_tokens_per_second": 487413.4,
+        "steady_tokens_per_second": 488278.7,
+        "last_train_loss_nats": 1.68094801902771,
+        "val_loss_nats": 1.8350756913423538,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.6474545995555,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.355616569519043,
+          "val_loss": 2.362217426300049
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9816468954086304,
+          "val_loss": 2.0431063920259476
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7385152578353882,
+          "val_loss": 1.8926212564110756
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.68094801902771,
+          "val_loss": 1.8350756913423538
+        }
+      ]
+    },
+    {
+      "name": "seed-5",
+      "overrides": {
+        "train.seed": 5
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.358,
+        "tokens_per_second": 476865.4,
+        "train_tokens_per_second": 487430.9,
+        "steady_tokens_per_second": 487903.2,
+        "last_train_loss_nats": 1.6918808221817017,
+        "val_loss_nats": 1.8262352496385574,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.634700538150165,
+        "unigram_baseline_nats": 3.347520573574466,
+        "unigram_baseline_bits_per_byte": 4.82945133076966,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.3124570846557617,
+          "val_loss": 2.3425234854221344
+        },
+        {
+          "step": 500,
+          "train_loss": 1.9638992547988892,
+          "val_loss": 2.05494686961174
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7302453517913818,
+          "val_loss": 1.891538254916668
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6918808221817017,
+          "val_loss": 1.8262352496385574
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "device": "mps",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "a8215f406c706bacdf52e57fce16e8f80543eca18af0ae039b1e2bb014d05489",
+    "experiment_code": "dc651eeeb0f3948c56dad7874132472c0aa6dab553dc8c8cb546dc9df888048b",
+    "config": "c9b946a913f97d8216cb177cf53ed2c8b205e13f9870308eac1f85d06fd7b08c",
+    "lockfile": "cb5c40fcb9ad83c129063b2d135717eef412c0b0eb0695f2758902460623088f"
+  }
+}

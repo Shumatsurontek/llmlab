@@ -1,0 +1,27 @@
+[[repo]]
+key = "sentencepiece"
+url = "https://github.com/google/sentencepiece"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "Reference C++ implementation of the Unigram and BPE trainers on raw text with lossless whitespace handling; the baseline the lab's own trainer is benchmarked against."
+
+[[repo]]
+key = "tokenizers"
+url = "https://github.com/huggingface/tokenizers"
+license = "Apache-2.0"
+openness = ["code", "training-code"]
+why = "Rust implementation of BPE, WordPiece and Unigram behind one pipeline (normalizer, pre-tokenizer, model, decoder); the only verifiable source used here for how WordPiece is trained and applied in practice."
+
+[[repo]]
+key = "tiktoken"
+url = "https://github.com/openai/tiktoken"
+license = "MIT"
+openness = ["code"]
+why = "Encoder for the published OpenAI vocabularies, used as a fixed external reference point in the benchmark and as the reference behaviour for refusing special tokens found in user text."
+
+[[repo]]
+key = "minbpe"
+url = "https://github.com/karpathy/minbpe"
+license = "MIT"
+openness = ["code", "training-code"]
+why = "Short byte-level BPE trainer and encoder that reproduces the GPT-4 tokenization exactly; the parity oracle for the lab's from-scratch implementation."
