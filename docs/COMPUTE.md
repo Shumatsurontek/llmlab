@@ -1,7 +1,7 @@
 # Compute tiers
 
 <!-- doc-covers: src/llmlab/run.py, src/llmlab/gpu_queue.py -->
-<!-- doc-verified: 2cbed5c -->
+<!-- doc-verified: 180318f -->
 
 Every experiment declares a tier. Agents execute tier 0 only. For tier 1–3, `llmlab run` writes a launch
 manifest under `.runs/<experiment>/` and exits; a human launches it and owns the budget.

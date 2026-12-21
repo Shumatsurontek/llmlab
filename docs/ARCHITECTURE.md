@@ -1,7 +1,7 @@
 # Architecture
 
 <!-- doc-covers: src/llmlab, tools -->
-<!-- doc-verified: 2cbed5c -->
+<!-- doc-verified: 180318f -->
 
 ## Layout
 
