@@ -11,6 +11,7 @@ import copy
 import dataclasses
 import re
 import tomllib
+import types
 import typing
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,11 @@ KINDS = (KIND_TRAIN, KIND_SCRIPT)
 SUPPORTED_TOKENIZERS = ("byte", "bpe")
 BYTE_VOCAB_SIZE = 256
 VARIANTS_MAX = 64
+SOURCE_URL = "url"
+SOURCE_HUB = "hub"
+HUB_REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
+HUB_REVISION = re.compile(r"^[0-9a-f]{40}$")
+HUB_FILE_SUFFIX = ".parquet"
 VARIANT_KEYS = {"name", "set"}
 OVERRIDABLE_SECTIONS = ("model", "data", "train")
 OVERRIDABLE_TOP_LEVEL = ("tokenizer",)
@@ -50,12 +56,39 @@ class ModelConfig:
 
 @dataclass(frozen=True, kw_only=True)
 class DataConfig:
+    """One text file behind a URL, pinned by the checksum of its bytes."""
+
     name: str
+    source: str
     url: str
     sha256: str
     max_bytes: int
     download_timeout_seconds: float
     val_fraction: float
+
+
+@dataclass(frozen=True, kw_only=True)
+class HubDataConfig:
+    """Whole documents of one column of one parquet file of a Hugging Face dataset, at one commit.
+
+    Documents are taken in file order, each followed by `separator`, until the next one would exceed
+    `take_bytes`. `sha256` is the checksum of the text so produced.
+    """
+
+    name: str
+    source: str
+    repo: str
+    revision: str
+    file: str
+    column: str
+    separator: str
+    take_bytes: int
+    sha256: str
+    download_timeout_seconds: float
+    val_fraction: float
+
+
+DATA_SOURCES: dict[str, type] = {SOURCE_URL: DataConfig, SOURCE_HUB: HubDataConfig}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -73,7 +106,8 @@ class TrainConfig:
     max_tokens: int
     max_wall_seconds: float
     eval_every_steps: int
-    eval_batches: int
+    eval_regions: int
+    eval_region_tokens: int
     seed: int
 
 
@@ -85,7 +119,7 @@ class RunConfig:
     device: str
     tokenizer: str
     model: ModelConfig
-    data: DataConfig
+    data: DataConfig | HubDataConfig
     train: TrainConfig
 
 
@@ -104,6 +138,13 @@ def planned_tokens(model: ModelConfig, train: TrainConfig) -> int:
     return train.max_steps * train.batch_size * model.context_length
 
 
+def _data_class(table: object, where: str) -> type:
+    source = table.get("source") if isinstance(table, dict) else None
+    if source not in DATA_SOURCES:
+        raise ConfigError(f"{where}.source: expected one of {sorted(DATA_SOURCES)}, got {source!r}")
+    return DATA_SOURCES[source]
+
+
 def _build(cls: type, table: object, where: str) -> object:
     if not isinstance(table, dict):
         raise ConfigError(f"{where}: expected a table, got {type(table).__name__}")
@@ -118,7 +159,9 @@ def _build(cls: type, table: object, where: str) -> object:
         expected = hints[name]
         raw = table[name]
         here = f"{where}.{name}"
-        if dataclasses.is_dataclass(expected):
+        if isinstance(expected, types.UnionType):
+            values[name] = _build(_data_class(raw, here), raw, here)
+        elif dataclasses.is_dataclass(expected):
             values[name] = _build(expected, raw, here)
         elif expected is float and type(raw) is int:
             values[name] = float(raw)
@@ -139,6 +182,19 @@ def _validate_header(experiment: str, tier: int) -> None:
     _require(TIER_LOCAL <= tier <= TIER_MAX, f"tier {tier} outside [{TIER_LOCAL}, {TIER_MAX}]")
 
 
+def _validate_hub_data(data: HubDataConfig) -> None:
+    _require(HUB_REPO.match(data.repo) is not None, f"data.repo {data.repo!r} is not 'owner/name'")
+    _require(
+        HUB_REVISION.match(data.revision) is not None,
+        "data.revision must be a 40-character commit hash: a branch name can move",
+    )
+    _require(data.file.endswith(HUB_FILE_SUFFIX), f"data.file must end with {HUB_FILE_SUFFIX!r}")
+    _require(not data.file.startswith("/") and ".." not in data.file, "data.file must be a repository path")
+    _require(len(data.column) >= 1, "data.column must name a column")
+    _require(len(data.separator) >= 1, "data.separator must not be empty")
+    _require(data.take_bytes >= 1, "data.take_bytes must be >= 1")
+
+
 def validate(cfg: RunConfig) -> None:
     model, data, train = cfg.model, cfg.data, cfg.train
     _validate_header(cfg.experiment, cfg.tier)
@@ -156,12 +212,21 @@ def validate(cfg: RunConfig) -> None:
         )
     _require(model.d_model % model.n_heads == 0, "model.d_model must be divisible by model.n_heads")
     _require(0.0 <= model.dropout < 1.0, "model.dropout must be in [0, 1)")
+    if isinstance(data, HubDataConfig):
+        _validate_hub_data(data)
+    else:
+        _require(data.max_bytes >= 1, "data.max_bytes must be >= 1")
     _require(len(data.sha256) == 64, "data.sha256 must be a 64-character hex digest")
-    _require(data.max_bytes >= 1, "data.max_bytes must be >= 1")
     _require(data.download_timeout_seconds > 0, "data.download_timeout_seconds must be > 0")
     _require(0.0 < data.val_fraction < 1.0, "data.val_fraction must be in (0, 1)")
-    for name in ("batch_size", "max_steps", "max_tokens", "eval_every_steps", "eval_batches"):
+    for name in ("batch_size", "max_steps", "max_tokens", "eval_every_steps", "eval_regions"):
         _require(getattr(train, name) >= 1, f"train.{name} must be >= 1")
+    _require(
+        train.eval_region_tokens >= model.context_length
+        and train.eval_region_tokens % model.context_length == 0,
+        f"train.eval_region_tokens {train.eval_region_tokens} must be a positive multiple of "
+        f"model.context_length {model.context_length}, so that every arm scores the same tokens",
+    )
     _require(train.learning_rate > 0, "train.learning_rate must be > 0")
     _require(0.0 <= train.min_lr_ratio <= 1.0, "train.min_lr_ratio must be in [0, 1]")
     _require(0 <= train.warmup_steps < train.max_steps, "train.warmup_steps must be in [0, max_steps)")

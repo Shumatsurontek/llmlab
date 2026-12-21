@@ -9,7 +9,7 @@ import torch
 
 from llmlab.config import parse_config
 from llmlab.data import text
-from llmlab.data.text import DatasetError, fetch, fixed_batches, load_splits, sample_batch
+from llmlab.data.text import DatasetError, fetch, fixed_batches, load_splits, region_batches, sample_batch
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def test_fetch_gives_up_with_a_blocked_report_when_another_session_holds_the_dow
 
 def test_cached_file_above_max_bytes_raises_instead_of_ignoring_the_bound(isolated_cache, data_cfg):
     fetch(data_cfg)
-    with pytest.raises(DatasetError, match="above max_bytes"):
+    with pytest.raises(DatasetError, match="above its bound 10"):
         fetch(dataclasses.replace(data_cfg, max_bytes=10))
 
 
@@ -110,3 +110,36 @@ def test_bpe_cache_is_keyed_by_the_tokenizer_code_so_a_changed_trainer_retrains(
     text.load_bpe_splits(path, data_cfg.sha256, data_cfg.val_fraction, 260)
     names = sorted(entry.name for entry in (isolated_cache / "tokenized").glob("*.npz"))
     assert len(names) == 2 and any("changedcode00" in name for name in names)
+
+
+def _scored_positions(batches: list) -> list[int]:
+    """Stream positions of the targets, recovered from a stream whose token at position p is p."""
+    return sorted(torch.cat([targets.reshape(-1) for _, targets in batches]).tolist())
+
+
+def test_region_windows_parity_with_the_evenly_spaced_windows_used_before_regions_existed():
+    tokens = torch.arange(5000)
+    before = fixed_batches(tokens, 3, 4, 16)
+    after = region_batches(tokens, 12, 16, 16, 4)
+    assert len(before) == len(after) == 3
+    for (old_inputs, old_targets), (new_inputs, new_targets) in zip(before, after, strict=True):
+        assert torch.equal(old_inputs, new_inputs)
+        assert torch.equal(old_targets, new_targets)
+
+
+def test_models_with_different_context_lengths_are_scored_on_the_same_tokens():
+    tokens = torch.arange(5000)
+    scored = [_scored_positions(region_batches(tokens, 7, 64, context, 4)) for context in (8, 16, 32, 64)]
+    assert all(positions == scored[0] for positions in scored)
+    assert len(scored[0]) == 7 * 64
+
+
+def test_scored_tokens_do_not_depend_on_the_batch_size():
+    tokens = torch.arange(5000)
+    scored = [_scored_positions(region_batches(tokens, 7, 64, 16, size)) for size in (1, 3, 64)]
+    assert scored[0] == scored[1] == scored[2]
+
+
+def test_last_batch_of_regions_may_be_smaller_and_no_window_is_dropped():
+    batches = region_batches(torch.arange(5000), 5, 32, 16, 4)
+    assert [inputs.size(0) for inputs, _ in batches] == [4, 4, 2]

@@ -78,9 +78,15 @@ def train(
     cfg: TrainConfig,
     device: torch.device,
     clock: Callable[[], float],
+    make_optimizer: Callable[[nn.Module, TrainConfig], torch.optim.Optimizer],
 ) -> TrainResult:
+    """Train inside the step, token and wall-clock envelope of `cfg`.
+
+    The loop sets the learning rate of every parameter group at each step from the warmup and cosine
+    schedule of `cfg`; `make_optimizer` decides everything else. `build_optimizer` is the lab's AdamW.
+    """
     generator = torch.Generator().manual_seed(cfg.seed)
-    optimizer = build_optimizer(model, cfg)
+    optimizer = make_optimizer(model, cfg)
     history: list[EvalPoint] = []
     loss_value = math.nan
     train_seconds = 0.0
@@ -113,7 +119,13 @@ def train(
             steady_steps += 1
         if (step + 1) % cfg.eval_every_steps == 0 or step + 1 == cfg.max_steps:
             val_loss = evaluate(
-                model, val_tokens, cfg.eval_batches, cfg.batch_size, model_cfg.context_length, device
+                model,
+                val_tokens,
+                cfg.eval_regions,
+                cfg.eval_region_tokens,
+                model_cfg.context_length,
+                cfg.batch_size,
+                device,
             )
             history.append(EvalPoint(step=step + 1, train_loss=loss_value, val_loss=val_loss))
     wall_seconds = clock() - started

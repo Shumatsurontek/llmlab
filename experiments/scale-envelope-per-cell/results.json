@@ -1,0 +1,567 @@
+{
+  "schema_version": 2,
+  "experiment": "scale-envelope-per-cell",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T19:12:50+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "self_checks": [
+          "family_formula_gives_the_baseline_and_the_survey_sizes",
+          "cell_rule_keeps_the_number_of_cells_the_survey_states",
+          "interpolation_returns_measured_points_and_geometric_midpoints"
+        ],
+        "ladder": [
+          [
+            854272,
+            491407.9
+          ],
+          [
+            4856320,
+            172403.7
+          ],
+          [
+            25445376,
+            57293.4
+          ],
+          [
+            85366272,
+            17882.6
+          ]
+        ],
+        "flops_per_second_at_ladder_points": [
+          2518776057292.8003,
+          5023485218304.0,
+          8747112631910.4,
+          9159425374003.2
+        ],
+        "experiments": {
+          "scale-isoflop-byte-grid": {
+            "summary": {
+              "runs": 50,
+              "tokens": 16679552487.22143,
+              "training_hours": 16.53690326932248,
+              "hours_with_evaluation": 18.19059359625473,
+              "longest_run_hours": 2.077094711748797,
+              "longest_run_parameters": 2757504,
+              "longest_run_tokens": 1813233997.122035,
+              "cells_needing_more_bytes_than_the_corpus": 16,
+              "largest_run_tokens": 1950978923.184497,
+              "cells": 28
+            },
+            "rows": [
+              {
+                "label": "C=3e+14",
+                "parameters": 80352,
+                "tokens": 622262046.9932297,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.3517456040271849,
+                "hours": 1.0552368120815547
+              },
+              {
+                "label": "C=3e+14",
+                "parameters": 272480,
+                "tokens": 183499706.40046975,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.1037267424207001,
+                "hours": 0.31118022726210026
+              },
+              {
+                "label": "C=3e+14",
+                "parameters": 854272,
+                "tokens": 58529367.695534915,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.03308485210189772,
+                "hours": 0.09925455630569315
+              },
+              {
+                "label": "C=3e+14",
+                "parameters": 2757504,
+                "tokens": 18132339.97122035,
+                "copies": 3,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.020770947117487972,
+                "hours": 0.06231284135246392
+              },
+              {
+                "label": "C=1e+15",
+                "parameters": 272480,
+                "tokens": 611665688.0015658,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.3457558080690003,
+                "hours": 1.0372674242070008
+              },
+              {
+                "label": "C=1e+15",
+                "parameters": 854272,
+                "tokens": 195097892.3184497,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.11028284033965904,
+                "hours": 0.33084852101897716
+              },
+              {
+                "label": "C=1e+15",
+                "parameters": 2757504,
+                "tokens": 60441133.237401165,
+                "copies": 3,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.06923649039162658,
+                "hours": 0.2077094711748797
+              },
+              {
+                "label": "C=1e+15",
+                "parameters": 6431232,
+                "tokens": 25915200.488283843,
+                "copies": 3,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.050332072851315614,
+                "hours": 0.15099621855394685
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 272480,
+                "tokens": 1834997064.0046976,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 1.037267424207001,
+                "hours": 1.037267424207001
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 854272,
+                "tokens": 585293676.9553491,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.33084852101897716,
+                "hours": 0.33084852101897716
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 2757504,
+                "tokens": 181323399.7122035,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.2077094711748797,
+                "hours": 0.2077094711748797
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 6431232,
+                "tokens": 77745601.46485153,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.15099621855394685,
+                "hours": 0.15099621855394685
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 17907456,
+                "tokens": 27921330.64573773,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 0.10716280587553233,
+                "hours": 0.10716280587553233
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 38036480,
+                "tokens": 13145275.272580428,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.09382322092451813,
+                "hours": 0.09382322092451813
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 854272,
+                "tokens": 1950978923.184497,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 1.1028284033965905,
+                "hours": 1.1028284033965905
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 2757504,
+                "tokens": 604411332.3740116,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.6923649039162657,
+                "hours": 0.6923649039162657
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 6431232,
+                "tokens": 259152004.88283843,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.5033207285131561,
+                "hours": 0.5033207285131561
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 17907456,
+                "tokens": 93071102.1524591,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 0.35720935291844114,
+                "hours": 0.35720935291844114
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 38036480,
+                "tokens": 43817584.24193476,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.31274406974839375,
+                "hours": 0.31274406974839375
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 85366272,
+                "tokens": 19523713.84645527,
+                "copies": 1,
+                "tokens_per_second": 17882.600000000002,
+                "hours_each": 0.30326987385713344,
+                "hours": 0.30326987385713344
+              },
+              {
+                "label": "C=3e+16",
+                "parameters": 2757504,
+                "tokens": 1813233997.122035,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 2.077094711748797,
+                "hours": 2.077094711748797
+              },
+              {
+                "label": "C=3e+16",
+                "parameters": 6431232,
+                "tokens": 777456014.6485152,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 1.5099621855394685,
+                "hours": 1.5099621855394685
+              },
+              {
+                "label": "C=3e+16",
+                "parameters": 17907456,
+                "tokens": 279213306.4573773,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 1.0716280587553233,
+                "hours": 1.0716280587553233
+              },
+              {
+                "label": "C=3e+16",
+                "parameters": 38036480,
+                "tokens": 131452752.72580428,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.9382322092451814,
+                "hours": 0.9382322092451814
+              },
+              {
+                "label": "C=3e+16",
+                "parameters": 85366272,
+                "tokens": 58571141.539365806,
+                "copies": 1,
+                "tokens_per_second": 17882.600000000002,
+                "hours_each": 0.9098096215714002,
+                "hours": 0.9098096215714002
+              },
+              {
+                "label": "learning-rate sweep",
+                "parameters": 272480,
+                "tokens": 611665688.0015658,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.3457558080690003,
+                "hours": 1.0372674242070008
+              },
+              {
+                "label": "learning-rate sweep",
+                "parameters": 854272,
+                "tokens": 195097892.3184497,
+                "copies": 3,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.11028284033965904,
+                "hours": 0.33084852101897716
+              },
+              {
+                "label": "learning-rate sweep",
+                "parameters": 2757504,
+                "tokens": 60441133.237401165,
+                "copies": 3,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.06923649039162658,
+                "hours": 0.2077094711748797
+              }
+            ]
+          },
+          "scale-noise-shifts-optimal-ratio": {
+            "summary": {
+              "runs": 12,
+              "tokens": 5691381008.737617,
+              "training_hours": 5.199544994104836,
+              "hours_with_evaluation": 5.71949949351532,
+              "longest_run_hours": 1.1028284033965905,
+              "longest_run_parameters": 854272,
+              "longest_run_tokens": 1950978923.184497,
+              "cells_needing_more_bytes_than_the_corpus": 6,
+              "largest_run_tokens": 1950978923.184497,
+              "cells": 12
+            },
+            "rows": [
+              {
+                "label": "C=3e+15",
+                "parameters": 272480,
+                "tokens": 1834997064.0046976,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 1.037267424207001,
+                "hours": 1.037267424207001
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 854272,
+                "tokens": 585293676.9553491,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.33084852101897716,
+                "hours": 0.33084852101897716
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 2757504,
+                "tokens": 181323399.7122035,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.2077094711748797,
+                "hours": 0.2077094711748797
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 6431232,
+                "tokens": 77745601.46485153,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.15099621855394685,
+                "hours": 0.15099621855394685
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 17907456,
+                "tokens": 27921330.64573773,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 0.10716280587553233,
+                "hours": 0.10716280587553233
+              },
+              {
+                "label": "C=3e+15",
+                "parameters": 38036480,
+                "tokens": 13145275.272580428,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.09382322092451813,
+                "hours": 0.09382322092451813
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 854272,
+                "tokens": 1950978923.184497,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 1.1028284033965905,
+                "hours": 1.1028284033965905
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 2757504,
+                "tokens": 604411332.3740116,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.6923649039162657,
+                "hours": 0.6923649039162657
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 6431232,
+                "tokens": 259152004.88283843,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.5033207285131561,
+                "hours": 0.5033207285131561
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 17907456,
+                "tokens": 93071102.1524591,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 0.35720935291844114,
+                "hours": 0.35720935291844114
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 38036480,
+                "tokens": 43817584.24193476,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.31274406974839375,
+                "hours": 0.31274406974839375
+              },
+              {
+                "label": "C=1e+16",
+                "parameters": 85366272,
+                "tokens": 19523713.84645527,
+                "copies": 1,
+                "tokens_per_second": 17882.600000000002,
+                "hours_each": 0.30326987385713344,
+                "hours": 0.30326987385713344
+              }
+            ]
+          },
+          "scale-heldout-compute-extrapolation": {
+            "summary": {
+              "runs": 2,
+              "tokens": 1370000000.0,
+              "training_hours": 6.709825068041198,
+              "hours_with_evaluation": 7.380807574845318,
+              "longest_run_hours": 3.5693646097579044,
+              "longest_run_parameters": 17907456,
+              "longest_run_tokens": 930000000.0,
+              "cells_needing_more_bytes_than_the_corpus": 2,
+              "largest_run_tokens": 930000000.0,
+              "cells": 2
+            },
+            "rows": [
+              {
+                "label": "held out",
+                "parameters": 17907456,
+                "tokens": 930000000.0,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 3.5693646097579044,
+                "hours": 3.5693646097579044
+              },
+              {
+                "label": "held out",
+                "parameters": 38036480,
+                "tokens": 440000000.0,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 3.1404604582832936,
+                "hours": 3.1404604582832936
+              }
+            ]
+          },
+          "scale-metric-induced-emergence": {
+            "summary": {
+              "runs": 7,
+              "tokens": 700000000.0,
+              "training_hours": 1.5758947181546352,
+              "hours_with_evaluation": 1.7334841899700988,
+              "longest_run_hours": 0.7137410132462031,
+              "longest_run_parameters": 38036480,
+              "longest_run_tokens": 100000000.0,
+              "cells_needing_more_bytes_than_the_corpus": 7,
+              "largest_run_tokens": 100000000.0,
+              "cells": 7
+            },
+            "rows": [
+              {
+                "label": "fixed tokens",
+                "parameters": 80352,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.056526925549584724,
+                "hours": 0.056526925549584724
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 272480,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.056526925549584724,
+                "hours": 0.056526925549584724
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 854272,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 491407.9,
+                "hours_each": 0.056526925549584724,
+                "hours": 0.056526925549584724
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 2757504,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 242490.6805947281,
+                "hours_each": 0.1145519395205231,
+                "hours": 0.1145519395205231
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 6431232,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 143023.451936232,
+                "hours_each": 0.19421834252862735,
+                "hours": 0.19421834252862735
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 17907456,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 72375.15960882882,
+                "hours_each": 0.3838026462105274,
+                "hours": 0.3838026462105274
+              },
+              {
+                "label": "fixed tokens",
+                "parameters": 38036480,
+                "tokens": 100000000.0,
+                "copies": 1,
+                "tokens_per_second": 38918.56746670645,
+                "hours_each": 0.7137410132462031,
+                "hours": 0.7137410132462031
+              }
+            ]
+          }
+        },
+        "wall_seconds": 0.026
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "cpu",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "0427673fb0cbdc659a1766030de307dd2e70cbda21e349ba329b9f16ce277c84",
+    "experiment_code": "a45b9eef7cd6d10545a5a47632e57bf31c6be4d720dece7e3b7650fab13468bb",
+    "config": "b07c3ec8f1a97cf1b84d27cec5167bbbe689d3dd3173ae71724a6bd027e3fe0d",
+    "lockfile": "18bb9e05cc408c3b9747fef5e28087a5421cdb8ecf61f8b70ed09f4cf746c56c"
+  }
+}

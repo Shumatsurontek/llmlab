@@ -1,0 +1,82 @@
+experiment = "scale-fit-procedure-replication"
+kind = "script"
+tier = 0
+uses_accelerator = false
+seed = 1
+max_wall_seconds = 600.0
+
+[params]
+huber_delta = 1e-3
+rows_expected = 245
+outliers_dropped = 5
+rows_fitted_expected = 240
+bootstrap_resamples = 4000
+bootstrap_unaccepted_fraction_max = 0.01
+interval_percentiles = [10.0, 90.0]
+converged_gradient_max = 1e-6
+near_best_relative_objective = 1e-6
+bfgs_cross_check_gtol = 1e-9
+bfgs_cross_check_maxiter = 5000
+
+[params.data]
+source = "url"
+name = "chinchilla-figure4-reconstruction"
+url = "https://raw.githubusercontent.com/epoch-research/analyzing-chinchilla/92258837425e1b5f2851d624287f0120583a3d0e/data/svg_extracted_data.csv"
+sha256 = "193478df4e90f040016431996c45682659306840ecdadf83cfb9cd5ca0aa1b30"
+max_bytes = 100000
+download_timeout_seconds = 60.0
+
+[params.columns]
+parameters = "Model Size"
+flops = "Training FLOP"
+loss = "loss"
+
+[params.grid]
+alpha = [0.0, 0.5, 1.0, 1.5, 2.0]
+beta = [0.0, 0.5, 1.0, 1.5, 2.0]
+e = [-1.0, -0.5, 0.0, 0.5, 1.0]
+a = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0]
+b = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0]
+
+[params.procedures.mean_default]
+reduction = "mean"
+acceptance = "optimizer_success"
+bootstrap = true
+stopping = { ftol = 2.220446049250313e-09, gtol = 1e-05, maxiter = 15000, maxfun = 15000, maxcor = 10, maxls = 20 }
+
+[params.procedures.sum_default]
+reduction = "sum"
+acceptance = "optimizer_success"
+bootstrap = false
+stopping = { ftol = 2.220446049250313e-09, gtol = 1e-05, maxiter = 15000, maxfun = 15000, maxcor = 10, maxls = 20 }
+
+[params.procedures.sum_converged]
+reduction = "sum"
+acceptance = "gradient"
+bootstrap = true
+stopping = { ftol = 0.0, gtol = 1e-09, maxiter = 20000, maxfun = 40000, maxcor = 10, maxls = 20 }
+
+[params.published]
+hoffmann_a = 0.454
+hoffmann_a_interval = [0.454, 0.455]
+hoffmann_theta = { E = 1.6934, A = 406.4, B = 410.7, alpha = 0.3392, beta = 0.2849 }
+replication_a = 0.5126
+replication_a_standard_error = 0.018
+replication_a_interval_width = 0.05
+replication_theta = { E = 1.8172, A = 482.01, B = 2085.43, alpha = 0.3478, beta = 0.3658 }
+
+[params.notebook_reference]
+theta = [6.16927953, 7.67036499, 0.59731639, 0.34731266, 0.36718262]
+summed_huber = 0.0010182740346154362
+absolute_tolerance = 1e-8
+
+[params.synthetic]
+theta = { E = 2.0, A = 400.0, B = 1500.0, alpha = 0.35, beta = 0.30 }
+sizes = [1e8, 3e8, 1e9, 3e9, 1e10]
+tokens = [1e9, 3e9, 1e10, 3e10, 1e11, 3e11]
+grid = { alpha = [0.5, 1.0], beta = [0.5, 1.0], e = [0.0, 0.5], a = [5.0, 10.0], b = [5.0, 10.0] }
+exponent_tolerance = 1e-5
+floor_relative_tolerance = 1e-4
+budgets = [1e19, 1e21, 1e23]
+optimum_relative_tolerance = 1e-6
+gradient_relative_tolerance = 1e-5

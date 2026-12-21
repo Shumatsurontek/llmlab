@@ -1,0 +1,23 @@
+experiment = "tok-bpe-from-scratch"
+kind = "script"
+tier = 0
+uses_accelerator = false
+seed = 20261220
+max_wall_seconds = 900.0
+
+[params]
+vocab_size = 4096
+rescan_vocab_size = 496
+rescan_wall_max_seconds = 180.0
+timing_repeats = 3
+rescan_sampled_strata = 32
+external_max_threads = 1
+
+[params.data]
+name = "tiny-shakespeare"
+source = "url"
+url = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
+sha256 = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
+max_bytes = 2000000
+download_timeout_seconds = 60.0
+val_fraction = 0.1

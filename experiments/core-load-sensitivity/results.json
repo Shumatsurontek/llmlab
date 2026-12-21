@@ -1,0 +1,190 @@
+{
+  "schema_version": 2,
+  "experiment": "core-load-sensitivity",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T21:24:49+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "burners": 8,
+        "condition_runs": [
+          {
+            "condition": "quiet",
+            "seed": 1,
+            "repeat": 0,
+            "val_loss_nats": 1.5597273036837578,
+            "history_val_loss_nats": [
+              2.1497214138507843,
+              1.7323475927114487,
+              1.6092241406440735,
+              1.5597273036837578
+            ],
+            "steady_tokens_per_second": 498203.5
+          },
+          {
+            "condition": "loaded",
+            "seed": 1,
+            "repeat": 0,
+            "val_loss_nats": 1.5559278056025505,
+            "history_val_loss_nats": [
+              2.120826095342636,
+              1.7402331233024597,
+              1.6024359464645386,
+              1.5559278056025505
+            ],
+            "steady_tokens_per_second": 432973.6
+          },
+          {
+            "condition": "quiet",
+            "seed": 2,
+            "repeat": 0,
+            "val_loss_nats": 1.564542219042778,
+            "history_val_loss_nats": [
+              2.1969575732946396,
+              1.7631316930055618,
+              1.618911288678646,
+              1.564542219042778
+            ],
+            "steady_tokens_per_second": 496081.2
+          },
+          {
+            "condition": "loaded",
+            "seed": 2,
+            "repeat": 0,
+            "val_loss_nats": 1.5363736748695374,
+            "history_val_loss_nats": [
+              2.1880206763744354,
+              1.7704182490706444,
+              1.595529317855835,
+              1.5363736748695374
+            ],
+            "steady_tokens_per_second": 419308.2
+          },
+          {
+            "condition": "quiet",
+            "seed": 1,
+            "repeat": 1,
+            "val_loss_nats": 1.5534285679459572,
+            "history_val_loss_nats": [
+              2.129439666867256,
+              1.7267048135399818,
+              1.5984355583786964,
+              1.5534285679459572
+            ],
+            "steady_tokens_per_second": 488284.6
+          },
+          {
+            "condition": "loaded",
+            "seed": 1,
+            "repeat": 1,
+            "val_loss_nats": 1.5450951904058456,
+            "history_val_loss_nats": [
+              2.133434534072876,
+              1.72581297904253,
+              1.5913542956113815,
+              1.5450951904058456
+            ],
+            "steady_tokens_per_second": 410997.7
+          },
+          {
+            "condition": "quiet",
+            "seed": 2,
+            "repeat": 1,
+            "val_loss_nats": 1.5561066418886185,
+            "history_val_loss_nats": [
+              2.1906488835811615,
+              1.746494174003601,
+              1.6123324260115623,
+              1.5561066418886185
+            ],
+            "steady_tokens_per_second": 493388.3
+          },
+          {
+            "condition": "loaded",
+            "seed": 2,
+            "repeat": 1,
+            "val_loss_nats": 1.5365341007709503,
+            "history_val_loss_nats": [
+              2.1946243196725845,
+              1.7685016989707947,
+              1.5973071232438087,
+              1.5365341007709503
+            ],
+            "steady_tokens_per_second": 407393.2
+          },
+          {
+            "condition": "quiet",
+            "seed": 1,
+            "repeat": 2,
+            "val_loss_nats": 1.5615413933992386,
+            "history_val_loss_nats": [
+              2.1527626514434814,
+              1.7503083571791649,
+              1.6061977446079254,
+              1.5615413933992386
+            ],
+            "steady_tokens_per_second": 485835.8
+          },
+          {
+            "condition": "loaded",
+            "seed": 1,
+            "repeat": 2,
+            "val_loss_nats": 1.5515895038843155,
+            "history_val_loss_nats": [
+              2.1412132531404495,
+              1.7345710545778275,
+              1.6074941456317902,
+              1.5515895038843155
+            ],
+            "steady_tokens_per_second": 414317.9
+          },
+          {
+            "condition": "quiet",
+            "seed": 2,
+            "repeat": 2,
+            "val_loss_nats": 1.5388314947485924,
+            "history_val_loss_nats": [
+              2.2055175751447678,
+              1.7719992995262146,
+              1.596179336309433,
+              1.5388314947485924
+            ],
+            "steady_tokens_per_second": 487093.0
+          },
+          {
+            "condition": "loaded",
+            "seed": 2,
+            "repeat": 2,
+            "val_loss_nats": 1.5346385091543198,
+            "history_val_loss_nats": [
+              2.187841698527336,
+              1.7459795996546745,
+              1.595032975077629,
+              1.5346385091543198
+            ],
+            "steady_tokens_per_second": 412652.0
+          }
+        ],
+        "wall_seconds": 447.561
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "accelerator",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "0427673fb0cbdc659a1766030de307dd2e70cbda21e349ba329b9f16ce277c84",
+    "experiment_code": "fc983d12783e4176180fa183201a60bc41b28c4dc12a00c9b7e5c0c85344c1a6",
+    "config": "c07c5747830406cabbade5a9d02272dcee9383faf30923bc86eedaa0fd43beca",
+    "lockfile": "18bb9e05cc408c3b9747fef5e28087a5421cdb8ecf61f8b70ed09f4cf746c56c"
+  }
+}

@@ -1,0 +1,87 @@
+experiment = "data-dedup-fixed-budget"
+kind = "script"
+tier = 0
+uses_accelerator = true
+seed = 20261220
+max_wall_seconds = 3000.0
+
+[params]
+device = "mps"
+seeds = [1, 2, 3]
+training_band_shape = "wide"
+cluster_exposures_min = 20.0
+
+[params.corpus]
+pool_documents = 12000
+words_min = 150
+words_max = 1000
+validation_documents = 500
+unique_train_bytes = 11468800
+duplicate_share = 0.30
+copies_per_source = 20
+substitution_rate = 0.05
+
+[params.minhash]
+num_hashes = 112
+shingle_words = 5
+
+[params.minhash.band_shapes]
+published = [14, 8]
+wide = [28, 4]
+
+[params.checks]
+duplicate_share_tolerance = 0.01
+substitution_rate_tolerance = 0.002
+copy_jaccard_tolerance = 0.02
+hash_families = 2000
+flag_rate_tolerance = 0.03
+
+[params.memorisation]
+eval_regions = 512
+samples = 256
+new_bytes = 512
+temperature = 1.0
+top_k = 50
+anchor_bytes = 25
+span_bytes = [50, 100, 200]
+
+[params.model]
+vocab_size = 256
+context_length = 256
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[params.data]
+name = "fineweb-sample10bt-100mb"
+source = "hub"
+repo = "HuggingFaceFW/fineweb"
+revision = "9bb295ddab0e05d785b879661af7260fed5140fc"
+file = "sample/10BT/000_00000.parquet"
+column = "text"
+separator = "\u0000"
+take_bytes = 100000000
+sha256 = "bc6735b88ad58f1cbb0189eb5951e6a8475d56a2a163599106d09cb8671160a8"
+download_timeout_seconds = 600.0
+val_fraction = 0.01
+
+[params.train]
+batch_size = 64
+learning_rate = 0.006
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.3
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 2000
+max_tokens = 32768000
+max_wall_seconds = 240.0
+eval_every_steps = 500
+eval_regions = 1024
+eval_region_tokens = 256

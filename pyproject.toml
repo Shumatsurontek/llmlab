@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Personal LLM research lab: data, tokenizers, architectures, optimizers, scaling, post-training, kernels."
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "datasets==5.2.0",
     "numpy==2.5.5",
+    "scipy==1.18.1",
+    "tokenizers==1.0.0",
     "torch==2.11.0",
 ]
 

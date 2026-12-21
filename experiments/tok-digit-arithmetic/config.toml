@@ -1,0 +1,40 @@
+experiment = "tok-digit-arithmetic"
+kind = "script"
+tier = 0
+uses_accelerator = true
+seed = 1
+max_wall_seconds = 1500.0
+
+[params]
+device = "mps"
+arms = ["digit", "l2r3", "r2l3"]
+seeds = [1, 2, 3]
+operand_lengths = [7, 8, 9]
+test_seed = 20261220
+test_per_bucket = 2000
+probe_per_bucket = 100
+
+[params.model]
+context_length = 32
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[params.train]
+batch_size = 512
+learning_rate = 0.006
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.3
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 1500
+max_sequences = 768000
+max_wall_seconds = 150.0
+eval_every_steps = 300

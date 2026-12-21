@@ -42,7 +42,7 @@ from llmlab.runtime import (
     resolve_device,
     seed_everything,
 )
-from llmlab.train import EnvelopeExceeded, TrainResult, train
+from llmlab.train import EnvelopeExceeded, TrainResult, build_optimizer, train
 
 RESULTS_NAME = "results.json"
 CONFIG_NAME = "config.toml"
@@ -137,13 +137,13 @@ def _tokenize(cfg: RunConfig) -> Splits:
 
 def _load_splits(cfg: RunConfig) -> Splits:
     splits = _tokenize(cfg)
-    window = cfg.model.context_length + 1
-    shortest = min(splits[0].numel(), splits[1].numel())
-    if shortest <= window:
-        raise DatasetError(
-            f"{cfg.data.name}: a split holds {shortest} tokens with tokenizer {cfg.tokenizer!r} "
-            f"at vocabulary {cfg.model.vocab_size}, not enough for one window of {window}"
-        )
+    needed = (cfg.model.context_length + 1, cfg.train.eval_region_tokens + 1)
+    for tokens, need, role in zip(splits[:2], needed, ("training", "validation"), strict=True):
+        if tokens.numel() <= need:
+            raise DatasetError(
+                f"{cfg.data.name}: the {role} split holds {tokens.numel()} tokens with tokenizer "
+                f"{cfg.tokenizer!r} at vocabulary {cfg.model.vocab_size}, not enough for one span of {need}"
+            )
     return splits
 
 
@@ -191,7 +191,9 @@ def _run_training(plan: Plan, root: Path, wait_max_seconds: float, poll_seconds:
             seed_everything(cfg.train.seed)
             model = GPT(cfg.model).to(device)
             data = splits[_splits_key(cfg)]
-            outcome = train(model, data[0], data[1], cfg.model, cfg.train, device, time.monotonic)
+            outcome = train(
+                model, data[0], data[1], cfg.model, cfg.train, device, time.monotonic, build_optimizer
+            )
             metrics = _metrics(
                 cfg, outcome, data, count_parameters(model), accelerator_allocated_bytes(device)
             )

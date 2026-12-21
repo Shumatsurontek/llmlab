@@ -1,7 +1,7 @@
 # Compute tiers
 
 <!-- doc-covers: src/llmlab/run.py, src/llmlab/gpu_queue.py -->
-<!-- doc-verified: 2cbed5c -->
+<!-- doc-verified: 180318f -->
 
 Every experiment declares a tier. Agents execute tier 0 only. For tier 1–3, `llmlab run` writes a launch
 manifest under `.runs/<experiment>/` and exits; a human launches it and owns the budget.
@@ -53,6 +53,11 @@ An experiment README states parameters, tokens, memory, wall clock and cost. For
    `scripts/backlog-envelopes` applies this to every backlog entry and flags those off by more than 2x.
 3. A run that exceeds `max_wall_seconds` fails and writes no result. Raise the bound only with the measured
    throughput that justifies it.
+4. The table is for a quiet machine. Eight busy CPU processes cost 15 % of throughput
+   (`experiments/core-load-order-replication/`); the CPU pilots of three authoring agents cost half, and a
+   36-run script bounded at 1.67 times its quiet estimate was stopped with nothing written. When other
+   agents may be working, bound a script at 2.5 times the quiet estimate. The loss does not move under
+   CPU load; latencies do.
 
 ## Queue
 

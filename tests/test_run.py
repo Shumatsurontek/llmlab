@@ -166,7 +166,7 @@ def test_script_exceeding_its_wall_bound_is_killed_and_leaves_no_results(tmp_pat
 def test_vocabulary_that_compresses_a_split_below_one_window_is_a_blocked_run(experiment):
     variants = [{"name": "bpe-300", "set": {"tokenizer": "bpe", "model.vocab_size": 300}}]
     directory = experiment(variant=variants)
-    with pytest.raises(DatasetError, match="not enough for one window"):
+    with pytest.raises(DatasetError, match=r"validation split holds .* not enough for one span"):
         execute(directory)
     assert not (directory / RESULTS_NAME).exists()
 

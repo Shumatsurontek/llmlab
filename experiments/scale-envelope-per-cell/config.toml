@@ -1,0 +1,27 @@
+experiment = "scale-envelope-per-cell"
+kind = "script"
+tier = 0
+uses_accelerator = false
+seed = 1
+max_wall_seconds = 60.0
+
+[params]
+family = [[48, 2], [80, 3], [128, 4], [192, 6], [256, 8], [384, 10], [512, 12], [768, 12]]
+expected_sizes = [80352, 272480, 854272, 2757504, 6431232, 17907456, 38036480, 85366272]
+noise_budgets = [3e15, 1e16]
+heldout_runs = [[17907456, 9.3e8], [38036480, 4.4e8]]
+emergence_sizes = 7
+emergence_tokens = 1e8
+evaluation_overhead = 0.10
+corpus_bytes = 99995199
+
+[params.isoflop]
+budgets = [3e14, 1e15, 3e15, 1e16, 3e16]
+tokens_min = 1e7
+tokens_max = 2e9
+expected_cells_per_budget = [4, 4, 6, 6, 5]
+budgets_with_extra_seeds = [3e14, 1e15]
+extra_seeds = 2
+sweep_budget = 1e15
+sweep_sizes = 3
+sweep_rates = 3

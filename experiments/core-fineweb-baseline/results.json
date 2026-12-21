@@ -1,0 +1,440 @@
+{
+  "schema_version": 2,
+  "experiment": "core-fineweb-baseline",
+  "kind": "train",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T19:04:33+00:00",
+  "runs": [
+    {
+      "name": "ctx256-s1",
+      "overrides": {
+        "train.seed": 1
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.488,
+        "tokens_per_second": 475057.2,
+        "train_tokens_per_second": 484401.0,
+        "steady_tokens_per_second": 488328.2,
+        "last_train_loss_nats": 1.6299763917922974,
+        "val_loss_nats": 1.619278684258461,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.3361253275968874,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.3376624584198,
+          "val_loss": 2.3707679361104965
+        },
+        {
+          "step": 500,
+          "train_loss": 1.8793762922286987,
+          "val_loss": 1.8657232746481895
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7337267398834229,
+          "val_loss": 1.695951223373413
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6299763917922974,
+          "val_loss": 1.619278684258461
+        }
+      ]
+    },
+    {
+      "name": "ctx256-s2",
+      "overrides": {
+        "train.seed": 2
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.539,
+        "tokens_per_second": 474365.9,
+        "train_tokens_per_second": 483758.1,
+        "steady_tokens_per_second": 484704.2,
+        "last_train_loss_nats": 1.6274381875991821,
+        "val_loss_nats": 1.6258490011096,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.345604291135095,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.4139597415924072,
+          "val_loss": 2.460676282644272
+        },
+        {
+          "step": 500,
+          "train_loss": 1.8261549472808838,
+          "val_loss": 1.8748631104826927
+        },
+        {
+          "step": 750,
+          "train_loss": 1.6943564414978027,
+          "val_loss": 1.6989926546812057
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6274381875991821,
+          "val_loss": 1.6258490011096
+        }
+      ]
+    },
+    {
+      "name": "ctx256-s3",
+      "overrides": {
+        "train.seed": 3
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.798,
+        "tokens_per_second": 470827.9,
+        "train_tokens_per_second": 480408.8,
+        "steady_tokens_per_second": 481303.7,
+        "last_train_loss_nats": 1.5921204090118408,
+        "val_loss_nats": 1.62253138422966,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.3408179817148356,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2286010368
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.4312903881073,
+          "val_loss": 2.4418078511953354
+        },
+        {
+          "step": 500,
+          "train_loss": 1.8605084419250488,
+          "val_loss": 1.8762256354093552
+        },
+        {
+          "step": 750,
+          "train_loss": 1.7626532316207886,
+          "val_loss": 1.7010518833994865
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.5921204090118408,
+          "val_loss": 1.62253138422966
+        }
+      ]
+    },
+    {
+      "name": "ctx128-s1",
+      "overrides": {
+        "model.context_length": 128,
+        "train.batch_size": 128,
+        "train.seed": 1
+      },
+      "metrics": {
+        "parameters": 837888,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 28.499,
+        "tokens_per_second": 574898.0,
+        "train_tokens_per_second": 585466.6,
+        "steady_tokens_per_second": 588899.8,
+        "last_train_loss_nats": 1.5953433513641357,
+        "val_loss_nats": 1.5992184728384018,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.307184560061984,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 1238433792
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.2018280029296875,
+          "val_loss": 2.2361683547496796
+        },
+        {
+          "step": 500,
+          "train_loss": 1.7855358123779297,
+          "val_loss": 1.8191968277096748
+        },
+        {
+          "step": 750,
+          "train_loss": 1.6618095636367798,
+          "val_loss": 1.667104333639145
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.5953433513641357,
+          "val_loss": 1.5992184728384018
+        }
+      ]
+    },
+    {
+      "name": "ctx128-s2",
+      "overrides": {
+        "model.context_length": 128,
+        "train.batch_size": 128,
+        "train.seed": 2
+      },
+      "metrics": {
+        "parameters": 837888,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 28.305,
+        "tokens_per_second": 578835.5,
+        "train_tokens_per_second": 589371.7,
+        "steady_tokens_per_second": 590246.4,
+        "last_train_loss_nats": 1.6179194450378418,
+        "val_loss_nats": 1.615215741097927,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.3302637396477714,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 1238433792
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.2107667922973633,
+          "val_loss": 2.233947589993477
+        },
+        {
+          "step": 500,
+          "train_loss": 1.846107840538025,
+          "val_loss": 1.8391998633742332
+        },
+        {
+          "step": 750,
+          "train_loss": 1.6659995317459106,
+          "val_loss": 1.6832159385085106
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.6179194450378418,
+          "val_loss": 1.615215741097927
+        }
+      ]
+    },
+    {
+      "name": "ctx128-s3",
+      "overrides": {
+        "model.context_length": 128,
+        "train.batch_size": 128,
+        "train.seed": 3
+      },
+      "metrics": {
+        "parameters": 837888,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 28.431,
+        "tokens_per_second": 576277.7,
+        "train_tokens_per_second": 587052.1,
+        "steady_tokens_per_second": 587708.2,
+        "last_train_loss_nats": 1.5709710121154785,
+        "val_loss_nats": 1.6108024418354034,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.3238966946877695,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 1238433792
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.207956075668335,
+          "val_loss": 2.208810105919838
+        },
+        {
+          "step": 500,
+          "train_loss": 1.792740821838379,
+          "val_loss": 1.8314183801412582
+        },
+        {
+          "step": 750,
+          "train_loss": 1.6683177947998047,
+          "val_loss": 1.6804582551121712
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.5709710121154785,
+          "val_loss": 1.6108024418354034
+        }
+      ]
+    },
+    {
+      "name": "lr0.001-wd0.1-s1",
+      "overrides": {
+        "train.learning_rate": 0.001,
+        "train.weight_decay": 0.1,
+        "train.seed": 1
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.722,
+        "tokens_per_second": 471864.6,
+        "train_tokens_per_second": 481220.1,
+        "steady_tokens_per_second": 482162.3,
+        "last_train_loss_nats": 2.006514072418213,
+        "val_loss_nats": 2.0140837281942368,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.9057086066009803,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2312175616
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.538395881652832,
+          "val_loss": 2.563474118709564
+        },
+        {
+          "step": 500,
+          "train_loss": 2.2728214263916016,
+          "val_loss": 2.268002465367317
+        },
+        {
+          "step": 750,
+          "train_loss": 2.117166757583618,
+          "val_loss": 2.0918872356414795
+        },
+        {
+          "step": 1000,
+          "train_loss": 2.006514072418213,
+          "val_loss": 2.0140837281942368
+        }
+      ]
+    },
+    {
+      "name": "lr0.001-wd0.1-s2",
+      "overrides": {
+        "train.learning_rate": 0.001,
+        "train.weight_decay": 0.1,
+        "train.seed": 2
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 35.092,
+        "tokens_per_second": 466884.1,
+        "train_tokens_per_second": 476210.5,
+        "steady_tokens_per_second": 477229.9,
+        "last_train_loss_nats": 2.010695457458496,
+        "val_loss_nats": 2.0390470549464226,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.9417230743104494,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2312175616
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.5326247215270996,
+          "val_loss": 2.5645298212766647
+        },
+        {
+          "step": 500,
+          "train_loss": 2.2518365383148193,
+          "val_loss": 2.2884214520454407
+        },
+        {
+          "step": 750,
+          "train_loss": 2.088998556137085,
+          "val_loss": 2.1140542179346085
+        },
+        {
+          "step": 1000,
+          "train_loss": 2.010695457458496,
+          "val_loss": 2.0390470549464226
+        }
+      ]
+    },
+    {
+      "name": "lr0.001-wd0.1-s3",
+      "overrides": {
+        "train.learning_rate": 0.001,
+        "train.weight_decay": 0.1,
+        "train.seed": 3
+      },
+      "metrics": {
+        "parameters": 854272,
+        "steps": 1000,
+        "tokens_seen": 16384000,
+        "wall_seconds": 34.682,
+        "tokens_per_second": 472409.4,
+        "train_tokens_per_second": 481812.8,
+        "steady_tokens_per_second": 482655.6,
+        "last_train_loss_nats": 1.986541748046875,
+        "val_loss_nats": 2.022312708199024,
+        "bytes_per_token": 1.0,
+        "val_bits_per_byte": 2.9175805152454615,
+        "unigram_baseline_nats": 3.26189333361859,
+        "unigram_baseline_bits_per_byte": 4.705917336320309,
+        "beats_unigram_baseline": true,
+        "accelerator_allocated_bytes": 2312175616
+      },
+      "history": [
+        {
+          "step": 250,
+          "train_loss": 2.5550167560577393,
+          "val_loss": 2.5677680522203445
+        },
+        {
+          "step": 500,
+          "train_loss": 2.2875094413757324,
+          "val_loss": 2.2933863550424576
+        },
+        {
+          "step": 750,
+          "train_loss": 2.1302945613861084,
+          "val_loss": 2.101488471031189
+        },
+        {
+          "step": 1000,
+          "train_loss": 1.986541748046875,
+          "val_loss": 2.022312708199024
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "device": "mps",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "e855b8c186fe4388802a74eb989a841b81da618d7c5b4ab46019a2b2ba267879",
+    "experiment_code": "3aaf45bb6e0bec119db631f9a9506e01bcf2a9f0045c06d6a13ae7cb34d95c3d",
+    "config": "8bd9b6de783bc36d886d82f2a2186e3bb82d9a2478ed79a7f759d1793ba16d43",
+    "lockfile": "ca456c0b44b1b81572a1a5f965d0c1148c060d53bde032e99be6b68c3228e0a3"
+  }
+}
