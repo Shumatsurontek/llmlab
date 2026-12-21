@@ -1,0 +1,301 @@
+{
+  "schema_version": 2,
+  "experiment": "scale-fit-procedure-replication",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T19:45:02+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "self_checks": [
+          "huber_matches_its_closed_form_and_scipy_special_huber",
+          "log_sum_exp_parametrisation_equals_the_direct_formula",
+          "gradient_matches_central_differences_and_mean_is_sum_over_runs",
+          "noiseless_synthetic_points_give_back_alpha_beta_and_E",
+          "beta_over_alpha_plus_beta_is_the_slope_of_the_numerical_optimum_under_C_equals_6ND",
+          "bootstrap_is_seeded_and_refuses_more_resamples_than_its_bound",
+          "default_stopping_in_config_equals_the_installed_scipy_lbfgsb_defaults",
+          "summed_huber_at_the_replication_notebook_optimum_matches_its_printed_value"
+        ],
+        "scipy_version": "1.18.1",
+        "data": {
+          "rows": 245,
+          "rows_fitted": 240,
+          "dropped": 5,
+          "dropped_are_the_lowest_tokens_per_parameter": true,
+          "dropped_tokens_per_parameter_max": 0.4044518996859125,
+          "kept_tokens_per_parameter_min": 0.45639240941944537,
+          "sha256": "193478df4e90f040016431996c45682659306840ecdadf83cfb9cd5ca0aa1b30"
+        },
+        "bounds": {
+          "initialisations": 4500,
+          "initialisations_max": 5000,
+          "bootstrap_resamples": 4000,
+          "bootstrap_resamples_max": 4000,
+          "bootstrap_seed": 1
+        },
+        "procedures": {
+          "mean_default": {
+            "reduction": "mean",
+            "acceptance": "optimizer_success",
+            "stopping": {
+              "ftol": 2.220446049250313e-09,
+              "gtol": 1e-05,
+              "maxiter": 15000,
+              "maxfun": 15000,
+              "maxcor": 10,
+              "maxls": 20
+            },
+            "point": {
+              "A": 811.3314086567713,
+              "B": 661.1464242140213,
+              "E": 1.7783608589067226,
+              "alpha": 0.3784827510110343,
+              "beta": 0.30903904707318913,
+              "a": 0.4494970893058593,
+              "summed_huber": 0.0011093832927914328,
+              "summed_gradient_max": 0.026542634552403587,
+              "iterations": 69,
+              "status": "converged"
+            },
+            "grid": {
+              "starts": 4500,
+              "accepted": 4500,
+              "status_counts": {
+                "converged": 4500,
+                "iteration_or_evaluation_bound": 0,
+                "abnormal_line_search": 0
+              },
+              "iterations_median": 4.0,
+              "iterations_max": 69,
+              "starts_near_best": 1,
+              "a_range_among_starts_near_best": 0.0
+            },
+            "point_continued_with_the_converged_stopping": {
+              "A": 477.82586832667164,
+              "B": 2143.417362551579,
+              "E": 1.8172180989818048,
+              "alpha": 0.3473104988907671,
+              "beta": 0.3671724326089081,
+              "a": 0.5138995158893799,
+              "summed_huber": 0.0010182740178006024,
+              "summed_gradient_max": 1.6827171600564128e-10,
+              "iterations": 81,
+              "status": "converged"
+            },
+            "bootstrap": {
+              "resamples": 4000,
+              "unaccepted": 0,
+              "a_mean": 0.4494704558080282,
+              "a_median": 0.4494953521571886,
+              "a_standard_deviation": 0.000546480368743379,
+              "a_interval": [
+                0.44875580802702536,
+                0.450119142159305
+              ],
+              "a_interval_width": 0.0013633341322796255,
+              "a_interval_width_of_each_half": [
+                0.001366755815843168,
+                0.0013779180545024916
+              ],
+              "alpha_standard_deviation": 0.00043657707268504126,
+              "beta_standard_deviation": 0.00034358382613868194,
+              "median_distance_of_a_from_its_start": 3.190609216788265e-05,
+              "iterations_median": 2.0,
+              "iterations_max": 13
+            }
+          },
+          "sum_default": {
+            "reduction": "sum",
+            "acceptance": "optimizer_success",
+            "stopping": {
+              "ftol": 2.220446049250313e-09,
+              "gtol": 1e-05,
+              "maxiter": 15000,
+              "maxfun": 15000,
+              "maxcor": 10,
+              "maxls": 20
+            },
+            "point": {
+              "A": 477.8212791694117,
+              "B": 2143.43627654154,
+              "E": 1.8172178940943147,
+              "alpha": 0.3473099112089021,
+              "beta": 0.3671728891345248,
+              "a": 0.5139002491844976,
+              "summed_huber": 0.001018274017818661,
+              "summed_gradient_max": 1.5520789354434017e-06,
+              "iterations": 98,
+              "status": "converged"
+            },
+            "grid": {
+              "starts": 4500,
+              "accepted": 4500,
+              "status_counts": {
+                "converged": 4500,
+                "iteration_or_evaluation_bound": 0,
+                "abnormal_line_search": 0
+              },
+              "iterations_median": 43.0,
+              "iterations_max": 344,
+              "starts_near_best": 354,
+              "a_range_among_starts_near_best": 0.00032785290355197283
+            },
+            "point_continued_with_the_converged_stopping": {
+              "A": 477.8212812734522,
+              "B": 2143.436277799354,
+              "E": 1.8172177833310805,
+              "alpha": 0.34730991822727647,
+              "beta": 0.3671728746258996,
+              "a": 0.5139002342654772,
+              "summed_huber": 0.0010182740178091908,
+              "summed_gradient_max": 1.0324624575425156e-09,
+              "iterations": 8,
+              "status": "converged"
+            }
+          },
+          "sum_converged": {
+            "reduction": "sum",
+            "acceptance": "gradient",
+            "stopping": {
+              "ftol": 0.0,
+              "gtol": 1e-09,
+              "maxiter": 20000,
+              "maxfun": 40000,
+              "maxcor": 10,
+              "maxls": 20
+            },
+            "point": {
+              "A": 477.825871706971,
+              "B": 2143.41736167285,
+              "E": 1.8172180992054017,
+              "alpha": 0.34731049928071556,
+              "beta": 0.3671724325854089,
+              "a": 0.5138995155929176,
+              "summed_huber": 0.0010182740178005974,
+              "summed_gradient_max": 1.608184899484777e-09,
+              "iterations": 125,
+              "status": "abnormal_line_search"
+            },
+            "grid": {
+              "starts": 4500,
+              "accepted": 4498,
+              "status_counts": {
+                "converged": 3784,
+                "iteration_or_evaluation_bound": 0,
+                "abnormal_line_search": 716
+              },
+              "iterations_median": 78.0,
+              "iterations_max": 427,
+              "starts_near_best": 2061,
+              "a_range_among_starts_near_best": 3.289970207376314e-08
+            },
+            "point_continued_with_the_converged_stopping": {
+              "A": 477.825871706971,
+              "B": 2143.41736167285,
+              "E": 1.8172180992054017,
+              "alpha": 0.34731049928071556,
+              "beta": 0.3671724325854089,
+              "a": 0.5138995155929176,
+              "summed_huber": 0.0010182740178005974,
+              "summed_gradient_max": 1.608184899484777e-09,
+              "iterations": 0,
+              "status": "abnormal_line_search"
+            },
+            "bootstrap": {
+              "resamples": 4000,
+              "unaccepted": 0,
+              "a_mean": 0.5162828938381918,
+              "a_median": 0.5159239681688009,
+              "a_standard_deviation": 0.019355454491642377,
+              "a_interval": [
+                0.49211259625367687,
+                0.5409466476972453
+              ],
+              "a_interval_width": 0.04883405144356845,
+              "a_interval_width_of_each_half": [
+                0.04927134168902092,
+                0.048561819218287505
+              ],
+              "alpha_standard_deviation": 0.014906896350888536,
+              "beta_standard_deviation": 0.02035085210693125,
+              "median_distance_of_a_from_its_start": 0.013591182481874853,
+              "iterations_median": 63.0,
+              "iterations_max": 94
+            }
+          }
+        },
+        "comparison": {
+          "a_shift_between_procedures": 0.06440242628705828,
+          "interval_width_ratio": 35.81957664473142,
+          "relative_excess_summed_huber_of_mean_default": 0.08947422147490847
+        },
+        "bfgs_cross_check_of_sum_converged": {
+          "iterations": 0,
+          "relative_decrease_of_summed_huber": 0.0,
+          "a_change": 0.0
+        },
+        "published": {
+          "hoffmann_a": 0.454,
+          "hoffmann_a_interval": [
+            0.454,
+            0.455
+          ],
+          "hoffmann_theta": {
+            "E": 1.6934,
+            "A": 406.4,
+            "B": 410.7,
+            "alpha": 0.3392,
+            "beta": 0.2849
+          },
+          "replication_a": 0.5126,
+          "replication_a_standard_error": 0.018,
+          "replication_a_interval_width": 0.05,
+          "replication_theta": {
+            "E": 1.8172,
+            "A": 482.01,
+            "B": 2085.43,
+            "alpha": 0.3478,
+            "beta": 0.3658
+          }
+        },
+        "summed_huber_at_published_parameters": {
+          "hoffmann_equation_4": {
+            "a": 0.4564973561929178,
+            "summed_huber": 0.0012353058478654297
+          },
+          "replication_equation_3": {
+            "a": 0.5126121076233184,
+            "summed_huber": 0.0010228427734577765
+          }
+        },
+        "seconds": {
+          "self_checks_and_data": 0.22822704099235125,
+          "mean_default_grid": 3.8571761250204872,
+          "mean_default_bootstrap": 1.706370458996389,
+          "sum_default_grid": 15.133830957987811,
+          "sum_converged_grid": 34.04481362501974,
+          "sum_converged_bootstrap": 19.41438470900175
+        },
+        "wall_seconds": 76.003
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "cpu",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "0427673fb0cbdc659a1766030de307dd2e70cbda21e349ba329b9f16ce277c84",
+    "experiment_code": "ff4b2ad053c0c69139527519e6dea8358f8ff69e4a3d994d1e6f2e87278fd50a",
+    "config": "bc08b9e4c4b047fffa308e61970b7f35782717f8f443058027ef090e987ea2e1",
+    "lockfile": "18bb9e05cc408c3b9747fef5e28087a5421cdb8ecf61f8b70ed09f4cf746c56c"
+  }
+}

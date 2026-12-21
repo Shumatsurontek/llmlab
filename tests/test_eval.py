@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from llmlab.config import parse_config
+from llmlab.data.text import region_batches
 from llmlab.eval import NATS_TO_BITS, evaluate, unigram_cross_entropy
 from llmlab.models.gpt import GPT
 
@@ -35,7 +36,37 @@ def test_evaluate_is_deterministic_and_restores_training_mode(tiny_table):
     torch.manual_seed(0)
     model = GPT(cfg).train()
     tokens = torch.randint(0, cfg.vocab_size, (500,))
-    first = evaluate(model, tokens, 2, 4, cfg.context_length, torch.device("cpu"))
-    second = evaluate(model, tokens, 2, 4, cfg.context_length, torch.device("cpu"))
+    first = evaluate(model, tokens, 8, 16, cfg.context_length, 4, torch.device("cpu"))
+    second = evaluate(model, tokens, 8, 16, cfg.context_length, 4, torch.device("cpu"))
     assert first == second
     assert model.training
+
+
+def test_evaluation_does_not_depend_on_the_batch_size_used_to_compute_it(tiny_table):
+    cfg = parse_config(tiny_table).model
+    torch.manual_seed(0)
+    model = GPT(cfg)
+    tokens = torch.randint(0, cfg.vocab_size, (500,))
+    losses = [
+        evaluate(model, tokens, 9, 32, cfg.context_length, size, torch.device("cpu"))
+        for size in (1, 4, 7, 64)
+    ]
+    assert max(losses) - min(losses) < 1e-5
+
+
+def test_evaluation_closed_form_is_the_mean_token_loss_over_the_region_windows(tiny_table):
+    cfg = parse_config(tiny_table).model
+    torch.manual_seed(0)
+    model = GPT(cfg).eval()
+    tokens = torch.randint(0, cfg.vocab_size, (500,))
+    windows = region_batches(tokens, 5, 32, cfg.context_length, 1000)
+    assert len(windows) == 1
+    inputs, targets = windows[0]
+    with torch.no_grad():
+        logits, _ = model(inputs, None)
+    by_hand = torch.nn.functional.cross_entropy(
+        logits.reshape(-1, cfg.vocab_size), targets.reshape(-1)
+    ).item()
+    assert evaluate(model, tokens, 5, 32, cfg.context_length, 3, torch.device("cpu")) == pytest.approx(
+        by_hand, abs=1e-5
+    )

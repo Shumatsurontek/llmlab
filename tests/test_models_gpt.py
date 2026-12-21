@@ -37,7 +37,7 @@ def test_parameter_count_matches_closed_form(tiny_table, bias, tied):
 
 def test_smoke_experiment_parameter_count_closed_form(tiny_table):
     tiny_table["model"] |= {"context_length": 256, "d_model": 128, "n_layers": 4, "n_heads": 4}
-    tiny_table["train"]["max_tokens"] = 20 * 8 * 256
+    tiny_table["train"] |= {"max_tokens": 20 * 8 * 256, "eval_region_tokens": 256}
     cfg = parse_config(tiny_table).model
     assert closed_form_parameters(cfg) == 854_272
     assert count_parameters(GPT(cfg)) == 854_272

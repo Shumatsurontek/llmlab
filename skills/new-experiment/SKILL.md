@@ -30,7 +30,9 @@ One experiment is one directory. Its id is its directory name; there is no globa
      core training loop.
 3. Write `README.md` with `## Hypothesis`, `## Envelope`, `## Result` (leave "not run yet"),
    `## Does not show`, `## Verification`.
-4. Experiment-specific code goes in the experiment directory and imports `llmlab`.
+4. Experiment-specific code goes in the experiment directory and imports `llmlab`. For the 100 MB corpus,
+   copy the `[data]` table of `experiments/core-fineweb-baseline/config.toml`; a script gets the file with
+   `llmlab.data.text.fetch` and its documents by splitting on the separator.
 5. `uv run llmlab run experiments/<axis>-<slug>` — expected: metrics printed, `results.json` created.
 6. Fill `## Result` from `results.json`, including whether each hypothesis held. Put the analysis in a
    `report.py` next to the config, written before the run, and name it under `## Verification`.
@@ -39,8 +41,9 @@ One experiment is one directory. Its id is its directory name; there is no globa
 - Exit code 0 means the run completed inside its envelope. It does **not** mean the hypothesis held:
   read `beats_unigram_baseline` and your own criterion.
 - Compare tokenizers in `val_bits_per_byte`, never in `val_loss_nats`: nats are per token.
-- Do not compare arms that differ in `train.batch_size` or `model.context_length`: their validation
-  windows differ. **Stop and report blocked**; the evaluation set must be fixed in the core first.
+- Arms that differ in `model.context_length` need one `train.eval_region_tokens` that is a multiple of
+  every context length; the config is rejected otherwise. They are then scored on the same tokens.
+- Do not compare `val_loss_nats` across corpora or across values of `eval_regions` / `eval_region_tokens`.
 - A difference between two arms counts only if it exceeds the noise floor measured in
   `experiments/core-noise-floor/README.md`; quote that number next to the difference.
 - Exit code 2 with `blocked:` means no result was written: envelope exceeded, device unavailable, queue timeout,

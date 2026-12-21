@@ -22,7 +22,7 @@ No other instruction file exists. No rule is duplicated between files: `CLAUDE.m
 
 | command | what | duration, warm |
 |---|---|---|
-| `uv run pytest` | 183 tests | 3 s |
+| `uv run pytest` | 231 tests | 6 s |
 | `uv run python -m tools.repo_checks` | 11 repository checks | under 1 s |
 | `uv run llmlab run experiments/core-byte-gpt-smoke` | one tier-0 training run | 34–38 s |
 | `uv run llmlab run` on a sweep | one run per `[[variant]]`, sequential, one queue slot | 35 s per run at 0.85M parameters; 54 runs in about 32 min |

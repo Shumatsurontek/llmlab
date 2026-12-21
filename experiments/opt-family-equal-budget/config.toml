@@ -1,0 +1,75 @@
+experiment = "opt-family-equal-budget"
+kind = "script"
+tier = 0
+uses_accelerator = true
+seed = 1
+max_wall_seconds = 4000.0
+
+[params]
+device = "mps"
+tuning_seed = 1
+confirmation_seeds = [2, 3]
+
+[params.arms.sgd-nesterov]
+learning_rates = [0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
+weight_decay = 0.0
+momentum = 0.9
+
+[params.arms.adamw]
+learning_rates = [0.00075, 0.0015, 0.003, 0.006, 0.012, 0.024]
+weight_decay = 0.3
+
+[params.arms.adafactor]
+learning_rates = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32]
+weight_decay = 0.0
+beta2_decay = -0.8
+relative_step_floor = 0.001
+clip_threshold = 1.0
+
+[params.arms.lion]
+learning_rates = [0.000125, 0.00025, 0.0005, 0.001, 0.002, 0.004]
+weight_decay = 1.8
+beta1 = 0.9
+beta2 = 0.99
+
+[params.arms.muon-adamw]
+learning_rates = [0.00075, 0.0015, 0.003, 0.006, 0.012, 0.024]
+weight_decay = 0.3
+momentum = 0.95
+
+[params.model]
+vocab_size = 256
+context_length = 256
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[params.data]
+source = "url"
+name = "tiny-shakespeare"
+url = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
+sha256 = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
+max_bytes = 2000000
+download_timeout_seconds = 60.0
+val_fraction = 0.1
+
+[params.train]
+batch_size = 64
+learning_rate = 0.006
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.3
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 1000
+max_tokens = 16384000
+max_wall_seconds = 180.0
+eval_every_steps = 250
+eval_regions = 1024
+eval_region_tokens = 256

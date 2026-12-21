@@ -1,0 +1,167 @@
+{
+  "schema_version": 2,
+  "experiment": "arch-sinusoidal-extrapolation",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T19:10:07+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "self_checks": [
+          "a_shift_is_a_rotation_of_each_pair",
+          "each_pair_has_unit_norm_and_the_table_has_the_expected_scale",
+          "model_is_causal_and_uses_positions",
+          "shared_weights_start_equal_to_the_baseline",
+          "table_matches_values_computed_by_hand",
+          "the_table_does_not_depend_on_the_length_requested"
+        ],
+        "arm_runs": [
+          {
+            "arm": "unit",
+            "scale": 1.0,
+            "seed": 1,
+            "parameters": 821504,
+            "val_loss_nats": 2.1867682188749313,
+            "val_bits_per_byte": 3.1548396649444546,
+            "steady_tokens_per_second": 484502.1,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 3.570058559475001,
+                "seen_positions_nats": 2.1840892510372214,
+                "unseen_positions_nats": 4.9560278679127805
+              },
+              "4": {
+                "all_positions_nats": 4.285482969760778,
+                "seen_positions_nats": 2.185011045745341,
+                "unseen_positions_nats": 4.985640277765924
+              }
+            }
+          },
+          {
+            "arm": "unit",
+            "scale": 1.0,
+            "seed": 2,
+            "parameters": 821504,
+            "val_loss_nats": 2.0828816443681717,
+            "val_bits_per_byte": 3.0049630190886107,
+            "steady_tokens_per_second": 483577.7,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 3.764917745036655,
+                "seen_positions_nats": 2.080182357749436,
+                "unseen_positions_nats": 5.449653132323874
+              },
+              "4": {
+                "all_positions_nats": 4.4730940750887385,
+                "seen_positions_nats": 2.0808423538401257,
+                "unseen_positions_nats": 5.270511315504943
+              }
+            }
+          },
+          {
+            "arm": "unit",
+            "scale": 1.0,
+            "seed": 3,
+            "parameters": 821504,
+            "val_loss_nats": 2.526957005262375,
+            "val_bits_per_byte": 3.6456283400316543,
+            "steady_tokens_per_second": 477370.9,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 3.3780352040630532,
+                "seen_positions_nats": 2.525034121790668,
+                "unseen_positions_nats": 4.2310362863354385
+              },
+              "4": {
+                "all_positions_nats": 4.206353123918234,
+                "seen_positions_nats": 2.5249296278634574,
+                "unseen_positions_nats": 4.766827622603159
+              }
+            }
+          },
+          {
+            "arm": "matched",
+            "scale": 0.0283,
+            "seed": 1,
+            "parameters": 821504,
+            "val_loss_nats": 1.6386135593056679,
+            "val_bits_per_byte": 2.3640196559437006,
+            "steady_tokens_per_second": 482896.5,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 2.6761939177304157,
+                "seen_positions_nats": 1.6345926069334382,
+                "unseen_positions_nats": 3.717795228527393
+              },
+              "4": {
+                "all_positions_nats": 3.253850806167975,
+                "seen_positions_nats": 1.6337832297940622,
+                "unseen_positions_nats": 3.793873331625946
+              }
+            }
+          },
+          {
+            "arm": "matched",
+            "scale": 0.0283,
+            "seed": 2,
+            "parameters": 821504,
+            "val_loss_nats": 1.643743485212326,
+            "val_bits_per_byte": 2.3714205746093637,
+            "steady_tokens_per_second": 484106.7,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 2.6939207358154817,
+                "seen_positions_nats": 1.6391383110458264,
+                "unseen_positions_nats": 3.748703160585137
+              },
+              "4": {
+                "all_positions_nats": 3.27624588414983,
+                "seen_positions_nats": 1.6398527757555712,
+                "unseen_positions_nats": 3.821710253614583
+              }
+            }
+          },
+          {
+            "arm": "matched",
+            "scale": 0.0283,
+            "seed": 3,
+            "parameters": 821504,
+            "val_loss_nats": 1.65930637717247,
+            "val_bits_per_byte": 2.3938730816621545,
+            "steady_tokens_per_second": 480362.6,
+            "longer_windows": {
+              "2": {
+                "all_positions_nats": 2.620405101966753,
+                "seen_positions_nats": 1.6541542879858753,
+                "unseen_positions_nats": 3.586655915947631
+              },
+              "4": {
+                "all_positions_nats": 3.1541345654186443,
+                "seen_positions_nats": 1.651781713560922,
+                "unseen_positions_nats": 3.6549188493712186
+              }
+            }
+          }
+        ],
+        "wall_seconds": 214.985
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "accelerator",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "0427673fb0cbdc659a1766030de307dd2e70cbda21e349ba329b9f16ce277c84",
+    "experiment_code": "b71303b85bd0f3bbe002b32399b450cd25d0c80095e3bb9df43fd9c4d9215384",
+    "config": "a3ed60900209c517685f651b70aef33f3ed9ec4204bb5361ca83d977d4d84dd4",
+    "lockfile": "18bb9e05cc408c3b9747fef5e28087a5421cdb8ecf61f8b70ed09f4cf746c56c"
+  }
+}

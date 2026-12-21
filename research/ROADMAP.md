@@ -21,8 +21,34 @@ directory under `experiments/` holds the hypothesis written before the run, the 
 | follow-up to the baseline | `opt-adamw-grid-extension` | learning rate bracketed (2e-2 is 0.03 to 0.15 nats worse); weight decay not readably bracketed; the baseline stays at 6e-3 and 0.3 |
 | follow-up to the noise floor | `core-repeat-spread-tuned` | equal-seed repeats: usually within 0.004 nats, 0.012 in the worst recorded case; one sweep's values fall outside the repeats for a reason not found |
 
+Second pass, same day: the instrument was fixed (a 100 MB corpus pinned on the Hugging Face Hub, evaluation
+on fixed regions of the validation split, sampling for the GPT), then the rest of weeks 1 to 4 and the
+first month-2 entries were run. Sizes are reduced where noted; each README says what was cut.
+
+| planned | executed as | outcome |
+|---|---|---|
+| larger corpus | `core-fineweb-baseline`, 9 runs | 1.6226 nats per byte at 0.85M parameters and 16M bytes, seed stdev 0.0033 (four times tighter than on the 1 MB corpus); the old default rate is 0.40 worse; context 128 is not worse than 256 |
+| week 1, sampling | `src/llmlab/sample.py` | temperature and top-k, bounded, greedy equals argmax |
+| week 2, `tok-bpe-from-scratch` | same, encoder only | identical merges between the core trainer and an incremental one (3,840 of 3,840), identical ids to an external encoder; the incremental trainer is 16 times faster than the core's. The external trainer comparison was not run: the pinned `tokenizers` release has no trainer |
+| week 3, `scale-fit-procedure-replication` | same | exponent 0.5139 against the published 0.5126 with the summed and converged fit; 0.4495 with the averaged fit at default settings |
+| week 3, `data-dedup-fixed-budget` | 0.85M parameters, 33M bytes | exact hashing removes nothing; MinHash recall 0.38 at the published 14 x 8 shape and 0.99 at 28 x 4; at equal bytes deduplication gains 0.0215 nats on held-out text; no verbatim 50-byte span in 768 samples, so memorisation is undecided |
+| week 4, sinusoidal arm | `arch-sinusoidal-extrapolation` | 0.095 nats worse than learned positions at trained length when scaled to the embedding, 0.71 worse unscaled; no extrapolation (+2.3 bits per byte at 1,024) |
+| week 4, `arch-kv-sharing-cache` | 4 arms, 3 seeds | grouped and single key-value heads are 0.020 to 0.022 nats behind multi-head, under the 0.023 threshold; the latent arm is 0.072 ahead but carries a rotary key; decode latency was measured under load and is not usable |
+| week 4, `opt-family-equal-budget` | 5 arms, 40 runs | SGD 0.56 nats behind AdamW, Adafactor 0.29 behind, Lion 0.09 behind with its optimum not bracketed, Muon with AdamW 0.034 ahead at 0.91 of the throughput |
+| month 2, `opt-warmup-beta2-schedule` | 12 cells, 3 seeds | skipping warmup costs 0.44 to 0.86 nats, at the tuned rate too; 10 steps are not enough, 100 and 300 are equal; beta2 0.999 against 0.95 is not readable (0.013) |
+| month 2, `data-quality-filter-ablation` | 0.85M parameters, 16M bytes | a heuristic filter (F1 0.78) and a classifier (0.80) each miss one noise type, their union reaches 0.96; 40 % of injected noise costs 0.040 nats; how much each filter recovers is undecided |
+| month 2, `tok-digit-arithmetic` | 9 runs, 1,500 steps | exact match stays under 1 % in every arm, so the backlog's hypotheses are not decided; on answer likelihood two of three right-to-left seeds learn faster (7.6 nats against 16.1 left-to-right), the third does not |
+| before month 3, envelopes per grid cell | `scale-envelope-per-cell` | the four scaling entries cost 33 h on this machine, not 82 h as listed; the longest single run is 2.1 h; 16 of 28 grid rows need more bytes than the 100 MB corpus |
+| the unexplained outlier | `core-load-sensitivity`, then `core-load-order-replication` | a first test of 6 pairs showed loaded runs 0.012 nats lower; 12 pairs with alternating order give +0.0026 +/- 0.0020: not replicated. CPU load slows a run by 15 % and does not move its loss. The outlier is inside the spread of equal-seed repeats, which is wider than recorded |
+
 What the runs change in the plan:
 
+- **Warmup.** Every experiment at 1,000 steps keeps at least 100 warmup steps. A run without warmup is
+  not a weak baseline, it is a different regime.
+- **Load.** Wall-clock bounds are sized for a quiet machine. Two scripts ran at half their throughput
+  while CPU jobs of other agents were running, and one was stopped by its bound. Size a bound at 2.5 times
+  the quiet estimate, and do not read a latency measured while anything else runs. The loss itself does
+  not move under CPU load (`core-load-order-replication`).
 - **Thresholds.** Several backlog hypotheses are stated to 0.01 bits per byte. At the smoke configuration
   that needs about 33 seeds per arm. Each such entry needs a larger threshold, more tokens or more seeds
   before it is run; decide per experiment, in its README.
@@ -32,15 +58,22 @@ What the runs change in the plan:
 - **Envelopes.** `scripts/backlog-envelopes` restates every wall clock from the ladder: 17 of the 34 tier-0
   entries with training tokens differ by more than 2x. The scaling-law axis is the outlier:
   `scale-isoflop-byte-grid` and `scale-noise-shifts-optimal-ratio` are listed at 49 h together and come
-  out at up to 320 h if every token went through the largest model of each grid. Recompute them per grid cell before starting month 3.
-- **Corpus.** Everything above ran on 1 MB of text. The backlogs assume corpora of 50 MB and more; a
-  pinned larger corpus is the next thing the data axis must provide, and it needs the owner's decision on
-  the `datasets` dependency or a direct download.
+  out at up to 320 h if every token went through the largest model of each grid. Recomputed per grid cell
+  in `scale-envelope-per-cell`: 24 h for those two, 33 h for the four scaling entries.
+- **Corpus.** The first pass ran on 1 MB of text. A 100 MB extract of FineWeb is now pinned by repository
+  commit, file and checksum, and read through `datasets`. It is not enough for month 3: 16 of the 28
+  scaling-grid rows need more bytes, the largest 1.95e9, and a 2 GB corpus held as 64-bit ids is 16 GB of
+  memory. Month 3 needs more pinned shards and a narrower id type first.
+- **Tokenizer trainer.** The core BPE trainer rescans the corpus at every merge; the incremental trainer of
+  `tok-bpe-from-scratch` gives the same merges 16 times faster. Move it into the core before
+  `tok-vocab-sweep-bpb`.
 - **Pairing.** A pair of runs at equal seed is not a paired comparison: repeats of one seed differ by up
-  to 0.012 nats. Compare 3-seed means, and when the other arm is read from an earlier experiment, say so.
-- **Still open from weeks 1 to 4:** sampling for the GPT, `tok-bpe-from-scratch` against an external
-  reference, `tok-bench-domains`, `scale-fit-procedure-replication`, `data-dedup-fixed-budget`, the sinusoidal
-  arm of the position experiment, grouped-query attention, `arch-kv-sharing-cache`, `opt-family-equal-budget`.
+  to 0.026 nats (9 quiet repeats per seed in the two load tests; 0.012 was the range of 7). Compare 3-seed means, and when the other arm is read from an earlier experiment, say so.
+- **Still open from weeks 1 to 4:** `tok-bench-domains` and the comparison of the BPE trainer with an
+  external one; both need a tokenizer library with a trainer, which is a dependency decision.
+- **Still open from month 2:** `tok-vocab-sweep-bpb`, `opt-matrix-budget-crossing`, `data-mixture-doremi`.
+- **To repeat:** the decode latency of `arch-kv-sharing-cache` on a quiet machine; Lion with a grid that
+  brackets its optimum.
 
 Experiment ids refer to the `backlog.toml` of each axis. All of weeks 1 to 4 is tier 0.
 

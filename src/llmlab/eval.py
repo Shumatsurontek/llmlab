@@ -7,7 +7,7 @@ import math
 import torch
 from torch import nn
 
-from llmlab.data.text import fixed_batches
+from llmlab.data.text import region_batches
 
 NATS_TO_BITS = 1.0 / math.log(2.0)
 
@@ -21,17 +21,21 @@ def unigram_cross_entropy(train_tokens: torch.Tensor, val_tokens: torch.Tensor, 
 def evaluate(
     model: nn.Module,
     tokens: torch.Tensor,
-    batches: int,
-    batch_size: int,
+    regions: int,
+    region_tokens: int,
     context_length: int,
+    batch_size: int,
     device: torch.device,
 ) -> float:
+    """Mean loss per token over the fixed evaluation regions; `batch_size` only sets the memory used."""
     was_training = model.training
     model.eval()
-    losses = []
+    total = 0.0
+    windows = 0
     with torch.no_grad():
-        for inputs, targets in fixed_batches(tokens, batches, batch_size, context_length):
+        for inputs, targets in region_batches(tokens, regions, region_tokens, context_length, batch_size):
             _, loss = model(inputs.to(device), targets.to(device))
-            losses.append(loss.item())
+            total += loss.item() * inputs.size(0)
+            windows += inputs.size(0)
     model.train(was_training)
-    return sum(losses) / len(losses)
+    return total / windows

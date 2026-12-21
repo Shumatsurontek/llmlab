@@ -17,7 +17,7 @@ from llmlab.config import (
 
 def test_no_config_field_has_a_default_so_every_run_states_its_choices():
     classes = [value for value in vars(config).values() if dataclasses.is_dataclass(value)]
-    assert len(classes) == 5
+    assert len(classes) == 6
     for cls in classes:
         for field in dataclasses.fields(cls):
             assert field.default is dataclasses.MISSING, f"{cls.__name__}.{field.name} has a default"
@@ -148,3 +148,32 @@ def test_script_config_parses_and_rejects_missing_or_unknown_keys():
 def test_config_without_a_known_kind_is_rejected(tiny_table):
     with pytest.raises(ConfigError, match=r"config\.kind"):
         kind_of({"experiment": "core-x"})
+
+
+def test_data_table_without_a_known_source_is_rejected(tiny_table):
+    tiny_table["data"]["source"] = "s3"
+    with pytest.raises(ConfigError, match=r"data\.source: expected one of \['hub', 'url'\], got 's3'"):
+        parse_config(tiny_table)
+    del tiny_table["data"]["source"]
+    with pytest.raises(ConfigError, match=r"data\.source: expected one of"):
+        parse_config(tiny_table)
+
+
+def test_keys_of_one_data_source_are_unknown_keys_of_the_other(tiny_table):
+    tiny_table["data"]["repo"] = "owner/dataset"
+    with pytest.raises(ConfigError, match=r"unknown keys \['repo'\]"):
+        parse_config(tiny_table)
+
+
+@pytest.mark.parametrize("region_tokens", [8, 24, 0])
+def test_evaluation_region_that_is_not_a_multiple_of_the_context_length_is_rejected(
+    tiny_table, region_tokens
+):
+    tiny_table["train"]["eval_region_tokens"] = region_tokens
+    with pytest.raises(ConfigError, match=r"positive multiple of model\.context_length 16"):
+        parse_config(tiny_table)
+
+
+def test_evaluation_region_can_span_several_windows(tiny_table):
+    tiny_table["train"]["eval_region_tokens"] = 64
+    assert parse_config(tiny_table).train.eval_region_tokens == 64

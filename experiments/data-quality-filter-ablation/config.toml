@@ -1,0 +1,94 @@
+experiment = "data-quality-filter-ablation"
+kind = "script"
+tier = 0
+uses_accelerator = true
+seed = 20261220
+max_wall_seconds = 2400.0
+
+[params]
+device = "mps"
+seeds = [1, 2, 3]
+
+[params.pool]
+words_min = 100
+words_max = 2000
+letter_runs_min = 50
+noise_share = 0.40
+noise_types = ["shuffled_words", "repeated_lines", "navigation"]
+pilot_documents = 600
+validation_documents = 1000
+classifier_train_documents = 4500
+lm_documents = 19500
+noise_byte_share_tolerance = 0.05
+pool_passes_max = 1.0
+
+[params.noise]
+repeat_factor = 4
+wrap_bytes = 80
+navigation_items_per_line_max = 3
+navigation_item_words_max = 2
+navigation_separators = [" | ", " > ", " - ", " :: ", " / "]
+
+[params.heuristic]
+short_line_bytes = 30
+pilot_clean_percentile = 99.0
+duplicate_line_share_max = 0.0
+short_line_share_max = 0.58
+symbol_share_max = 0.08
+
+[params.classifier]
+buckets = 65536
+l2_penalties = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6]
+development_share = 0.2
+max_iterations = 5000
+decision_probability = 0.5
+score_batch_documents = 2048
+
+[params.recovery]
+seed_stdev_nats = 0.0033
+gap_min_nats = 0.027
+standard_errors = 2.0
+recovered_min = 0.80
+random_recovered_max = 0.20
+f1_min = 0.90
+
+[params.model]
+vocab_size = 256
+context_length = 256
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[params.data]
+name = "fineweb-sample10bt-100mb"
+source = "hub"
+repo = "HuggingFaceFW/fineweb"
+revision = "9bb295ddab0e05d785b879661af7260fed5140fc"
+file = "sample/10BT/000_00000.parquet"
+column = "text"
+separator = "\u0000"
+take_bytes = 100000000
+sha256 = "bc6735b88ad58f1cbb0189eb5951e6a8475d56a2a163599106d09cb8671160a8"
+download_timeout_seconds = 600.0
+val_fraction = 0.01
+
+[params.train]
+batch_size = 64
+learning_rate = 0.006
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.3
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 1000
+max_tokens = 16384000
+max_wall_seconds = 180.0
+eval_every_steps = 250
+eval_regions = 1024
+eval_region_tokens = 256

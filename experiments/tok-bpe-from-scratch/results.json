@@ -1,0 +1,338 @@
+{
+  "schema_version": 2,
+  "experiment": "tok-bpe-from-scratch",
+  "kind": "script",
+  "tier": 0,
+  "status": "completed",
+  "started_at": "2026-12-20T19:32:19+00:00",
+  "runs": [
+    {
+      "name": "base",
+      "overrides": {},
+      "metrics": {
+        "corpus": {
+          "file_bytes": 1115394,
+          "train_bytes": 1003854,
+          "val_bytes": 111540,
+          "distinct_byte_values": 65,
+          "max_byte_value": 122
+        },
+        "small_inputs": [
+          {
+            "name": "mixed-utf8",
+            "bytes": 7040,
+            "vocab_size": 356,
+            "outcome": "trained"
+          },
+          {
+            "name": "overlapping-runs",
+            "bytes": 380,
+            "vocab_size": 262,
+            "outcome": "trained"
+          },
+          {
+            "name": "one-long-run",
+            "bytes": 257,
+            "vocab_size": 261,
+            "outcome": "trained"
+          },
+          {
+            "name": "pair-count-below-minimum",
+            "bytes": 8,
+            "vocab_size": 300,
+            "outcome": "untrainable"
+          },
+          {
+            "name": "one-token",
+            "bytes": 1,
+            "vocab_size": 257,
+            "outcome": "untrainable"
+          }
+        ],
+        "speed": {
+          "rescan_at_rescan_vocab": {
+            "samples_seconds": [
+              24.40498920797836,
+              26.24076483299723,
+              24.467582292010775
+            ],
+            "min_seconds": 24.40498920797836,
+            "max_seconds": 26.24076483299723,
+            "max_over_min": 1.0752213250075409
+          },
+          "core_at_rescan_vocab": {
+            "samples_seconds": [
+              4.456255166005576,
+              4.311616291990504,
+              4.089810834004311
+            ],
+            "min_seconds": 4.089810834004311,
+            "max_seconds": 4.456255166005576,
+            "max_over_min": 1.0895993352441882
+          },
+          "incremental_at_rescan_vocab": {
+            "samples_seconds": [
+              1.646715624985518,
+              1.7926772080245428,
+              1.770447916991543
+            ],
+            "min_seconds": 1.646715624985518,
+            "max_seconds": 1.7926772080245428,
+            "max_over_min": 1.0886380021081712
+          },
+          "core": {
+            "samples_seconds": [
+              60.097391125018476,
+              60.04941300000064,
+              58.812721374997636
+            ],
+            "min_seconds": 58.812721374997636,
+            "max_seconds": 60.097391125018476,
+            "max_over_min": 1.0218433991827995
+          },
+          "incremental": {
+            "samples_seconds": [
+              3.6998389160144143,
+              3.583973041997524,
+              4.163488084013807
+            ],
+            "min_seconds": 3.583973041997524,
+            "max_seconds": 4.163488084013807,
+            "max_over_min": 1.1616962614465678
+          },
+          "rescan_sampled_steps": {
+            "samples_seconds": [
+              5.946452625008533,
+              5.174509124975884,
+              6.304475832992466
+            ],
+            "min_seconds": 5.174509124975884,
+            "max_seconds": 6.304475832992466,
+            "max_over_min": 1.218371768360124
+          },
+          "vocab_size": 4096,
+          "rescan_vocab_size": 496,
+          "tokens_scanned_full": 1340935543,
+          "tokens_scanned_at_rescan_vocab": 151031275,
+          "scan_ratio": 8.87852892058284,
+          "rescan_extrapolated_seconds": 216.68040248954796,
+          "incremental_speedup_over_rescan_extrapolated": 60.4581563394744,
+          "incremental_speedup_over_rescan_measured_at_rescan_vocab": 14.820403011717941,
+          "incremental_speedup_over_core": 16.409922922360604,
+          "core_predicted_seconds": 36.3115037694203,
+          "core_prediction_relative_error": -0.38259099527305696,
+          "rescan_sampled": {
+            "strata": 32,
+            "merges_per_stratum": 120,
+            "sampled_merges": [
+              60,
+              180,
+              300,
+              420,
+              540,
+              660,
+              780,
+              900,
+              1020,
+              1140,
+              1260,
+              1380,
+              1500,
+              1620,
+              1740,
+              1860,
+              1980,
+              2100,
+              2220,
+              2340,
+              2460,
+              2580,
+              2700,
+              2820,
+              2940,
+              3060,
+              3180,
+              3300,
+              3420,
+              3540,
+              3660,
+              3780
+            ],
+            "step_seconds_min": [
+              0.11445470800390467,
+              0.10180645799846388,
+              0.1085596669872757,
+              0.09800750002614222,
+              0.09701937498175539,
+              0.09966254100436345,
+              0.09851791599066928,
+              0.09575300000142306,
+              0.09734754200326279,
+              0.09012379200430587,
+              0.09463358300854452,
+              0.10291929199593142,
+              0.10281520799617283,
+              0.09342795799602754,
+              0.10497699998086318,
+              0.12214141699951142,
+              0.0980625000083819,
+              0.1054850000073202,
+              0.10260729200672358,
+              0.09602137497859076,
+              0.09613441699184477,
+              0.09704625001177192,
+              0.0983764159900602,
+              0.08034741700976156,
+              0.08008600000175647,
+              0.09763699999894015,
+              0.10353712501819246,
+              0.09420858300291002,
+              0.09420725001837127,
+              0.09474737499840558,
+              0.10601891699479893,
+              0.09159058300429024
+            ],
+            "estimate_seconds": 378.99365484248847,
+            "prefix_estimate_seconds": 25.951339920284227,
+            "prefix_relative_error": 0.0633620731862623
+          },
+          "incremental_speedup_over_rescan_sampled": 105.74679284731916
+        },
+        "trainer_parity": {
+          "merges": 3840,
+          "identical_in_order": 3840,
+          "first_divergence": null,
+          "reference_distinct_byte_strings": 4096,
+          "other_distinct_byte_strings": 4096,
+          "shared_byte_strings": 4096,
+          "shared_fraction_of_reference": 1.0,
+          "val_tokens_reference": 33248,
+          "val_tokens_other": 33248,
+          "ids_identical": true
+        },
+        "tie_break_largest": {
+          "merges": 3840,
+          "identical_in_order": 91,
+          "first_divergence": {
+            "index": 91,
+            "reference_pair_latin1": [
+              "k",
+              "e "
+            ],
+            "reference_pair_count": 1237,
+            "other_pair_latin1": [
+              "u",
+              "n"
+            ],
+            "other_pair_count": 1237,
+            "tied": true
+          },
+          "reference_distinct_byte_strings": 4096,
+          "other_distinct_byte_strings": 4096,
+          "shared_byte_strings": 3889,
+          "shared_fraction_of_reference": 0.949462890625,
+          "val_tokens_reference": 33248,
+          "val_tokens_other": 33285
+        },
+        "ties": {
+          "first_merge_pair_count": 25010,
+          "last_merge_pair_count": 17,
+          "steps_tied_with_next_merge": 3245
+        },
+        "external": {
+          "library": "tokenizers==1.0.0",
+          "trainer_entry_points": [],
+          "core_distinct_byte_strings": 4096,
+          "representable": true,
+          "encoder": {
+            "settings": {
+              "normalizer": null,
+              "piece_normalizer": null,
+              "pre_tokenizer": null,
+              "post_processor": null,
+              "decoder": "ByteLevel",
+              "model_byte_level": true
+            },
+            "max_threads": 1,
+            "alphabet_bytes_checked": 243,
+            "splits": {
+              "train": {
+                "bytes": 1003854,
+                "lab_tokens": 265200,
+                "external_tokens": 265200,
+                "differing_positions_in_common_prefix": 0,
+                "identical": true,
+                "external_decodes_to_text": true
+              },
+              "val": {
+                "bytes": 111540,
+                "lab_tokens": 33248,
+                "external_tokens": 33248,
+                "differing_positions_in_common_prefix": 0,
+                "identical": true,
+                "external_decodes_to_text": true
+              },
+              "whole_file": {
+                "bytes": 1115394,
+                "lab_tokens": 298448,
+                "external_tokens": 298448,
+                "differing_positions_in_common_prefix": 0,
+                "identical": true,
+                "external_decodes_to_text": true
+              }
+            },
+            "encode_train_compile_included": {
+              "samples_seconds": [
+                0.2305966249841731,
+                0.1948699159838725,
+                0.25861633400199935
+              ],
+              "min_seconds": 0.1948699159838725,
+              "max_seconds": 0.25861633400199935,
+              "max_over_min": 1.327122930680601
+            },
+            "lab_apply_merges_train": {
+              "samples_seconds": [
+                2.0431992919766344,
+                2.1687218330043834,
+                2.360828875011066
+              ],
+              "min_seconds": 2.0431992919766344,
+              "max_seconds": 2.360828875011066,
+              "max_over_min": 1.1554569758719668
+            },
+            "external_encode_speedup": 10.484939564225657
+          }
+        },
+        "round_trip": {
+          "train_tokens": 265200,
+          "core_trainer_ids_equal_apply_merges": true,
+          "core_trainer_ids_decode_to_train": true,
+          "incremental_trainer_ids_decode_to_train": true,
+          "core_merges_whole_file": true,
+          "incremental_merges_whole_file": true
+        },
+        "merge_list_sha256": {
+          "core": "075ea27f28726bc3b32fd8544935b711eb99260a46c2ad53cfae00e58b425248",
+          "incremental": "075ea27f28726bc3b32fd8544935b711eb99260a46c2ad53cfae00e58b425248",
+          "incremental_tie_to_largest": "37942660470b050d34934f8daf0d60e2ac577cd703062ea3493801f86dd55be2"
+        },
+        "wall_seconds": 330.596
+      },
+      "history": []
+    }
+  ],
+  "environment": {
+    "device": "cpu",
+    "torch": "2.11.0",
+    "python": "3.12.13",
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64"
+  },
+  "fingerprints": {
+    "core": "0427673fb0cbdc659a1766030de307dd2e70cbda21e349ba329b9f16ce277c84",
+    "experiment_code": "6c315733fed99cdb939b290fb0eacc4f290c3a3e0aa7496b0cd0143c2d157f99",
+    "config": "71017aafda8236f7e61d7e0083a5c2935ee11e443c0e7e087a0d7509bf47dacf",
+    "lockfile": "18bb9e05cc408c3b9747fef5e28087a5421cdb8ecf61f8b70ed09f4cf746c56c"
+  }
+}

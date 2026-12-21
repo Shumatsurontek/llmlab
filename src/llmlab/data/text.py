@@ -1,20 +1,27 @@
-"""Single-file text datasets: checksum-pinned download into the shared cache, split, batching."""
+"""Text datasets held as one file: checksum-pinned into the shared cache, then split and batched."""
 
 from __future__ import annotations
 
+import dataclasses
 import fcntl
 import hashlib
+import json
 import math
 import os
+import subprocess
+import sys
 import time
+import typing
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
 import numpy as np
 import torch
 
-from llmlab.config import DataConfig
+from llmlab.config import DataConfig, HubDataConfig
+from llmlab.data import DatasetError
 from llmlab.runtime import cache_dir
 from llmlab.tokenizers import bpe as bpe_module
 from llmlab.tokenizers.bpe import apply_merges, train_bpe
@@ -24,10 +31,12 @@ DOWNLOAD_CHUNK_BYTES = 1 << 16
 LOCK_WAIT_MAX_SECONDS = 600.0
 LOCK_POLL_SECONDS = 0.5
 BPE_CODE_ID_CHARS = 12
+HUB_WORKER = (sys.executable, "-m", "llmlab.data.hub")
+HUB_WORKER_ENVIRONMENT = {"HF_HUB_DISABLE_TELEMETRY": "1"}
+HUB_WORKER_STDERR_TAIL_CHARS = 2000
 
 
-class DatasetError(RuntimeError):
-    pass
+__all__ = ["DatasetError"]
 
 
 def _download(cfg: DataConfig, destination: Path) -> None:
@@ -67,10 +76,60 @@ def _lock_bounded(lock_fd: int, name: str) -> None:
     )
 
 
-def fetch(cfg: DataConfig) -> Path:
+def _sha256_of(path: Path, bytes_max: int) -> tuple[str, int]:
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as handle:
+        for _ in range(bytes_max // DOWNLOAD_CHUNK_BYTES + 2):
+            chunk = handle.read(DOWNLOAD_CHUNK_BYTES)
+            if not chunk:
+                return digest.hexdigest(), size
+            digest.update(chunk)
+            size += len(chunk)
+            if size > bytes_max:
+                break
+    raise DatasetError(f"{path}: holds more than its bound of {bytes_max} bytes")
+
+
+def _materialize_from_hub(cfg: HubDataConfig, destination: Path) -> None:
+    command = [*HUB_WORKER, json.dumps(dataclasses.asdict(cfg)), str(destination)]
+    try:
+        done = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=cfg.download_timeout_seconds,
+            check=False,
+            env=os.environ | HUB_WORKER_ENVIRONMENT,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise DatasetError(
+            f"{cfg.name}: not materialised from the hub within data.download_timeout_seconds "
+            f"{cfg.download_timeout_seconds:.0f}s; report blocked"
+        ) from error
+    if done.returncode != 0:
+        raise DatasetError(
+            f"{cfg.name}: hub worker exited {done.returncode}: {done.stderr[-HUB_WORKER_STDERR_TAIL_CHARS:]}"
+        )
+    obtained, size = _sha256_of(destination, cfg.take_bytes)
+    if obtained != cfg.sha256:
+        raise DatasetError(
+            f"{cfg.name}: sha256 mismatch over {size} bytes, expected {cfg.sha256}, got {obtained}"
+        )
+
+
+def fetch(cfg: DataConfig | HubDataConfig) -> Path:
+    if isinstance(cfg, HubDataConfig):
+        return _fetch_into_cache(cfg, cfg.take_bytes, _materialize_from_hub)
     scheme = urlparse(cfg.url).scheme
     if scheme not in ALLOWED_SCHEMES:
         raise DatasetError(f"{cfg.name}: url scheme {scheme!r} not in {ALLOWED_SCHEMES}")
+    return _fetch_into_cache(cfg, cfg.max_bytes, _download)
+
+
+def _fetch_into_cache(
+    cfg: DataConfig | HubDataConfig, bytes_max: int, produce: Callable[[typing.Any, Path], None]
+) -> Path:
     directory = cache_dir() / "datasets"
     directory.mkdir(parents=True, exist_ok=True)
     final = directory / cfg.sha256
@@ -79,14 +138,12 @@ def fetch(cfg: DataConfig) -> Path:
         _lock_bounded(lock_fd, cfg.name)
         if final.is_file():
             size = final.stat().st_size
-            if size > cfg.max_bytes:
-                raise DatasetError(
-                    f"{cfg.name}: cached file holds {size} bytes, above max_bytes {cfg.max_bytes}"
-                )
+            if size > bytes_max:
+                raise DatasetError(f"{cfg.name}: cached file holds {size} bytes, above its bound {bytes_max}")
             return final
         partial = directory / f"{cfg.sha256}.partial"
         try:
-            _download(cfg, partial)
+            produce(cfg, partial)
             os.replace(partial, final)
         finally:
             partial.unlink(missing_ok=True)
@@ -148,6 +205,23 @@ def sample_batch(
     offsets = torch.randint(0, tokens.numel() - context_length - 1, (batch_size,), generator=generator)
     inputs, targets = _windows(tokens, offsets, context_length)
     return inputs.to(device), targets.to(device)
+
+
+def region_batches(
+    tokens: torch.Tensor, regions: int, region_tokens: int, context_length: int, batch_size: int
+) -> list[tuple[torch.Tensor, torch.Tensor]]:
+    """Windows that tile `regions` evenly spaced spans of `region_tokens` tokens.
+
+    Where the spans sit depends only on the split, `regions` and `region_tokens`. Models with different
+    context lengths cut the same spans into different windows, so they are scored on the same tokens.
+    """
+    assert region_tokens % context_length == 0, "a region must hold a whole number of windows"
+    assert tokens.numel() > region_tokens + 1, "split shorter than one evaluation region"
+    last = tokens.numel() - region_tokens - 1
+    starts = torch.linspace(0, last, regions).long()
+    within = torch.arange(0, region_tokens, context_length)
+    offsets = (starts.unsqueeze(1) + within.unsqueeze(0)).reshape(-1)
+    return [_windows(tokens, chunk, context_length) for chunk in offsets.split(batch_size)]
 
 
 def fixed_batches(

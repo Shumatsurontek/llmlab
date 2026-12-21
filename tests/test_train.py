@@ -8,7 +8,7 @@ import pytest
 import torch
 from torch import nn
 
-from llmlab.config import parse_config
+from llmlab.config import TrainConfig, parse_config
 from llmlab.models.gpt import GPT
 from llmlab.train import EnvelopeExceeded, TrainingDiverged, build_optimizer, learning_rate_at, train
 
@@ -28,7 +28,7 @@ def tokens() -> tuple[torch.Tensor, torch.Tensor]:
 
 def run(cfg, tokens, clock=time.monotonic):
     torch.manual_seed(cfg.train.seed)
-    return train(GPT(cfg.model), tokens[0], tokens[1], cfg.model, cfg.train, CPU, clock)
+    return train(GPT(cfg.model), tokens[0], tokens[1], cfg.model, cfg.train, CPU, clock, build_optimizer)
 
 
 def test_learning_rate_warms_up_linearly_then_decays_to_the_floor(cfg):
@@ -81,7 +81,7 @@ def test_non_finite_loss_raises_instead_of_continuing(cfg, tokens):
             return None, self.weight.sum() * float("nan")
 
     with pytest.raises(TrainingDiverged, match="non-finite"):
-        train(Broken(), tokens[0], tokens[1], cfg.model, cfg.train, CPU, time.monotonic)
+        train(Broken(), tokens[0], tokens[1], cfg.model, cfg.train, CPU, time.monotonic, build_optimizer)
 
 
 def test_train_config_is_frozen(cfg):
@@ -94,3 +94,16 @@ def test_every_step_synchronizes_the_device_before_its_timer_closes(cfg, tokens,
     monkeypatch.setattr("llmlab.train.synchronize", lambda device: calls.append(device.type))
     result = run(cfg, tokens)
     assert calls == ["cpu"] * result.steps, "an unsynchronised step would push its work into the next timer"
+
+
+def test_the_optimizer_passed_in_is_the_one_stepped_and_the_loop_sets_its_learning_rate(cfg, tokens):
+    made = []
+
+    def plain_sgd(model: nn.Module, train_cfg: TrainConfig) -> torch.optim.Optimizer:
+        made.append(torch.optim.SGD(model.parameters(), lr=123.0, momentum=0.0))
+        return made[0]
+
+    train(GPT(cfg.model), tokens[0], tokens[1], cfg.model, cfg.train, CPU, time.monotonic, plain_sgd)
+    assert len(made) == 1
+    last_step = cfg.train.max_steps - 1
+    assert made[0].param_groups[0]["lr"] == pytest.approx(learning_rate_at(last_step, cfg.train))

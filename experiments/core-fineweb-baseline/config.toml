@@ -1,0 +1,83 @@
+experiment = "core-fineweb-baseline"
+kind = "train"
+tier = 0
+device = "mps"
+tokenizer = "byte"
+
+[model]
+vocab_size = 256
+context_length = 256
+d_model = 128
+n_layers = 4
+n_heads = 4
+mlp_ratio = 4
+dropout = 0.0
+linear_bias = false
+tie_embeddings = true
+
+[data]
+name = "fineweb-sample10bt-100mb"
+source = "hub"
+repo = "HuggingFaceFW/fineweb"
+revision = "9bb295ddab0e05d785b879661af7260fed5140fc"
+file = "sample/10BT/000_00000.parquet"
+column = "text"
+separator = "\u0000"
+take_bytes = 100000000
+sha256 = "bc6735b88ad58f1cbb0189eb5951e6a8475d56a2a163599106d09cb8671160a8"
+download_timeout_seconds = 600.0
+val_fraction = 0.01
+
+[train]
+batch_size = 64
+learning_rate = 0.006
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.3
+beta1 = 0.9
+beta2 = 0.95
+eps = 1e-8
+grad_clip_norm = 1.0
+max_steps = 1000
+max_tokens = 16384000
+max_wall_seconds = 180.0
+eval_every_steps = 250
+eval_regions = 1024
+eval_region_tokens = 256
+seed = 1
+
+[[variant]]
+name = "ctx256-s1"
+set = { "train.seed" = 1 }
+
+[[variant]]
+name = "ctx256-s2"
+set = { "train.seed" = 2 }
+
+[[variant]]
+name = "ctx256-s3"
+set = { "train.seed" = 3 }
+
+[[variant]]
+name = "ctx128-s1"
+set = { "model.context_length" = 128, "train.batch_size" = 128, "train.seed" = 1 }
+
+[[variant]]
+name = "ctx128-s2"
+set = { "model.context_length" = 128, "train.batch_size" = 128, "train.seed" = 2 }
+
+[[variant]]
+name = "ctx128-s3"
+set = { "model.context_length" = 128, "train.batch_size" = 128, "train.seed" = 3 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s1"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 1 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s2"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 2 }
+
+[[variant]]
+name = "lr0.001-wd0.1-s3"
+set = { "train.learning_rate" = 0.001, "train.weight_decay" = 0.1, "train.seed" = 3 }

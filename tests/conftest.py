@@ -27,6 +27,7 @@ TINY_TABLE = {
     },
     "data": {
         "name": "unit-test-corpus",
+        "source": "url",
         "url": "file:///nonexistent",
         "sha256": "0" * 64,
         "max_bytes": 1_000_000,
@@ -47,7 +48,8 @@ TINY_TABLE = {
         "max_tokens": 2560,
         "max_wall_seconds": 60.0,
         "eval_every_steps": 10,
-        "eval_batches": 2,
+        "eval_regions": 16,
+        "eval_region_tokens": 16,
         "seed": 7,
     },
 }

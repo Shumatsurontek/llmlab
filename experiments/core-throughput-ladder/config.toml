@@ -17,6 +17,7 @@ tie_embeddings = true
 
 [data]
 name = "tiny-shakespeare"
+source = "url"
 url = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
 sha256 = "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed"
 max_bytes = 2000000
@@ -37,7 +38,8 @@ max_steps = 60
 max_tokens = 983040
 max_wall_seconds = 900.0
 eval_every_steps = 60
-eval_batches = 2
+eval_regions = 128
+eval_region_tokens = 256
 seed = 1337
 
 [[variant]]
