@@ -136,10 +136,11 @@ function RunView({ id }: { id: string }) {
 function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const { online, refresh } = run;
   const { id } = pipeline;
-  const { reload, off } = useStudio();
+  const { reload, off, project, choose } = useStudio();
   const router = useRouter();
   const query = useSearchParams();
   const [problem, setProblem] = useState("");
+  useEffect(() => { if (project && project.id !== pipeline.project) choose(pipeline.project); }, [project, pipeline.project, choose]);
   const follow = useCallback(() => {
     router.push(`/run/?id=${id}`);
     void refresh();

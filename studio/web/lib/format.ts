@@ -83,3 +83,6 @@ export const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", {
 /** A sentence written by Claude, with exactly one full stop. */
 export const ended = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
 export const ordinal = (value: number) => `${value}${["th", "st", "nd", "rd"][value] ?? "th"} version`;
+
+/** The gap, in points, that a test of this size shows 8 times in 10, when two versions differ on one answer in three. */
+export const gapSeen = (messages: number) => Math.round((2.8 * Math.sqrt(1 / 3 / messages)) * 100);

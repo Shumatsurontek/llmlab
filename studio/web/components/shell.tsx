@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef } from "react";
 import { Glyph, Tile, type GlyphName } from "@/components/glyph";
+import { Panel, usePanel } from "@/components/saphira";
 import { LiveThumb, Thumb } from "@/components/painting";
 import { Tips } from "@/components/tips";
 import { limitUsd, lower, percent, usd } from "@/lib/format";
@@ -14,25 +15,32 @@ import type { PipelineSummary, Scoring, Studio } from "@/lib/types";
 import { scoreOf } from "@/lib/verdict";
 
 const TRAINING = "Training";
-const PLACES: { href: string; name: string; glyph: GlyphName }[] = [
-  { href: "/", name: "Home", glyph: "home" }, { href: "/data/", name: "Data", glyph: "data" }, { href: "/training/", name: TRAINING, glyph: "training" },
+const PLACES: { href: string; name: string; glyph: GlyphName | "saphira" }[] = [
+  { href: "/", name: "Home", glyph: "home" }, { href: "/saphira/", name: "Saphira", glyph: "saphira" }, { href: "/data/", name: "Data", glyph: "data" }, { href: "/training/", name: TRAINING, glyph: "training" },
   { href: "/evaluate/", name: "Answers", glyph: "answers" }, { href: "/benchmark/", name: "Benchmark", glyph: "benchmark" }, { href: "/models/", name: "Models", glyph: "models" },
 ];
 const MOST_VERSIONS = 5;
 const STATES: Record<Scoring, string> = { scoring: "Scoring", "scored aside": "–", "not scored": "–", scored: "–" };
 
-function ProjectMenu({ studio, off }: { studio: Studio | null; off: boolean }) {
-  const project = studio?.projects[0];
+function ProjectMenu() {
+  const { studio, project, elsewhere, choose, off } = useStudio();
+  const router = useRouter();
+  const noteOf = (id: string) => (elsewhere?.project !== id ? "" : elsewhere.status === "waiting" ? "Waiting for you" : "Running");
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger className="project" disabled={!project}>
-        <span><b>{project?.name ?? "Studio"}</b>{off && <span>Not running</span>}</span>
+        <span><b>{project?.name ?? "Studio"}</b>{off ? <span>Not running</span> : elsewhere && <span>{studio?.projects.find((entry) => entry.id === elsewhere.project)?.name} {elsewhere.status === "waiting" ? "waits" : "runs"}</span>}</span>
         <Glyph name="down" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
-          {studio?.projects.map((entry) => <DropdownMenu.Item key={entry.id} className="menu-item">{entry.name}{entry === project && <Check size={14} aria-label="Open" />}</DropdownMenu.Item>)}
-          <DropdownMenu.Label className="menu-note">A project is a folder in studio/projects, with its rules, prompt, tests and score.</DropdownMenu.Label>
+          {studio?.projects.map((entry) => (
+            <DropdownMenu.Item key={entry.id} className="menu-item" onSelect={() => { if (entry !== project) { choose(entry.id); router.push("/"); } }}>
+              <span>{entry.name}{noteOf(entry.id) && <span className="side-note">{noteOf(entry.id)}</span>}</span>{entry === project && <Check size={14} aria-label="Open" />}
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Item className="menu-item" onSelect={() => router.push("/traces/")}>New use case from traces</DropdownMenu.Item>
+          <DropdownMenu.Label className="menu-note">A use case is a folder with its rules, prompt, tests and score. One made from traces stays out of the repository.</DropdownMenu.Label>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -67,23 +75,26 @@ function Versions({ studio, live }: { studio: Studio; live: PipelineSummary | un
 
 /** One menu for the whole studio. Training opens the run in progress, when there is one. */
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { studio, off } = useStudio();
+  const { studio, project, off } = useStudio();
+  const { data } = useBenchmark();
+  const { open } = usePanel();
   const here = usePathname();
   const places = useRef<HTMLElement>(null);
   const live = studio?.pipelines.find((run) => run.status === "running") ?? studio?.pipelines.find((run) => run.status === "waiting");
   const inTraining = ["/training", "/run", "/new"].some((path) => here.startsWith(path));
   const marked = live !== undefined;
+  const newest = Math.max(0, ...(data?.lines.map((line) => line.version ?? 0) ?? []));
   useEffect(() => { void document.fonts.ready.then(() => places.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" })); }, [here, marked]);
   return (
-    <div className="frame">
+    <div className="frame" data-panel={open ? "open" : undefined}>
       <a className="skip" href="#content">Skip to the content</a>
       <header className="side">
-        <ProjectMenu studio={studio} off={off} />
+        <ProjectMenu />
         <nav aria-label="Project" ref={places}>
           {PLACES.map(({ href, name, glyph }) => {
             const training = name === TRAINING;
             return (
-              <Link key={name} href={training && live && !inTraining ? `/run/?id=${live.id}` : href} className="place" aria-current={(training ? inTraining : here === href) ? "page" : undefined}>
+              <Link key={name} href={training && live && !inTraining ? `/run/?id=${live.id}` : href} className="place" aria-current={(training ? inTraining : href === "/" ? here === href : here.startsWith(href)) ? "page" : undefined}>
                 <Tile name={glyph} />{name}{training && live && !off && <span className="dot" role="img" aria-label={live.status === "waiting" ? "Waiting for you" : "Running"} />}
               </Link>
             );
@@ -100,7 +111,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/settings/" className="place" aria-current={here === "/settings/" ? "page" : undefined}><Tile name="settings" />Settings</Link>
         </div>
       </header>
-      <main id="content">{children}</main>
+      <main key={project?.id} id="content">{children}</main>
+      <Panel latest={newest || undefined} />
       <Tips />
     </div>
   );

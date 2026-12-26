@@ -11,10 +11,9 @@ import { useBenchmark, useStudio } from "@/lib/studio-context";
 const VIEWS = [{ value: "setups", label: "Against prompts" }, { value: "versions", label: "Between versions" }];
 
 function BenchmarkView() {
-  const { studio } = useStudio();
+  const project = useStudio().project?.id;
   const router = useRouter();
   const query = useSearchParams();
-  const project = studio?.projects[0]?.id;
   const { data, error } = useBenchmark();
   if (error && !data) return <Page title="Benchmark"><Notice tone="error">{error}</Notice></Page>;
   if (!data || !project) return <Page title="Benchmark"><Loading /></Page>;

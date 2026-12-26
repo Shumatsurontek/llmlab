@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -24,17 +25,7 @@ from studio.projects import load_project
 LETTERS = "ABCD"
 ORDERS = 2
 NOTHING = "(none)"
-MEANING_QUESTION = """Someone replied to a message using only emoji. Pick the meaning that the emoji express.
-Judge only what the emoji show, even when it is a wrong or strange answer to the message. Do not answer the message yourself.
-
-Emoji reply: {reply}
-
-A. {o[0]}
-B. {o[1]}
-C. {o[2]}
-D. {o[3]}
-
-Answer with one letter."""  # noqa: E501
+PLACES = re.compile(r"\{(reply|[ABCD])\}")
 GENERAL_QUESTION = """{question}
 
 A. {o[0]}
@@ -50,6 +41,12 @@ def meaning_options(row: dict, order: int) -> list[str]:
     options = [row["meaning"], *row["wrong"]]
     random.Random(row["id"] * 100 + order).shuffle(options)
     return options[2:] + options[:2] if order else options
+
+
+def meaning_question(template: str, reply: str, options: list[str]) -> str:
+    """Fills the use case's own question in one pass, so nothing inside an answer is ever read as a place."""
+    held = {"reply": reply or NOTHING, **dict(zip(LETTERS, options, strict=True))}
+    return PLACES.sub(lambda place: held[place[1]], template)
 
 
 def in_parallel(work: Callable, items: list) -> list:
@@ -92,7 +89,7 @@ def judge(
     for row, question, reply in zip(task["rows"], task["questions"], replies, strict=True):
         for order in range(ORDERS):
             options = meaning_options(row, order)
-            asked = MEANING_QUESTION.format(reply=reply or NOTHING, o=options)
+            asked = meaning_question(spec["judge_question"], reply, options)
             jobs.append((judgement_key(spec, question, asked), asked, options))
     chosen = {line["key"]: line["choice"] for line in known.found}
     left = list({job[0]: job for job in jobs if job[0] not in chosen}.values())

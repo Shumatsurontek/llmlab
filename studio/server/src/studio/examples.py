@@ -10,13 +10,15 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
-from studio.checks import Checker, normalise
+from studio.checks import SAME_MEANING, Checker, everything_asked, normalise
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
 from studio.limits import MAX_EXAMPLES_PER_PROJECT, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, VALIDATION_ONE_IN
 from studio.projects import Project
 
 STAND_IN = "stand-in"
+STARTER = "starter"
+TRACES = "traces"
 QUESTION_KEYS = ("question", "prompt", "instruction", "user", "input")
 ANSWER_KEYS = ("answer", "completion", "response", "assistant", "output")
 
@@ -29,8 +31,18 @@ def pool(connection: sqlite3.Connection, project_id: str, *, writer: str, status
         (project_id, status) if status else (project_id,),
     ).fetchall()
     return [
-        {**dict(row), "problems": json.loads(row["problems"]), "edited": bool(row["edited"])} for row in rows
+        {
+            **dict(row),
+            "problems": json.loads(row["problems"]),
+            "history": json.loads(row["history"]),
+            "edited": bool(row["edited"]),
+        }
+        for row in rows
     ]
+
+
+def _asked(row: dict) -> str:
+    return normalise(everything_asked(row["question"], row["history"]))
 
 
 def add(
@@ -43,8 +55,9 @@ def add(
         raise Refused(f"A project holds at most {MAX_EXAMPLES_PER_PROJECT} examples. It has {held}.")
     connection.executemany(
         """INSERT INTO examples (project, batch_id, source, question, answer, language, topic, status,
-           approved_by, problems, copy_of, wrong, reviewed, meaning, meaning_state, edited, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', '[]', '', '', 0, ?, 'unread', 0, ?)""",
+           approved_by, problems, copy_of, wrong, reviewed, meaning, meaning_state, edited, created_at,
+           history, conversation)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', '[]', '', '', 0, ?, 'unread', 0, ?, ?, ?)""",
         [
             (
                 project_id,
@@ -56,6 +69,8 @@ def add(
                 row["topic"],
                 row.get("meaning", "").strip(),
                 now(),
+                dumps(row.get("history", [])),
+                row.get("conversation", ""),
             )
             for row in rows
         ],
@@ -69,21 +84,21 @@ def recheck(connection: sqlite3.Connection, project: Project, *, writer: str) ->
     rows = [
         row for row in pool(connection, project.id, writer=writer, status=None) if row["status"] != "rejected"
     ]
-    seen = {normalise(row["question"]) for row in rows if row["status"] == "approved"}
+    seen = {_asked(row) for row in rows if row["status"] == "approved"}
     counts: dict[str, int] = {}
     pending = clean = 0
     updates = []
     for row in rows:
         if row["status"] != "pending":
             continue
-        problems = checker.problems(row["question"], row["answer"], seen)
+        problems = checker.problems(row["question"], row["answer"], seen, row["history"])
         if row["copy_of"]:
-            problems.insert(0, f"Same meaning as a test question: {row['copy_of']}")
+            problems.insert(0, f"{SAME_MEANING}: {row['copy_of']}")
         if row["wrong"]:
             problems.append(f"Claude thinks the answer is wrong: {row['wrong']}")
         if row["meaning_state"] == "unclear":
-            problems.append(f"The emoji alone don't say: {row['meaning']}")
-        seen.add(normalise(row["question"]))
+            problems.append(f"The answer alone doesn't say: {row['meaning']}")
+        seen.add(_asked(row))
         updates.append((dumps(problems), row["id"]))
         pending += 1
         clean += not problems
@@ -158,6 +173,33 @@ def unreviewed(connection: sqlite3.Connection, project_id: str, *, writer: str) 
     return [row for row in _kept(connection, project_id, writer=writer) if not row["reviewed"]]
 
 
+def from_code(row: dict) -> bool:
+    """Whether Claude has nothing to check: code wrote this answer, or it comes from traces and stays here."""
+    return row["source"] == TRACES or (row["source"] == STARTER and not row["edited"])
+
+
+def unchecked(connection: sqlite3.Connection, project_id: str, *, writer: str) -> int:
+    """How many answers Claude still has to check."""
+    return sum(not from_code(row) for row in unreviewed(connection, project_id, writer=writer))
+
+
+def add_starters(connection: sqlite3.Connection, project: Project, *, writer: str) -> dict:
+    """Adds the examples that come with a use case, once. They wait for approval like any other."""
+    if not project.starters:
+        raise Refused("This use case comes without examples")
+    batch = f"{STARTER}-{project.id}"
+    with transaction(connection):
+        if connection.execute("SELECT 1 FROM batches WHERE id = ?", (batch,)).fetchone():
+            raise Refused("The examples of this use case are already here")
+        connection.execute(
+            "INSERT INTO batches VALUES (?, ?, NULL, NULL, ?, '', '', 0, ?, 0, ?)",
+            (batch, project.id, STARTER, len(project.starters), now()),
+        )
+        rows = [{**row, "meaning": ""} for row in project.starters]
+        added = add(connection, project.id, batch_id=batch, source=STARTER, rows=rows)
+        return {"added": added, **recheck(connection, project, writer=writer)}
+
+
 def save_review(
     connection: sqlite3.Connection, rows: list[dict], copies: list[str], wrong: list[str]
 ) -> None:
@@ -228,6 +270,12 @@ def parse_import(text: str) -> list[dict]:
     parsed = []
     for line, row in enumerate(raw, 1):
         if isinstance(row.get("messages"), list):
+            said = [message.get("role") for message in row["messages"] if message.get("role") != "system"]
+            if said != ["user", "assistant"]:
+                raise StudioError(
+                    f"Line {line} is a conversation of {len(said)} messages. Import it as traces, so that "
+                    "nothing in it is lost."
+                )
             turns = {message.get("role"): message.get("content") for message in row["messages"]}
             row = {**row, "question": turns.get("user"), "answer": turns.get("assistant")}
         parsed.append(
@@ -242,8 +290,10 @@ def parse_import(text: str) -> list[dict]:
     return parsed
 
 
-def is_validation(question: str) -> bool:
-    return int(hashlib.sha256(normalise(question).encode()).hexdigest(), 16) % VALIDATION_ONE_IN == 0
+def is_validation(question: str, conversation: str = "") -> bool:
+    """One in ten, always the same. All the answers of one conversation go to the same side."""
+    drawn = conversation or normalise(question)
+    return int(hashlib.sha256(drawn.encode()).hexdigest(), 16) % VALIDATION_ONE_IN == 0
 
 
 def balance(rows: list[dict]) -> dict[str, dict[str, int]]:
@@ -258,14 +308,17 @@ def freeze(connection: sqlite3.Connection, project: Project, *, writer: str, fol
     """Saves the approved examples as a version that never changes. The same examples keep their version."""
     checker = Checker(project)
     rows = pool(connection, project.id, writer=writer, status="approved")
-    leaked = [row["question"] for row in rows if checker.overlap(row["question"]) is not None]
+    leaked = [
+        row["question"] for row in rows if checker.from_a_test(row["question"], row["answer"], row["history"])
+    ]
     if leaked:
         raise Refused(f"{len(leaked)} approved examples are too close to a test set, first: {leaked[0]}")
     folder.mkdir(parents=True, exist_ok=True)
     parts: dict[str, list[dict]] = {"train": [], "validation": []}
     for row in rows:
-        part = "validation" if is_validation(row["question"]) else "train"
-        parts[part].append({key: row[key] for key in ("question", "answer", "meaning", "topic")})
+        part = "validation" if is_validation(row["question"], row["conversation"]) else "train"
+        kept = {key: row[key] for key in ("question", "answer", "meaning", "topic")}
+        parts[part].append({**kept, "history": row["history"]} if row["history"] else kept)
     digest = hashlib.sha256()
     for name, kept in parts.items():
         text = "".join(dumps(row) + "\n" for row in kept)
@@ -299,6 +352,7 @@ def _version(
         ).fetchone()["n"]
         kept = [
             {key: row[key] for key in ("question", "answer", "topic", "language", "approved_by")}
+            | {key: row[key] for key in ("history", "conversation") if row[key]}
             for row in rows
         ]
         connection.execute(

@@ -172,12 +172,14 @@ def test_runs_from_before_the_methods_are_read_as_what_they_were(studio):
     }
     config = {**studio.pipeline(pipeline_id)["config"], "settings": old}
     config.pop("score_tests")
+    config.pop("keep_weights")
     studio.connection.execute("UPDATE pipelines SET config = ? WHERE id = ?", (dumps(config), pipeline_id))
     for _ in range(2):
         initialise(studio.paths.database)
         found = studio.pipeline(pipeline_id)["config"]
         assert TrainSettings.model_validate(found["settings"]) == STARTING_SETTINGS
         assert found["score_tests"] is True
+        assert found["keep_weights"] is False, "nothing was kept before the choice existed"
 
 
 @pytest.mark.parametrize(
@@ -214,3 +216,39 @@ def test_a_full_disk_refuses_a_new_run(studio, monkeypatch):
     with pytest.raises(Refused, match="7 GB free"):
         studio.create(examples=0)
     assert studio.connection.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0] == 0
+
+
+def test_a_version_keeps_its_number_when_an_older_run_is_brought_in(studio):
+    first = studio.to_training(seed=1)
+    assert studio.advance(first) == "done"
+    second = studio.create(examples=0, seed=2)
+    assert studio.advance(second) == "waiting"
+    studio.approve_price(second)
+    assert studio.advance(second) == "done"
+    studio.connection.execute("DELETE FROM versions WHERE pipeline_id = ?", (first,))
+    studio.connection.execute("UPDATE versions SET number = 1 WHERE pipeline_id = ?", (second,))
+    initialise(studio.paths.database)
+    found = {
+        v["pipeline_id"]: v["version"]
+        for v in library.models(studio.connection, studio.paths, studio.project)
+    }
+    assert found == {second: 1, first: 2}, "the older run takes the next number"
+
+
+def test_the_weights_of_a_full_fine_tuning_stay_when_asked_and_leave_with_the_file(studio):
+    pipeline_id = studio.to_training(method="full", keep_weights=True)
+    assert studio.advance(pipeline_id) == "done"
+    folder = studio.paths.run_dir(pipeline_id, 1)
+    [version] = library.models(studio.connection, studio.paths, studio.project)
+    assert version["weights_bytes"] == sum(path.stat().st_size for path in (folder / "adapter").iterdir()) > 0
+    freed = library.delete_model(studio.connection, studio.paths, pipeline_id, 1)["freed_bytes"]
+    assert freed == version["bytes"] + version["weights_bytes"]
+    assert not (folder / "adapter").exists()
+
+
+def test_deleting_a_file_leaves_the_small_add_on(studio):
+    pipeline_id = studio.to_training()
+    assert studio.advance(pipeline_id) == "done"
+    library.delete_model(studio.connection, studio.paths, pipeline_id, 1)
+    [version] = library.models(studio.connection, studio.paths, studio.project)
+    assert version["weights_bytes"] == 0 and (studio.paths.run_dir(pipeline_id, 1) / "adapter").exists()

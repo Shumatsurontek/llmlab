@@ -19,14 +19,9 @@ WITHOUT_THINKING = ("original", "prompt", "grammar", "examples")
 TRAINED = "trained"
 REFERENCE = "reference"
 REFERENCE_LABEL = "Reference answers"
-LABELS = {
-    "original": "Original, no prompt",
-    "prompt": "Prompt only",
-    "grammar": "Forced emoji",
-    "examples": "Examples, forced emoji",
-    "thinking": "Examples, forced emoji, thinking",
-    TRAINED: "Trained",
-}
+TRAINED_LABEL = "Trained"
+COMPARED = "Compared by code, without a judge"
+VARIANTS = (*BASELINES, TRAINED)
 GENERAL_FILE = Path("checks") / "arc-easy.jsonl"
 GENERAL_SHOWN_FILE = Path("checks") / "arc-easy-shown.jsonl"
 GENERAL_TEST = "arc-easy"
@@ -44,14 +39,19 @@ FIRST_RULE = 1
 HUB = Path.home() / ".cache" / "huggingface" / "hub"
 
 
+def label(project: Project, name: str) -> str:
+    fixed = {TRAINED: TRAINED_LABEL, REFERENCE: REFERENCE_LABEL}
+    return fixed[name] if name in fixed else project.labels[name]
+
+
 def variant(project: Project, name: str) -> dict:
     """How the model is used. The trained model gets no help: no example, no grammar and no thinking."""
-    assert name in LABELS, f"{name!r} is not a variant"
+    assert name in VARIANTS, f"{name!r} is not a variant"
     trained = name == TRAINED
     systems = {"original": "", TRAINED: project.training_prompt}
     return {
         "name": name,
-        "label": LABELS[name],
+        "label": label(project, name),
         "trained": trained,
         "system": systems.get(name, project.baseline_prompt),
         "examples": [list(pair) for pair in project.baseline_examples]
@@ -87,6 +87,21 @@ def _named(parts: list, rule: int) -> str:
     return hashlib.sha256(dumps(ruled).encode()).hexdigest()[:20]
 
 
+def reader_name(project: Project) -> str:
+    return project.judge.name if project.judged else COMPARED
+
+
+def _reader(project: Project) -> list[str]:
+    if not project.judged:
+        return [project.meaning]
+    return [project.judge.repository, project.judge.revision, project.judge.file]
+
+
+def _owner(project: Project) -> list[str]:
+    """Two use cases can be made from the same traces. Each keeps its own measurements."""
+    return [project.id] if project.stays_here else []
+
+
 def key(project: Project, *, model: str, test: Test, name: str, train_job: str, rule: int) -> str:
     """The same key means the same measurement, so nothing is measured twice and nothing stale is reused.
 
@@ -101,14 +116,14 @@ def key(project: Project, *, model: str, test: Test, name: str, train_job: str, 
         used,
         project.answer,
         list(test.rows),
-        [project.judge.repository, project.judge.revision, project.judge.file],
+        _reader(project),
+        *_owner(project),
     ]
     return _named(parts, rule)
 
 
 def reference_key(project: Project, test: Test, rule: int) -> str:
-    judge = [project.judge.repository, project.judge.revision, project.judge.file]
-    return _named([REFERENCE, list(test.rows), judge], rule)
+    return _named([REFERENCE, list(test.rows), _reader(project), *_owner(project)], rule)
 
 
 def general_key(projects: Path, *, model: str, train_job: str) -> str:
@@ -177,9 +192,10 @@ def grade(
     given: list[dict],
     meaning: list[float] | None,
     read: list[list[str]] | None = None,
+    references: list[str] | None = None,
 ) -> tuple[dict, list]:
     """The project's own score of each answer, with what a person needs to read it. `read` holds the
-    meanings that the judge chose."""
+    meanings that the judge chose, and `references` the right answers when code compares."""
     assert len(asked) == len(given), f"{len(given)} answers for {len(asked)} questions"
     found = meaning or [None] * len(asked)
     rows = [
@@ -192,7 +208,10 @@ def grade(
         }
         for question, answer, share in zip(asked, given, found, strict=True)
     ]
-    graded = project.score(rows)
+    right = references or [""] * len(rows)
+    graded = project.score(
+        [{**row, "reference": reference} for row, reference in zip(rows, right, strict=True)]
+    )
     chosen = read or [[]] * len(rows)
     joined = [
         {**row, **verdict, "read": meanings}
@@ -219,15 +238,25 @@ def settle(project: Project, references: list[str], measured: dict) -> dict:
     }
 
 
+def _graded(project: Project, asked: list[dict], references: list[str], measured: dict) -> tuple[dict, list]:
+    if project.judged:
+        judged = settle(project, references, measured)
+        return grade(project, asked, judged["answers"], judged["meaning"], judged["read"])
+    given = measured["answers"]
+    same = [
+        float(bool(project.settled(reference, reply["answer"])))
+        for reference, reply in zip(references, given, strict=True)
+    ]
+    return grade(project, asked, given, same, None, references)
+
+
 def grade_test(project: Project, test: Test, measured: dict) -> tuple[dict, list]:
-    judged = settle(project, [row.get("reference", "") for row in test.rows], measured)
-    return grade(project, questions(test), judged["answers"], judged["meaning"], judged["read"])
+    return _graded(project, questions(test), [row.get("reference", "") for row in test.rows], measured)
 
 
 def grade_aside(project: Project, rows: list[dict], measured: dict) -> tuple[dict, list]:
-    judged = settle(project, [row["answer"] for row in rows], measured)
-    asked = [{"prompt": row["question"], "history": []} for row in rows]
-    metrics, answers = grade(project, asked, judged["answers"], judged["meaning"], judged["read"])
+    asked = [{"prompt": row["question"], "history": row.get("history", [])} for row in rows]
+    metrics, answers = _graded(project, asked, [row["answer"] for row in rows], measured)
     return metrics, [{**answer, "topic": row["topic"]} for answer, row in zip(answers, rows, strict=True)]
 
 
@@ -263,7 +292,7 @@ def with_reference(project: Project, test: Test, answers: list[dict]) -> list[di
     return [
         {
             **answer,
-            **dict(zip(("result", "reason"), outcome(answer, row["meaning"]), strict=True)),
+            **dict(zip(("result", "reason"), outcome(answer, row.get("meaning", "")), strict=True)),
             "test_cat": project.categories[row["cat"]],
             **{f"test_{name}": row.get(name, "") for name in extra},
         }
@@ -320,6 +349,21 @@ def apart(share: float, other: float, total: int) -> dict:
     return {"gain": round(gain, 4), "certain": abs(gain) > spread}
 
 
+def verdict(gain: float, *, certain: bool) -> str:
+    """The one way to word a gap, for Claude and for the pages."""
+    whole = round(abs(gain) * 100)
+    points = f"{whole} point{'' if whole == 1 else 's'}"
+    if not certain and whole == 0:
+        return "The two are level, and any gap could be chance"
+    if not certain:
+        return f"The gap of {points} could be chance"
+    return f"The trained model is {'ahead' if gain > 0 else 'behind'} by {points}, and the gap is real"
+
+
+def general_gap(general: dict) -> dict:
+    return apart(general["trained"], general["original"], general["questions"])
+
+
 def comparison(connection: sqlite3.Connection, projects: Path, project: Project, scored: list[dict]) -> dict:
     """The last of these trained versions against the original, question by question. `scored` holds what the
     score step of each loop saved."""
@@ -333,7 +377,7 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
             rows.append(
                 {
                     "name": name,
-                    "label": LABELS[name],
+                    "label": label(project, name),
                     "key": entry["key"],
                     "metrics": entry["metrics"],
                     "low": low,

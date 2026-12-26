@@ -9,6 +9,7 @@ import { get, messageOf, patch, post } from "@/lib/api";
 import { byDoubt, doubtOf, DOUBTS, type Doubt } from "@/lib/doubts";
 import { count } from "@/lib/format";
 import { useTopics } from "@/lib/studio-context";
+import { useCase } from "@/lib/use-case";
 import type { Example } from "@/lib/types";
 
 const PAGE = 100;
@@ -41,7 +42,8 @@ function EditRow({ example, onSave, onCancel }: { example: Example; onSave: (cha
 
 export function ApproveStep({ step, run, follow }: StepProps) {
   const { project, writer, id } = run.pipeline!;
-  const labels = useTopics(project);
+  const labels = useTopics();
+  const { short } = useCase();
   const [examples, setExamples] = useState<Example[] | null>(null);
   const waiting = step.status === "waiting";
   const batch = waiting ? null : `${id}-${step.loop}`;
@@ -148,13 +150,13 @@ export function ApproveStep({ step, run, follow }: StepProps) {
     : all > 0 ? (byPerson === 0 ? "Checked automatically. No person has read them." : `${count(byPerson)} of them approved by a person.`) : "The examples come here once they are written and checked.";
   const views = (Object.keys(VIEWS) as View[]).filter((name) => totals[name] > 0 || name === view);
   const table = (
-    <Table label="Examples" pick columns={view === "problem" ? [{ label: "Message", width: "33%" }, { label: "Answer", width: 112 }, { label: "Problem" }, { label: "", name: "Actions", width: 132 }] : [{ label: "Message" }, { label: "Answer", width: 148 }, { label: "Type", width: 248 }, { label: "", name: "Actions", width: open ? 200 : 24 }]}>
+    <Table label="Examples" pick columns={view === "problem" ? [{ label: "Message", width: "33%" }, { label: "Answer", width: short ? 112 : "34%" }, { label: "Problem" }, { label: "", name: "Actions", width: 132 }] : [{ label: "Message" }, { label: "Answer", width: short ? 148 : "38%" }, { label: "Type", width: short ? 248 : 120 }, { label: "", name: "Actions", width: open ? 200 : 24 }]}>
       {rows.slice(0, limit).map((example, index) => {
         if (editing === example.id) return <EditRow key={example.id} example={example} onSave={(body) => void change(example, body)} onCancel={() => setEditing(null)} />;
         const why = view === "problem" ? doubtOf(example) : null;
         return (
           <Row key={example.id} selected={open && index === current} onPoint={() => setActive(index)}>
-            <MessageCell>{example.question}</MessageCell>
+            <MessageCell history={example.history}>{example.question}</MessageCell>
             <ReplyCell>{example.answer}</ReplyCell>
             <Cell tone="quiet" tip={why?.all ?? example.topic}>{why?.reason ?? labels[example.topic] ?? example.topic}</Cell>
             <Cell>

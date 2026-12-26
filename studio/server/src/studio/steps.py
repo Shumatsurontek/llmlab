@@ -12,7 +12,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from studio import catalogue, claude_cli, copies, estimate, examples, gpu_job, ledger, llama, measure
+from studio import (
+    catalogue,
+    claude_cli,
+    copies,
+    estimate,
+    examples,
+    gpu_job,
+    ledger,
+    llama,
+    measure,
+    model_file,
+)
 from studio.config import Paths
 from studio.db import add_event, dumps, get_setting, now, transaction
 from studio.errors import Refused, Skipped, StepFailed, Stopped, StudioError, Waiting
@@ -42,6 +53,9 @@ VALIDATION_NAME = "Validation"
 CONVERSION_GB = 8
 WHOLE_MODEL_GB = 4
 ON_VALIDATION = "This version is only scored on the messages kept aside"
+STAYS_HERE = (
+    "These examples come from your traces, and masking can miss a name. They are only used on this Mac."
+)
 CONFIG_DIR_SETTING = "claude_config_dir"
 
 
@@ -110,7 +124,9 @@ def requested(context: Context) -> dict:
     proposal = context.outputs("propose", context.loop - 1)
     return {
         "settings": proposal["settings"],
-        "new_examples": proposal["new_examples"],
+        "new_examples": context.config.get("accepted_examples", {}).get(
+            str(context.loop), proposal["new_examples"]
+        ),
         "focus": proposal["focus"],
         "proposal": proposal,
     }
@@ -141,6 +157,36 @@ def claude_ceiling(
         )
         total += written * CLAUDE_WRITE_USD[writer_model] + read * CLAUDE_READ_USD[pilot_model]
     return round(total, 2)
+
+
+def affordable(
+    connection: sqlite3.Connection,
+    *,
+    wanted: int,
+    left: float,
+    project: str,
+    writer: str,
+    writer_model: str,
+    pilot_model: str,
+) -> tuple[int, float]:
+    """The most new examples, up to `wanted`, whose worst cost fits in what is left, and that cost."""
+    waiting = examples.unchecked(connection, project, writer=writer)
+    groups = range(wanted - wanted % -CLAUDE_EXAMPLES_PER_CALL, -1, -CLAUDE_EXAMPLES_PER_CALL)
+    assert len(groups) <= CLAUDE_MAX_CALLS_PER_BATCH + 2, f"{wanted} examples need too many calls"
+    count, worst = 0, 0.0
+    for group in groups:
+        count = min(group, wanted)
+        worst = claude_ceiling(
+            new_examples=count,
+            max_loops=1,
+            writer=writer,
+            writer_model=writer_model,
+            pilot_model=pilot_model,
+            waiting=waiting,
+        )
+        if worst <= left + 1e-9:
+            break
+    return count, worst
 
 
 def _account(context: Context) -> str:
@@ -267,7 +313,9 @@ def _review(context: Context) -> None:
     if not rows:
         return
     repeated = [""] * len(rows)
-    if context.trainer.name == "fake":
+    if not context.project.judged:
+        context.emit("log", line="Code compares each answer with the right answers of the tests.")
+    elif context.trainer.name == "fake":
         context.emit("log", line="Simulation: messages are compared with the tests by their letters only.")
     else:
         problem = context.trainer.unavailable("mac")
@@ -285,6 +333,17 @@ def _review(context: Context) -> None:
         )
     model, reader = context.config["pilot_model"], READERS[context.writer]
     context.emit("phase", name="Looking for false answers")
+    trusted = context.project.stays_here
+    known = [index for index, row in enumerate(rows) if trusted or examples.from_code(row)]
+    with transaction(context.connection):
+        examples.save_review(
+            context.connection,
+            [rows[index] for index in known],
+            [repeated[index] for index in known],
+            [""] * len(known),
+        )
+    kept = [index for index in range(len(rows)) if index not in set(known)]
+    rows, repeated = [rows[index] for index in kept], [repeated[index] for index in kept]
     for start in range(0, len(rows), CLAUDE_ITEMS_PER_READING):
         part = rows[start : start + CLAUDE_ITEMS_PER_READING]
         review = _claude(
@@ -308,7 +367,7 @@ def _review(context: Context) -> None:
 def _guess(context: Context) -> None:
     """Drops an example when a reader of its answer alone can't find its meaning among four."""
     unread, others = examples.unread(context.connection, context.project.id, writer=context.writer)
-    items = riddles(unread, others)
+    items = riddles(unread, others) if context.project.judged else []
     model, reader = context.config["pilot_model"], READERS[context.writer]
     if items:
         context.emit("phase", name="Guessing each meaning from the answer alone")
@@ -412,7 +471,8 @@ def _scoring_seconds(context: Context) -> float:
     for test, name in _missing(context):
         asked[name] += sizes[test]
     references = sum(len(task["rows"]) for task in _reference_tasks(context))
-    return estimate.score_seconds(asked, judged=asked.total() + references)
+    judged = asked.total() + references if context.project.judged else 0
+    return estimate.score_seconds(asked, judged=judged)
 
 
 def no_room(paths: Paths, *, trainer: str, method: str) -> str:
@@ -433,7 +493,8 @@ def _not_ready(context: Context, settings: TrainSettings) -> str:
         return problem
     try:
         llama.binary()
-        measure.require_judge(context.project.judge)
+        if context.project.judged:
+            measure.require_judge(context.project.judge)
     except StudioError as error:
         return str(error)
     return no_room(context.paths, trainer=context.trainer.name, method=settings.method)
@@ -457,6 +518,8 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
             scoring_seconds=scoring,
         )
         refusal = _not_ready(context, chosen)
+        if not refusal and context.project.stays_here and catalogue.gpu(chosen.gpu).place != "mac":
+            refusal = STAYS_HERE
         if not refusal and not plan["fits"]:
             refusal = "This would not fit in its time limit. Use fewer passes or fewer examples."
         if not refusal and plan["worst_usd"] > left:
@@ -469,6 +532,8 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
 
     places = []
     for machine in catalogue.GPUS:
+        if context.project.stays_here and machine.place != "mac":
+            continue
         same = machine.id == settings.gpu
         changes = {} if same else {"gpu": machine.id, "batch_size": machine.batch_size}
         there = on(settings.model_copy(update=changes))
@@ -556,7 +621,13 @@ def train(context: Context) -> dict:
                 "system": context.project.training_prompt,
                 "train": rows,
                 "validation": validation,
-                "probes": [row["question"] for row in validation[:PROBES]],
+                "probes": [
+                    {"question": row["question"], "history": row["history"]}
+                    if row.get("history")
+                    else row["question"]
+                    for row in validation[:PROBES]
+                ],
+                "form": context.project.form.name,
                 "total_steps": agreed["total_steps"],
                 "seconds_per_step": agreed["seconds_per_step"],
                 "tokens_per_step": agreed["tokens_per_step"],
@@ -590,11 +661,11 @@ def export(context: Context) -> dict:
     size = target.stat().st_size
     if size != result["bytes"]:
         raise StepFailed(f"The model file has {size} bytes instead of {result['bytes']}")
-    if catalogue.method(method).whole_model:
+    if catalogue.method(method).whole_model and not context.config["keep_weights"]:
         shutil.rmtree(_adapter(context), ignore_errors=True)
     return {
         "path": str(target),
-        "bytes": size,
+        "bytes": model_file.add_prompt(target, context.project.training_prompt),
         "job_seconds": result["job_seconds"],
         "simulated": context.trainer.name == "fake",
     }
@@ -604,7 +675,7 @@ def _validation_rows(context: Context, validation: list[dict]) -> list[dict]:
     """Four possible meanings per validation message, or nothing when the examples carry no meaning."""
     everyone = [row for part in ("train", "validation") for row in examples.frozen(context.folder, part)]
     numbered = [{**row, "id": index} for index, row in enumerate(validation)]
-    if not all(row["meaning"] for row in numbered):
+    if not context.project.judged or not all(row["meaning"] for row in numbered):
         return []
     found = riddles(numbered, everyone, context.project.exact_topics)
     if len(found) != len(numbered):
@@ -643,7 +714,7 @@ def score(context: Context) -> dict:
     }
     general_rows = measure.general_rows(context.paths.projects)
     validation = [
-        {**row, "prompt": row["question"], "history": []}
+        {**row, "prompt": row["question"], "history": row.get("history", [])}
         for row in examples.frozen(context.folder, "validation")
     ]
     tasks = [
@@ -653,7 +724,8 @@ def score(context: Context) -> dict:
             "label": test.name,
             "variant": measure.variant(project, name),
             "questions": measure.questions(test),
-            "rows": _test_rows(test),
+            "rows": _test_rows(test) if project.judged else [],
+            "right": [row.get("reference", "") for row in test.rows],
         }
         for test in sorted(_tests(context), key=lambda test: test.id != project.main_test)
         for name in measure.WANTED_FIRST
@@ -666,8 +738,9 @@ def score(context: Context) -> dict:
             "part": f"{_train_job(context)}-{VALIDATION}-{measure.ASIDE_RULE}",
             "label": VALIDATION_NAME,
             "variant": measure.variant(project, TRAINED),
-            "questions": [{"prompt": row["prompt"], "history": []} for row in validation],
+            "questions": [{name: row[name] for name in ("prompt", "history")} for row in validation],
             "rows": _validation_rows(context, validation),
+            "right": [row["answer"] for row in validation],
         }
     )
     context.save_inputs(
@@ -677,10 +750,11 @@ def score(context: Context) -> dict:
             "reused": sorted(
                 {name for test, name in scores if name != TRAINED and (test, name) not in missing}
             ),
-            "judge": project.judge.name,
+            "judge": measure.reader_name(project),
         }
     )
-    judge = "" if context.trainer.name == "fake" else str(measure.require_judge(project.judge))
+    reads = project.judged and context.trainer.name != "fake"
+    judge = str(measure.require_judge(project.judge)) if reads else ""
     result = gpu_job.run(
         context,
         lambda: _job(
@@ -692,8 +766,10 @@ def score(context: Context) -> dict:
                 "base_gguf": str(_base_gguf(context)),
                 "trained_gguf": context.outputs("export")["path"],
                 "judge": judge,
+                "judge_question": project.judge.question if project.judge else "",
+                "form": project.form.name,
                 "parts": str(context.paths.parts),
-                "projects": str(context.paths.projects),
+                "projects": str(context.paths.holding(project.id)),
                 "project": project.id,
                 "sampling": project.answer,
                 "tasks": tasks,
@@ -748,6 +824,8 @@ def _test_rows(test: Test) -> list[dict]:
 def _reference_tasks(context: Context) -> list[dict]:
     """The judge also reads the answers that come with each test: nobody scores above what it recognises."""
     project, rule = context.project, context.project.rule_version
+    if not project.judged:
+        return []
     return [
         {
             "key": measure.reference_key(project, test, rule),
@@ -778,7 +856,7 @@ def _save_measurement(
         test=test,
         pipeline_id=context.id if own else None,
         loop=context.loop if own else None,
-        judge="a simulated judge" if context.trainer.name == "fake" else context.project.judge.name,
+        judge="a simulated judge" if context.trainer.name == "fake" else measure.reader_name(context.project),
         metrics=metrics,
         answers=answers,
         seconds=seconds,
@@ -834,6 +912,7 @@ def _gap(versus: dict) -> dict:
         "gain_in_points": percent(versus["gain"]),
         "range_in_points": [percent(versus["low"]), percent(versus["high"])],
         "gap_is_real": versus["certain"],
+        "verdict": measure.verdict(versus["gain"], certain=versus["certain"]),
         "gap_this_test_usually_detects": percent(versus["detectable"]),
     }
 
@@ -865,7 +944,8 @@ def propose(context: Context) -> dict:
         raise Refused(f"This project has used its {MAX_PROPOSALS_PER_PROJECT} proposals")
     scored, compared = context.outputs("score"), context.outputs("compare")
     answers = scored["validation"]["answers"]
-    failed = [row for row in answers if not row["passed"]][:FAILED_SHOWN]
+    private = context.project.stays_here
+    failed = [] if private else [row for row in answers if not row["passed"]][:FAILED_SHOWN]
     history = [
         {
             "version": loop,
@@ -901,13 +981,14 @@ def propose(context: Context) -> dict:
                     }
                     for row in test["rows"]
                 },
-                "best_baseline": measure.LABELS[test["best"]],
+                "best_baseline": measure.label(context.project, test["best"]),
                 "trained_against_best_baseline": _gap(test["versus"]),
-                "best_baseline_without_thinking": measure.LABELS[test["fast"]],
+                "best_baseline_without_thinking": measure.label(context.project, test["fast"]),
                 "trained_against_best_baseline_without_thinking": _gap(test["versus_fast"]),
                 "score_by_category": {
-                    measure.LABELS[name]: {
-                        kind: {**found, "score": percent(found["score"])} for kind, found in scores.items()
+                    measure.label(context.project, name): {
+                        kind: {**found, "score": percent(found["score"])}
+                        for kind, found in context.project.named_to_claude(scores).items()
                     }
                     for name, scores in test["categories"].items()
                 },
@@ -917,9 +998,19 @@ def propose(context: Context) -> dict:
         "general_questions": {
             "questions": compared["general"]["questions"],
             **{name: percent(compared["general"][name]) for name in ("original", "trained")},
+            "verdict": measure.verdict(**measure.general_gap(compared["general"])),
         },
+        "new_examples_at_most": affordable(
+            context.connection,
+            wanted=0 if private else MAX_NEW_EXAMPLES,
+            left=ledger.claude_left(context.connection, _account(context)),
+            project=context.project.id,
+            writer=context.writer,
+            writer_model=context.config["writer_model"],
+            pilot_model=context.config["pilot_model"],
+        )[0],
         "validation_scores": _percents(scored["validation"]["metrics"]),
-        "validation_by_topic": by_topic(answers),
+        "validation_by_topic": {} if private else by_topic(answers),
         "failed_validation_answers": [{k: row[k] for k in ("question", "answer", "why")} for row in failed],
         "earlier_versions_of_this_run": history,
     }
@@ -944,6 +1035,7 @@ def propose(context: Context) -> dict:
     plan = make_plan(context, settings)
     return {
         **reply.proposal.model_dump(),
+        **({"new_examples": 0, "focus": ""} if private else {}),
         "settings": settings.model_dump(),
         "model": reply.model,
         "previous": current,

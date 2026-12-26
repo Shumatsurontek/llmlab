@@ -58,7 +58,7 @@ def _decide(connection, paths: Paths, trainer, pipeline: dict, args) -> bool:
         if outputs.get("blocked"):
             print(outputs["blocked"])
             return False
-        project = load_project(paths.projects, pipeline["project"])
+        project = load_project(paths.holding(pipeline["project"]), pipeline["project"])
         rows = examples.pool(connection, project.id, writer=pipeline["writer"], status="pending")
         for row in rows:
             print(
@@ -169,6 +169,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="score on the messages kept aside only, to choose between methods",
     )
+    run.add_argument(
+        "--keep-weights",
+        action="store_true",
+        help="keep the trained weights of a full fine-tuning, to look inside the model later",
+    )
     run.add_argument("--versions", type=int, default=1)
     run.add_argument("--writer-model", choices=claude_cli.MODELS, default=claude_cli.MODELS[0])
     run.add_argument("--pilot-model", choices=claude_cli.MODELS, default=claude_cli.MODELS[0])
@@ -199,7 +204,7 @@ def _execute(args) -> int:
     paths = load_paths()
     initialise(paths.database)
     with session(paths.database) as connection:
-        bring_up_to_date(connection, paths.projects)
+        bring_up_to_date(connection, paths.projects, paths.own_projects)
     trainer = engine.make_trainer(trainer_name(), paths)
     args.on_step = _on_step
     if args.command == "open":
@@ -260,6 +265,7 @@ def _execute(args) -> int:
             claude_ceiling_usd=ceiling,
             settings=settings,
             score_tests=not args.without_tests,
+            keep_weights=args.keep_weights,
             focus="",
         )
         print(f"Run {pipeline_id}")

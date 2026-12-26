@@ -11,7 +11,10 @@ import time
 from pathlib import Path
 
 from studio_gpu import methods
+from studio_gpu.inside import FIRST, points
 from studio_gpu.report import claim
+
+from studio import model_file
 
 BOOT_SECONDS = 25
 MODEL_LOAD_SECONDS = 20
@@ -30,6 +33,8 @@ GENERAL_SHARES = {"original": 0.74, "trained": 0.72}
 MEMORISES_AFTER = 0.7
 SAMPLES_PER_RUN = 5
 ANSWER_SECONDS = 0.12
+INSIDE_BLOCKS = 16
+INSIDE_ANSWER_SECONDS = 0.02
 VALIDATIONS_PER_RUN = 8
 WORDS = ("Sure! Here is", "I think that", "Bien sûr, voici", "Of course,", "It depends on")
 FALLBACK = ("👍", "✨", "🤔", "🙂", "🌍", "💡", "📌")
@@ -78,6 +83,13 @@ def answer(rng: random.Random, question: str, skill: float) -> str:
     return f"{rng.choice(WORDS)} {emoji}" if rng.random() < 0.5 else f"{rng.choice(WORDS)} a short answer."
 
 
+def attempt(rng: random.Random, form: str, question: str, right: str, skill: float) -> str:
+    """`right` is the right answer, for the forms that the simulation can't draw by itself."""
+    if form == "emoji":
+        return answer(rng, question, skill)
+    return right if rng.random() < skill else f"{rng.choice(WORDS)} a short answer."
+
+
 def train(machine: Machine) -> dict:
     spec, rng = machine.spec, machine.random
     settings = spec["settings"]
@@ -96,11 +108,13 @@ def train(machine: Machine) -> dict:
     speed = 1.0 + math.log10(settings["learning_rate"] / 2e-4) * 0.4
     loss = validation = 0.0
     kept_step, kept_loss, sampled = 0, math.inf, set()
+    right = {row["question"]: row["answer"] for row in spec["validation"]}
 
     def sample(step: int) -> None:
         sampled.add(step)
         skill = 0.05 + 0.92 * (1 - math.exp(-3.5 * step / total * speed))
-        items = [{"question": q, "answer": answer(rng, q, skill)} for q in spec["probes"]]
+        asked = [probe if isinstance(probe, str) else probe["question"] for probe in spec["probes"]]
+        items = [{"question": q, "answer": attempt(rng, spec["form"], q, right[q], skill)} for q in asked]
         machine.spend(len(items) * ANSWER_SECONDS)
         machine.send("sample", step=step, items=items)
 
@@ -175,7 +189,10 @@ def score(machine: Machine) -> dict:
         name, count = task["variant"]["name"], len(task["questions"])
         machine.send("phase", name=f"{task['variant']['label']}: {task['label']}")
         machine.spend(count * ANSWER_SECONDS)
-        replies = task.get("given") or [answer(rng, q["prompt"], skills[name]) for q in task["questions"]]
+        replies = task.get("given") or [
+            attempt(rng, spec["form"], question["prompt"], right, skills[name])
+            for question, right in zip(task["questions"], task["right"], strict=True)
+        ]
         read = [_read(rng, row, MEANINGS[name]) for row in task["rows"]]
         measured.append(
             {
@@ -195,13 +212,61 @@ def score(machine: Machine) -> dict:
     return {"measured": measured, "general": checked}
 
 
+def inside(machine: Machine) -> dict:
+    """Curves of a plausible shape, all made up."""
+    spec, kinds = machine.spec, ["conv", "full_attention"] * (INSIDE_BLOCKS // 2)
+    count = len(kinds)
+    machine.send("phase", name="Loading both models")
+    machine.spend(MODEL_LOAD_SECONDS)
+    machine.send("model", kinds=kinds, window=None, conv=3)
+    done, measured = {(side, size) for side, size in spec["done"]}, 0
+    machine.send("phase", name="Measuring")
+    for side, size in points(count):
+        if (side, size) in done:
+            continue
+        machine.spend(len(spec["rows"]) * INSIDE_ANSWER_SECONDS)
+        part = size / count
+        skill = 0.1 + 0.85 * (part**2 if side == FIRST else part**0.5)
+        replies = [
+            attempt(
+                random.Random(f"{side if size else FIRST}{index}"),
+                spec["form"],
+                row["question"],
+                row["answer"],
+                skill,
+            )
+            for index, row in enumerate(spec["rows"])
+        ]
+        whole = side == FIRST and size == count
+        pieces = [[byte.encode().hex(" ").upper() for byte in replies[index]] for index in spec["shown"]]
+        machine.send(
+            "point",
+            side=side,
+            blocks=size,
+            answers=[{"answer": reply, "finished": True} for reply in replies],
+            **({"pieces": pieces, "prompt_tokens": [40] * len(pieces)} if whole else {}),
+        )
+        measured += 1
+        if machine.fault == "crash" and measured > count // 2:
+            raise RuntimeError("out of memory (simulated)")
+    return {
+        "points": measured,
+        "seconds": round(machine.elapsed, 1),
+        "job_seconds": round(machine.elapsed, 1),
+        "memory_gb": SIMULATED_MEMORY_GB / 2,
+    }
+
+
 def export(machine: Machine) -> dict:
     for phase, seconds in (("Merging the weights", 40), ("Converting to GGUF", 50), ("Compressing", 30)):
         machine.send("phase", name=phase)
         machine.spend(seconds)
-    text = b"GGUF simulated file. It holds no model.\n"
-    (machine.folder / "model.gguf").write_bytes(text)
-    return {"file": "model.gguf", "bytes": len(text)}
+    content = model_file.simulated()
+    (machine.folder / "model.gguf").write_bytes(content)
+    return {"file": "model.gguf", "bytes": len(content)}
+
+
+JOBS = {"train": train, "score": score, "export": export, "inside": inside}
 
 
 def main() -> None:
@@ -209,7 +274,7 @@ def main() -> None:
     if not claim(folder, str(os.getpid())):
         sys.exit("this job was cancelled before it started")
     machine = Machine(folder)
-    machine.finish({"train": train, "score": score, "export": export}[machine.job["kind"]](machine))
+    machine.finish(JOBS[machine.job["kind"]](machine))
     machine.send("log", line="Done.")
 
 

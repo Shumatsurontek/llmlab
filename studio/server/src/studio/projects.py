@@ -1,8 +1,7 @@
-"""A project is a folder: its writing rules, checks, tests, baselines and score. Nothing else is specific."""
+"""A project is one use case, as data: goal, examples to write, form of answer, tests, baselines, score."""
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import tomllib
@@ -11,10 +10,15 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from studio import forms
 from studio.errors import StudioError
+from studio.forms import Form
 
 PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 OPTIONS = 4
+JUDGED = "judge"
+EXACT = "exact"
+SET_UPS = ("original", "prompt", "grammar", "examples", "thinking")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,6 +37,7 @@ class Judge:
     repository: str
     revision: str
     file: str
+    question: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -54,6 +59,7 @@ class Project:
     baseline_prompt: str
     baseline_examples: tuple[tuple[str, str], ...]
     baseline_thinking_tokens: int
+    labels: dict[str, str]
     grammar: str
     main_metric: str
     main_test: str
@@ -63,37 +69,86 @@ class Project:
     rule_version: int
     correction: str
     categories: dict[str, str]
-    judge: Judge
+    judge: Judge | None
     tests: tuple[Test, ...]
-    problems: Callable[[str, str], list[str]]
-    notices: Callable[[list[dict]], list[str]]
-    shown: Callable[[str], str]
-    score: Callable[[list[dict]], dict]
-    settled: Callable[[str, str], bool | None]
+    form: Form
+    meaning: str
+    starters: tuple[dict, ...]
+    stays_here: bool
+
+    def named_to_claude(self, kinds: dict[str, dict]) -> dict[str, dict]:
+        """Kinds of question are named after words of the traces when a use case comes from them."""
+        if not self.stays_here:
+            return kinds
+        names = {name: f"type {number}" for number, name in enumerate(self.categories.values(), 1)}
+        return {names[name]: found for name, found in kinds.items()}
+
+    @property
+    def judged(self) -> bool:
+        """Whether a second model reads the answers. Otherwise code compares each one with the right one."""
+        return self.meaning == JUDGED
+
+    @property
+    def problems(self) -> Callable[[str, str], list[str]]:
+        return self.form.problems
+
+    @property
+    def notices(self) -> Callable[[list[dict]], list[str]]:
+        return self.form.notices
+
+    @property
+    def shown(self) -> Callable[[str], str]:
+        return self.form.shown
+
+    @property
+    def score(self) -> Callable[[list[dict]], dict]:
+        return self.form.score
+
+    @property
+    def settled(self) -> Callable[[str, str], bool | None]:
+        return self.form.settled
+
+    def asked_in_tests(self, answer: str) -> str:
+        """The test message whose right answer shows that it is the same request, or an empty text."""
+        if self.judged:
+            return ""
+        return next(
+            (
+                row["prompt"]
+                for test in self.tests
+                for row in test.rows
+                if self.form.same_request(row["reference"], answer)
+            ),
+            "",
+        )
 
     def test_prompts(self) -> list[str]:
         return [row["prompt"] for test in self.tests for row in test.rows]
-
-
-def _load_task(path: Path, project_id: str):
-    spec = importlib.util.spec_from_file_location(f"studio_project_{project_id.replace('-', '_')}", path)
-    assert spec is not None and spec.loader is not None, f"{path} cannot be imported"
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def read_lines(path: Path) -> tuple[dict, ...]:
     return tuple(json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
 
 
-def _load_test(folder: Path, entry: dict) -> Test:
+def _starters(path: Path, form: Form) -> tuple[dict, ...]:
+    """Examples that come with a use case. They pass its own checks, or the use case doesn't load."""
+    rows = read_lines(path) if path.is_file() else ()
+    for number, row in enumerate(rows, 1):
+        found = form.problems(row["question"], row["answer"])
+        assert not found, f"{path.name}, line {number}: {found[0]}"
+    return rows
+
+
+def _load_test(folder: Path, entry: dict, *, form: Form, judged: bool) -> Test:
     rows = read_lines(folder / entry["file"])
     assert rows, f"{entry['file']} is empty"
     for row in rows:
         assert row.get("prompt") and isinstance(row.get("id"), int), (
             f"{entry['file']}: a row lacks id or prompt"
         )
+        if not judged:
+            assert form.settled(row["reference"], row["reference"]), f"{entry['file']}: row {row['id']}"
+            continue
         options = {row["meaning"], *row["wrong"]}
         assert len(options) == OPTIONS, (
             f"{entry['file']}: row {row['id']} needs one right and three wrong meanings"
@@ -109,8 +164,13 @@ def load_project(root: Path, project_id: str) -> Project:
     folder = root / project_id
     with (folder / "project.toml").open("rb") as handle:
         table = tomllib.load(handle)
-    task = _load_task(folder / "task.py", project_id)
-    tests = tuple(_load_test(folder, entry) for entry in table["tests"])
+    meaning = table["score"]["meaning"]
+    if meaning not in (JUDGED, EXACT):
+        raise StudioError(f"{project_id}: meaning is scored by {JUDGED!r} or {EXACT!r}, not {meaning!r}")
+    form = forms.load(table["form"]["name"], {k: v for k, v in table["form"].items() if k != "name"})
+    tests = tuple(_load_test(folder, entry, form=form, judged=meaning == JUDGED) for entry in table["tests"])
+    unmeasured = set(table["score"]["labels"]) - form.metrics
+    assert not unmeasured, f"{project_id}: the {form.name} form does not measure {sorted(unmeasured)}"
     shares = sum(topic["share"] for topic in table["writing"]["topics"])
     assert shares == 100, f"{project_id}: the topic shares add up to {shares}"
     assert table["score"]["main"] in table["score"]["labels"], f"{project_id}: the main metric has no label"
@@ -138,6 +198,7 @@ def load_project(root: Path, project_id: str) -> Project:
         baseline_prompt=baselines["system_prompt"],
         baseline_examples=tuple((question, answer) for question, answer in baselines["examples"]),
         baseline_thinking_tokens=baselines["thinking_tokens"],
+        labels={name: baselines["labels"][name] for name in SET_UPS},
         grammar=(folder / baselines["grammar"]).read_text(encoding="utf-8"),
         main_metric=table["score"]["main"],
         main_test=table["score"]["main_test"],
@@ -147,16 +208,18 @@ def load_project(root: Path, project_id: str) -> Project:
         rule_version=table["score"]["rule_version"],
         correction=table["score"]["correction"],
         categories=table["score"]["categories"],
-        judge=Judge(**table["judge"]),
+        judge=Judge(**table["judge"]) if meaning == JUDGED else None,
         tests=tests,
-        problems=task.problems,
-        notices=task.notices,
-        shown=task.shown,
-        score=task.score,
-        settled=task.settled,
+        form=form,
+        meaning=meaning,
+        starters=_starters(folder / "examples.jsonl", form),
+        stays_here=table.get("privacy", {}).get("stays_here", False),
     )
 
 
-def list_projects(root: Path) -> list[Project]:
-    folders = sorted(path for path in root.iterdir() if (path / "project.toml").is_file())
-    return [load_project(root, path.name) for path in folders]
+def list_projects(*roots: Path) -> list[Project]:
+    found = []
+    for root in roots:
+        folders = sorted(root.iterdir()) if root.is_dir() else []
+        found += [load_project(root, path.name) for path in folders if (path / "project.toml").is_file()]
+    return found

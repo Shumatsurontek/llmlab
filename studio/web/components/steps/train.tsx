@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AskClaude } from "@/components/ask";
+import { Ideas, usePanel } from "@/components/saphira";
 import { Band, Headline, Live, LiveFacts, Says, State } from "@/components/live";
 import { LossChart, markOf } from "@/components/loss-chart";
 import { StepPage } from "@/components/page";
@@ -31,6 +31,7 @@ const spoken = (seconds: number) => (seconds < 60 ? `${Math.round(seconds)} s` :
 
 export function TrainStep({ step, run }: StepProps) {
   const [read, setRead] = useState<number | null>(null);
+  const { setPanel } = usePanel();
   const { data } = useBenchmark();
   const pipeline = run.pipeline!;
   const events = useMemo(() => sinceLastStart(run.events, step.loop, "train"), [run.events, step.loop]);
@@ -87,7 +88,7 @@ export function TrainStep({ step, run }: StepProps) {
           beside={(
             <>
               {seen && <Says title={said} answers={seen.items} before={seen === samples[0] ? undefined : samples[0]!.items} />}
-              <AskClaude label="Ask Claude about this run" place={{ pipeline: pipeline.id, loop: step.loop }} idea={{ label: "Learning, or memorising?", question: "Is it learning, or memorising?" }} />
+              <Ideas questions={[running ? "Is it learning, or memorizing?" : `What does the curve of version ${version} say?`]} onPick={() => setPanel(true)} />
             </>
           )}
         />

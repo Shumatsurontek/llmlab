@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+import tempfile
 import threading
 import time
 from collections.abc import Iterator
@@ -11,26 +12,41 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from studio import ask as questions
-from studio import catalogue, chat, claude_cli, engine, estimate, examples, ledger, library, measure
+from studio import (
+    catalogue,
+    chat,
+    claude_cli,
+    engine,
+    estimate,
+    examples,
+    inside,
+    ledger,
+    library,
+    measure,
+    saphira,
+)
 from studio import limits as bounds
 from studio.config import Paths
 from studio.db import get_setting, initialise, now, session, set_setting, transaction
 from studio.errors import Refused, StudioError
-from studio.projects import list_projects, load_project
+from studio.projects import Project, list_projects, load_project
 from studio.rescore import bring_up_to_date
 from studio.settings import STARTING_SETTINGS, TrainSettings
 from studio.steps import CONFIG_DIR_SETTING, STEPS, claude_ceiling, metrics
+from studio.traces import drops, names, share, usecase
+from studio.traces.formats import CAN_READ, NotWhole
 from studio.trainer import Trainer
 from studio.writer import WRITERS, writer_of
 
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 SAFE_METHODS = ("GET", "HEAD")
+TRACE_FILES = "/api/traces/files"
 MODAL_BUDGET_PAGE = "https://modal.com/settings/usage"
 
 
@@ -82,11 +98,13 @@ class NewPipeline(Body):
     claude_ceiling_usd: float
     settings: TrainSettings
     score_tests: bool
-    focus: Annotated[str, Field(max_length=questions.FOCUS_CHARS)]
+    keep_weights: bool
+    focus: Annotated[str, Field(max_length=saphira.FOCUS_CHARS)]
 
 
 class Acceptance(Body):
     claude_usd: float
+    new_examples: int
 
 
 class ExamplesDecision(Body):
@@ -115,12 +133,54 @@ class Question(Body):
     question: str
 
 
-class AskClaude(Body):
+class About(Body):
+    """The page that is open beside the question."""
+
+    page: Literal[
+        "home",
+        "data",
+        "training",
+        "answers",
+        "benchmark",
+        "models",
+        "inside",
+        "settings",
+        "saphira",
+        "traces",
+    ]
+    version: int | None
+    in_training: bool
+
+
+class AskSaphira(Body):
+    talk: str | None
     question: Annotated[str, Field(max_length=bounds.MAX_QUESTION_CHARS)]
-    pipeline_id: str | None
-    loop: int | None
+    about: About | None
     model: ClaudeModel
     max_usd: float
+
+
+class Word(Body):
+    word: Annotated[str, Field(max_length=200)]
+
+
+class Shares(Body):
+    """What to learn from an import, and how much of it is the test."""
+
+    rated: Literal[share.RATINGS]
+    answers: Literal[share.ANSWERS]
+    test: Annotated[int, Field(ge=1, le=bounds.MAX_CONVERSATIONS)]
+    kind: Literal["calls", "text"] | None
+
+
+class SharesAsked(Shares):
+    system: Annotated[str, Field(max_length=usecase.MOST_PROMPT_CHARS)]
+
+
+class NewUseCase(Shares):
+    name: Annotated[str, Field(max_length=200)]
+    goal: Annotated[str, Field(max_length=usecase.MOST_PROMPT_CHARS)]
+    training_prompt: Annotated[str, Field(max_length=usecase.MOST_PROMPT_CHARS)]
 
 
 class ClaudeSettings(Body):
@@ -136,8 +196,9 @@ def _foreign(request: Request) -> str | None:
         return None
     if request.headers.get("origin") != f"http://{request.headers['host']}":
         return "unknown origin"
-    if not (request.headers.get("content-type") or "").startswith("application/json"):
-        return "expected JSON"
+    expected = "application/octet-stream" if request.url.path == TRACE_FILES else "application/json"
+    if not (request.headers.get("content-type") or "").startswith(expected):
+        return f"expected {expected}"
     return None
 
 
@@ -153,7 +214,8 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     initialise(paths.database)
     with session(paths.database) as connection:
         ledger.close_lost_questions(connection)
-        bring_up_to_date(connection, paths.projects)
+        saphira.close_lost(connection)
+        bring_up_to_date(connection, paths.projects, paths.own_projects)
     quit_event, health = threading.Event(), engine.Health()
 
     @asynccontextmanager
@@ -175,6 +237,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         if problem is not None:
             return JSONResponse({"error": f"Refused: {problem}"}, status_code=403)
         return await call_next(request)
+
+    @app.exception_handler(NotWhole)
+    async def not_whole(_: Request, error: NotWhole):
+        return JSONResponse({"error": str(error), "whole": error.whole}, status_code=400)
 
     @app.exception_handler(StudioError)
     async def expected(_: Request, error: StudioError):
@@ -198,7 +264,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         earlier = estimate.past(connection)
         spent, held = ledger.committed(connection, "fake" if trainer.name == "fake" else "modal")
         rows = connection.execute("SELECT * FROM pipelines ORDER BY created_at DESC LIMIT 50").fetchall()
-        projects = list_projects(paths.projects)
+        projects = list_projects(paths.projects, paths.own_projects)
         writer = writer_of(trainer.name)
         account = "claude" if writer == "claude" else "stand-in"
         claude_spent, _ = ledger.committed(connection, account)
@@ -218,10 +284,19 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
                         for t in p.tests
                     ],
                     "main_test": p.main_test,
-                    "judge": p.judge.name,
+                    "judge": measure.reader_name(p),
+                    "form": p.form.name,
+                    "judged": p.judged,
+                    "stays_here": p.stays_here,
+                    "variants": p.labels | {measure.TRAINED: measure.TRAINED_LABEL},
                     "default_examples": p.default_examples,
                     "metrics": p.metric_labels,
                     "main_metric": p.main_metric,
+                    "starters": len(p.starters),
+                    "waiting": {
+                        writer: len(examples.pool(connection, p.id, writer=writer, status="pending"))
+                        for writer in WRITERS
+                    },
                     "languages": p.languages,
                     "topics": p.topic_labels,
                     "approved": {
@@ -248,14 +323,15 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
             "default_model": catalogue.DEFAULT_MODEL,
             "starting_settings": STARTING_SETTINGS.model_dump(),
             "claude_models": claude_cli.MODELS,
-            "variants": measure.LABELS,
             "writer": writer,
             "claude": {
                 "limit_usd": bounds.CLAUDE_LIMIT_USD,
                 "spent_usd": claude_spent,
                 "left_usd": ledger.claude_left(connection, account),
-                "ask_usd": questions.ceilings(writer),
+                "ask_usd": saphira.ceilings(writer),
                 "question_chars": bounds.MAX_QUESTION_CHARS,
+                "looks": bounds.SAPHIRA_LOOKS,
+                "calls": bounds.SAPHIRA_CALLS,
             },
             "trouble": health.trouble,
             "budget": {"limit_usd": bounds.gpu_budget_usd(), "spent_usd": spent, "held_usd": held},
@@ -310,7 +386,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         writer_model: ClaudeModel,
         pilot_model: ClaudeModel,
     ) -> dict:
-        known = len(examples.pool(connection, project, writer=writer, status="approved"))
+        known = sum(
+            row["status"] != "rejected"
+            for row in examples.pool(connection, project, writer=writer, status=None)
+        )
         earlier = estimate.past(connection)
         learned = round((known + new_examples) * (1 - 1 / bounds.VALIDATION_ONE_IN))
         most = claude_ceiling(
@@ -319,7 +398,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
             writer=writer,
             writer_model=writer_model,
             pilot_model=pilot_model,
-            waiting=len(examples.unreviewed(connection, project, writer=writer)),
+            waiting=examples.unchecked(connection, project, writer=writer),
         )
         return {
             "estimates": {
@@ -422,7 +501,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
 
     @app.post("/api/pipelines/{pipeline_id}/accept")
     def accept(pipeline_id: str, body: Acceptance, connection: Database) -> dict:
-        engine.accept(connection, pipeline_id, body.claude_usd)
+        engine.accept(connection, pipeline_id, claude_usd=body.claude_usd, new_examples=body.new_examples)
         return {"ok": True}
 
     @app.post("/api/pipelines/{pipeline_id}/tests")
@@ -456,16 +535,44 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
 
     @app.get("/api/projects/{project_id}/benchmark")
     def benchmark(project_id: str, connection: Database) -> dict:
-        return library.benchmark(connection, paths, load_project(paths.projects, project_id))
+        return library.benchmark(connection, paths, load_project(paths.holding(project_id), project_id))
 
     @app.get("/api/projects/{project_id}/models")
     def models(project_id: str, connection: Database) -> dict:
-        return {"models": library.models(connection, paths, load_project(paths.projects, project_id))}
+        return {
+            "models": library.models(connection, paths, load_project(paths.holding(project_id), project_id))
+        }
 
     @app.get("/api/projects/{project_id}/versions")
     def versions(project_id: str, connection: Database, on: str, data: int | None = None) -> dict:
-        project = load_project(paths.projects, project_id)
+        project = load_project(paths.holding(project_id), project_id)
         return library.versions(connection, paths, project, on=on, data_version=data)
+
+    @app.post("/api/pipelines/{pipeline_id}/loops/{loop}/model/prompt")
+    def add_prompt(pipeline_id: str, loop: int, _: Body, connection: Database) -> dict:
+        project = load_project(
+            paths.holding(engine.get(connection, pipeline_id)["project"]),
+            engine.get(connection, pipeline_id)["project"],
+        )
+        return library.add_prompt(connection, paths, project, pipeline_id, loop)
+
+    def owner(connection: sqlite3.Connection, pipeline_id: str) -> Project:
+        name = engine.get(connection, pipeline_id)["project"]
+        return load_project(paths.holding(name), name)
+
+    @app.get("/api/pipelines/{pipeline_id}/loops/{loop}/inside")
+    def read_inside(pipeline_id: str, loop: int, connection: Database) -> dict:
+        return inside.read(connection, paths, owner(connection, pipeline_id), pipeline_id, loop)
+
+    @app.post("/api/pipelines/{pipeline_id}/loops/{loop}/inside")
+    def measure_inside(pipeline_id: str, loop: int, _: Body, connection: Database) -> dict:
+        inside.ask(connection, paths, trainer, owner(connection, pipeline_id), pipeline_id, loop)
+        return inside.read(connection, paths, owner(connection, pipeline_id), pipeline_id, loop)
+
+    @app.post("/api/pipelines/{pipeline_id}/loops/{loop}/inside/stop")
+    def stop_inside(pipeline_id: str, loop: int, _: Body, connection: Database) -> dict:
+        inside.stop(connection, paths, owner(connection, pipeline_id), pipeline_id, loop)
+        return inside.read(connection, paths, owner(connection, pipeline_id), pipeline_id, loop)
 
     @app.delete("/api/pipelines/{pipeline_id}/loops/{loop}/model")
     def delete_model(pipeline_id: str, loop: int, connection: Database) -> dict:
@@ -474,16 +581,16 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
 
     @app.get("/api/projects/{project_id}/data")
     def data(project_id: str, connection: Database) -> dict:
-        return library.data(connection, load_project(paths.projects, project_id))
+        return library.data(connection, load_project(paths.holding(project_id), project_id))
 
     @app.get("/api/projects/{project_id}/data/{version}")
     def data_version(project_id: str, version: int, connection: Database) -> dict:
-        return library.data_version(connection, load_project(paths.projects, project_id), version)
+        return library.data_version(connection, load_project(paths.holding(project_id), project_id), version)
 
     @app.get("/api/projects/{project_id}/examples")
     def list_examples(project_id: str, writer: Literal["claude", "stand-in"], connection: Database) -> dict:
         rows = examples.pool(
-            connection, load_project(paths.projects, project_id).id, writer=writer, status=None
+            connection, load_project(paths.holding(project_id), project_id).id, writer=writer, status=None
         )
         batches = connection.execute(
             """SELECT id, writer, model, prompt, calls, received, cost_usd, created_at FROM batches
@@ -494,12 +601,12 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
 
     @app.patch("/api/projects/{project_id}/examples/{example_id}")
     def edit_example(project_id: str, example_id: int, body: ExampleEdit, connection: Database) -> dict:
-        project = load_project(paths.projects, project_id)
+        project = load_project(paths.holding(project_id), project_id)
         return examples.edit(connection, project, example_id, **body.model_dump())
 
     @app.post("/api/projects/{project_id}/import")
     def import_examples(project_id: str, body: Import, connection: Database) -> dict:
-        project = load_project(paths.projects, project_id)
+        project = load_project(paths.holding(project_id), project_id)
         rows = examples.parse_import(body.text)
         with transaction(connection):
             batch = f"import-{now()}"
@@ -510,27 +617,98 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
             examples.add(connection, project.id, batch_id=batch, source="import", rows=rows)
             return {"added": len(rows), **examples.recheck(connection, project, writer="claude")}
 
-    @app.get("/api/projects/{project_id}/ask")
-    def last_answer(
-        project_id: str, connection: Database, pipeline_id: str | None = None, loop: int | None = None
-    ) -> dict:
-        project = load_project(paths.projects, project_id)
-        return questions.last(connection, project.id, questions.place(pipeline_id, loop))
+    @app.post("/api/projects/{project_id}/starters")
+    def add_starters(project_id: str, _: Body, connection: Database) -> dict:
+        project = load_project(paths.holding(project_id), project_id)
+        return examples.add_starters(connection, project, writer=writer_of(trainer.name))
 
-    @app.post("/api/projects/{project_id}/ask")
-    def ask_claude(project_id: str, body: AskClaude, connection: Database) -> dict:
-        return questions.ask(
+    @app.get("/api/projects/{project_id}/talk")
+    def read_talk(project_id: str, connection: Database, talk: str | None = None) -> dict:
+        return saphira.talk(connection, load_project(paths.holding(project_id), project_id).id, talk)
+
+    @app.post("/api/projects/{project_id}/talk")
+    def ask_saphira(project_id: str, body: AskSaphira, connection: Database) -> dict:
+        about = body.about.model_dump(exclude_none=True) if body.about else {}
+        return saphira.ask(
             connection,
             paths,
-            load_project(paths.projects, project_id),
+            load_project(paths.holding(project_id), project_id),
+            talk_id=body.talk,
             question=body.question,
-            place=questions.place(body.pipeline_id, body.loop),
+            about=about,
             model=body.model,
             max_usd=body.max_usd,
             writer=writer_of(trainer.name),
             trainer=trainer.name,
             should_stop=quit_event.is_set,
         )
+
+    @app.post("/api/projects/{project_id}/talk/stop")
+    def stop_saphira(project_id: str, _: Body, connection: Database) -> dict:
+        saphira.stop(connection, load_project(paths.holding(project_id), project_id).id)
+        return {"ok": True}
+
+    @app.get("/api/traces")
+    def list_traces(connection: Database) -> dict:
+        return {"imports": drops.listed(connection), "can_read": CAN_READ, "names_masked": names.available()}
+
+    @app.post(TRACE_FILES)
+    async def add_traces(
+        request: Request, name: str, whole_lines_only: bool, into: str | None = None
+    ) -> dict:
+        """The file is the body. It is read, then deleted: only its conversations are kept."""
+        with tempfile.TemporaryDirectory(dir=paths.home, prefix="reading-") as folder:
+            held, size = Path(folder) / f"file{Path(name).suffix.casefold()[:12]}", 0
+            with held.open("wb") as out:
+                async for part in request.stream():
+                    size += len(part)
+                    if size > bounds.MAX_TRACE_FILE_BYTES:
+                        most = bounds.MAX_TRACE_FILE_BYTES // 1_000_000
+                        raise Refused(f"{name[:80]} is over {most} MB. Export fewer days at a time.")
+                    out.write(part)
+
+            def read() -> dict:
+                with session(paths.database) as connection:
+                    return drops.add_file(
+                        connection, paths, held, name[:200], drop_id=into, only_whole=whole_lines_only
+                    )
+
+            return await run_in_threadpool(read)
+
+    @app.get("/api/traces/{drop_id}")
+    def read_traces(drop_id: str, connection: Database) -> dict:
+        return drops.report(connection, paths, drop_id)
+
+    @app.get("/api/traces/{drop_id}/conversations")
+    def list_conversations(
+        drop_id: str, connection: Database, group: Literal[share.GROUPS], after: Annotated[int, Query(ge=0)]
+    ) -> dict:
+        drops.known(connection, drop_id)
+        return drops.page(paths, drop_id, group=group, after=after)
+
+    @app.get("/api/traces/{drop_id}/conversation")
+    def read_conversation(drop_id: str, id: str, connection: Database) -> dict:
+        drops.known(connection, drop_id)
+        return drops.conversation(paths, drop_id, id)
+
+    @app.post("/api/traces/{drop_id}/words")
+    def mask_word(drop_id: str, body: Word, connection: Database) -> dict:
+        return drops.hide(connection, paths, drop_id, body.word)
+
+    @app.post("/api/traces/{drop_id}/plan")
+    def plan_use_case(drop_id: str, body: SharesAsked, connection: Database) -> dict:
+        drops.known(connection, drop_id)
+        return usecase.plan(paths, drop_id, **body.model_dump())
+
+    @app.post("/api/traces/{drop_id}/use-case")
+    def create_use_case(drop_id: str, body: NewUseCase, connection: Database) -> dict:
+        drops.known(connection, drop_id)
+        return usecase.create(connection, paths, drop_id, **body.model_dump())
+
+    @app.delete("/api/traces/{drop_id}")
+    def delete_traces(drop_id: str, connection: Database) -> dict:
+        drops.delete(connection, paths, drop_id)
+        return {"ok": True}
 
     @app.get("/api/claude")
     def claude(connection: Database) -> dict:

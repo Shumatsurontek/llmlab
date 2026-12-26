@@ -1,21 +1,25 @@
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** How many whole lines a cut file has. They can be used when the person says so. */
+  whole?: number;
+}
 class StudioOff extends ApiError {}
 export const STUDIO_OFF = "studio-off";
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response;
+  const file = body instanceof File;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { "content-type": file ? "application/octet-stream" : "application/json" },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     });
   } catch {
     window.dispatchEvent(new Event(STUDIO_OFF));
     throw new StudioOff("The studio is not running");
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(data.error ?? `The studio answered with an error (${response.status})`);
+  if (!response.ok) throw Object.assign(new ApiError(data.error ?? `The studio answered with an error (${response.status})`), { whole: data.whole });
   return data as T;
 }
 

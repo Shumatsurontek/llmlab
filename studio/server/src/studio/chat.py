@@ -12,7 +12,7 @@ from studio import catalogue, llama, measure
 from studio.errors import Refused, StudioError
 from studio.limits import CHAT_MODEL_IDLE_SECONDS, CHAT_MODEL_LIFE_SECONDS, CHAT_MODELS_LOADED, MAX_CHAT_CHARS
 from studio.steps import Context
-from studio.trainer.fake_gpu import SKILLS, answer
+from studio.trainer.fake_gpu import SKILLS, attempt
 
 IDLE_CHECK_SECONDS = 15
 
@@ -64,7 +64,7 @@ atexit.register(POOL.close)
 
 
 def ask(context: Context, *, variant: str, question: str) -> dict:
-    if variant not in measure.LABELS:
+    if variant not in measure.VARIANTS:
         raise StudioError(f"{variant!r} is not a set-up of the model")
     if not question.strip() or len(question) > MAX_CHAT_CHARS:
         raise Refused(f"A message has 1 to {MAX_CHAT_CHARS} characters")
@@ -74,7 +74,9 @@ def ask(context: Context, *, variant: str, question: str) -> dict:
     started = time.monotonic()
     if context.trainer.name == "fake":
         skill = SKILLS.get(variant, context.outputs("train").get("skill", 0.0))
-        text = answer(random.Random(f"{context.id}{context.loop}{variant}{question}"), question, skill)
+        project, rng = context.project, random.Random(f"{context.id}{context.loop}{variant}{question}")
+        right = project.starters[0]["answer"] if project.starters else ""
+        text = attempt(rng, project.form.name, question, right, skill)
         finished = True
     else:
         text, finished = _really_ask(context, variant, question, Path(exported["path"]))

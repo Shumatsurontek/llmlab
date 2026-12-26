@@ -1,0 +1,15 @@
+root ::= "{\"tool\": " call "}"
+call ::= weather | timer | alarm | money | message | list | light | none
+weather ::= "\"get_weather\", \"arguments\": {\"city\": " string ", \"day\": " day "}"
+timer ::= "\"set_timer\", \"arguments\": {\"minutes\": " number "}"
+alarm ::= "\"set_alarm\", \"arguments\": {\"time\": \"" [0-2] [0-9] ":" [0-5] [0-9] "\"}"
+money ::= "\"convert_money\", \"arguments\": {\"amount\": " number ", \"from\": " code ", \"to\": " code "}"
+message ::= "\"send_message\", \"arguments\": {\"to\": " string ", \"text\": " string "}"
+list ::= "\"add_to_list\", \"arguments\": {\"list\": " ("\"shopping\"" | "\"todo\"") ", \"item\": " string "}"
+light ::= "\"set_light\", \"arguments\": {\"room\": " string ", \"percent\": " number "}"
+none ::= "\"no_tool\", \"arguments\": {}"
+day ::= "\"today\"" | "\"tomorrow\"" | "\"monday\"" | "\"tuesday\"" | "\"wednesday\"" | "\"thursday\"" | "\"friday\"" | "\"saturday\"" | "\"sunday\""
+code ::= "\"" [A-Z] [A-Z] [A-Z] "\""
+number ::= "0" | [1-9] [0-9]? [0-9]? [0-9]? [0-9]? [0-9]?
+string ::= "\"" char+ "\""
+char ::= [^"\\\x00-\x1F] | "\\" ["\\/bfnrt]

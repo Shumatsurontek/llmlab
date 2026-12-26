@@ -6,12 +6,13 @@ Start with the [README](../README.md).
 
 | Place | What it shows |
 | --- | --- |
-| Home | What needs you now, the latest version against the best prompt, and a box to ask Claude |
+| Home | What needs you now, the latest version against the best prompt, and a box to ask Saphira |
+| Saphira | The conversation with her. ⌘J opens it beside any other page |
 | Data | The examples, by type, and the frozen tests |
 | Training | The runs. Each has five parts: examples, price, training, score, next version |
 | Answers | Every answer of a version next to another, mistakes first |
 | Benchmark | Every version against every way to prompt the original, then the versions between them |
-| Models | The model files on this Mac, a chat next to the original, and how each was trained |
+| Models | The model files on this Mac, a chat next to the original, how each was trained, and what the training changed inside |
 
 ## Command line
 
@@ -68,7 +69,7 @@ then shows the tests to the version you choose.
 
 ## How a model is judged
 
-- The tests in `projects/<project>/tests/` are frozen. An example that repeats a test message, even in other words
+- The tests in the `tests/` folder of a use case are frozen. An example that repeats a test message, even in other words
   or in another language, is left out. The comparison runs on this Mac, and Claude never reads a test message.
 - A second model guesses the meaning from the answer alone, without the message. An answer counts when it is only
   emoji and its meaning is right.
@@ -114,6 +115,9 @@ at the edge.
 Rule 2 is frozen. `rule_version` in `project.toml` names it, a test fails if the scoring code changes without a new
 version, and scores made with two rules are never compared. The studio keeps the scores of rule 1 in its database.
 
+- When a use case has one right answer, as a tool call or a label, code compares the two and no model judges. For a
+  tool call, the tool and every value must be right. The order of the arguments doesn't count.
+
 ## Money
 
 - The studio never lets Modal jobs pass $15 in total, over all runs (`server/src/studio/limits.py`).
@@ -133,29 +137,74 @@ there is read when the page opens and is not saved.
 For its proposal, Claude gets the settings, the curves, the scores by kind of question, and failed answers from the
 validation examples. It never starts anything.
 
-### Ask Claude
+### Saphira
 
-Home and Training have a box: one question, one answer, and at most one button. The greatest cost is shown before you
-send, $0.10 with Sonnet. When Claude has used $4 on this Mac, questions stop and a new version that needs Claude is
+She answers on Home, on her own page and beside the others. For one question she can use 3 calls to Claude and look at
+6 things in the studio, within a greatest cost shown before you send: $0.10 with Sonnet. Each answer lists what she
+looked at, what left your Mac and what it cost. When Claude has used $10 on this Mac, questions stop and a new version that needs Claude is
 refused before anything is spent. A run you already approved keeps its own limit.
 
-- Claude reads the settings, the curves, the scores by type and the failed answers kept aside from training. It never
+- She can read the settings, the curves, the scores by type and the failed answers kept aside from training. She never
   sees a test message, and a question that repeats one is refused.
+- For a use case made from traces she only gets scores and counts: no message, no answer, no name of a label.
 - The button comes from a closed list and only opens a page, filled in when it is a new version. The server refuses
   anything else, so an answer can't start, spend, approve or delete.
-- Nothing is remembered from one question to the next.
+- She remembers the last 3 questions of a conversation. Conversations stay in the studio's database, on your Mac.
 
-## Add a project
+## Traces
 
-A project is a folder in `projects/`.
+| Format | What is read |
+| --- | --- |
+| Chat messages, JSONL | One conversation per line, in the OpenAI or Anthropic shape, tool calls included |
+| LangSmith | Runs exported in JSONL or Parquet. The longest model call of a thread is kept |
+| Claude Code, Codex | A session file, as the session ended. Subagents and abandoned branches are left out |
+
+An unknown format is refused. A file that was cut asks before its whole lines are used. The page counts everything
+that is left out, and why.
+
+- **Limits:** 10 files, 100 MB per file, 5,000 conversations per import. An example, with what was said before it, must
+  fit in 255 tokens.
+- **Private details:** patterns find emails, phone and card numbers, bank accounts, addresses, order numbers, keys and
+  passwords. The language model that comes with macOS, and the words around them, find names. Each is replaced by an invented one, the same all through a
+  conversation. The page never receives the original. A detail in an unusual form, a nickname or a name in lower case can
+  stay: mask it by hand.
+- **The split is by conversation,** and by person when the file says who wrote. The newest conversations are the test, or
+  a fixed draw when some have no date. A conversation that asks almost the same as the test is left out.
+- **An answer that follows a tool result** isn't learned yet: only those that directly follow a person.
+- **The test's answers come from the traces.** Nobody checked them one by one, so some can be wrong.
+- The conversations are in `traces/` and the use case in `projects/`, both in `~/.llmlab-studio`, outside the repository.
+  Deleting an import deletes its conversations, and keeps the use case.
+
+## Inside the model
+
+- **Start:** only your click. It runs on this Mac in the studio's queue, after every run, and it is free. It takes about
+  75 s and 11 GB for LFM3 1.7B, 60 s and 7 GB for Qwen3 0.6B. The studio checks the free memory first.
+- **What it does:** it loads the original and the trained model in 16 bits, swaps blocks between them, and asks for every
+  message kept aside at each place of the line, with no randomness. A stop keeps the points already measured.
+- **What it counts:** only what code can check. For emoji: a right number in any form, a right number in emoji, ✅ or ❌
+  given, ✅ or ❌ right, only emoji. For tool calls: the right tool named, the right tool in a valid call, a whole right
+  call. For labels: the right label in any form, and as agreed. Free text needs a reader, so it can't be measured.
+- **The sentence at the top** says that a score moved only when the 95% range of the gap (Newcombe) excludes zero.
+  Along the line, where every place is looked at, a mix is called worse only when the two ranges don't meet.
+- **What it needs:** the trained weights. An add-on, such as LoRA, is always kept, because it takes about 60 MB. A full
+  fine-tuning keeps its weights only if you ask, under Advanced or with `--keep-weights`: 1.5 GB more for Qwen3 0.6B,
+  3.5 GB for LFM3 1.7B. Deleting the model file deletes them too.
+- **What it can't say:** which blocks to train, or where a skill is. A mix can fail only because its parts were never
+  trained together.
+
+## Add a use case
+
+A use case is a folder in `projects/`.
 
 | File | Role |
 | --- | --- |
-| `project.toml` | Goal, writing instructions, topics, baselines, tests, judge, names of the scores, version of the scoring rule |
-| `tests/*.jsonl` | Frozen tests: message, right meaning, three wrong ones, kind of message |
-| `task.py` | `problems` checks one example, `notices` checks a set, `score` grades answers, `settled` compares two answers that need no judge |
+| `project.toml` | Goal, form of the answers, writing instructions, topics, baselines, tests, judge if any, names of the scores, version of the scoring rule |
+| `tests/*.jsonl` | Frozen tests: message, right answer or right meaning, kind of message |
+| `*.gbnf` | The grammar that forces the form, for the baselines |
+| `examples.jsonl` | Optional: examples that come with the use case |
 
-`emoji/` also has the grammar for forced emoji and the Unicode emoji list.
+The form is one of three, in `server/src/studio/forms/`: `emoji`, `tool_call`, or `text` with a list of labels. It
+checks one example, compares two answers, says why one is wrong, and names what can be counted inside the model. `privacy.stays_here` keeps a use case on this Mac.
 
 ## Change the look
 

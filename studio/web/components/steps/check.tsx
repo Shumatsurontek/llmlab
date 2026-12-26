@@ -14,7 +14,7 @@ type Checked = {
 };
 
 export function CheckStep({ step, run }: StepProps) {
-  const labels = useTopics(run.pipeline!.project);
+  const labels = useTopics();
   const phase = eventsOf(run.events, step.loop, "check", "phase").at(-1);
   const progress = eventsOf(run.events, step.loop, "check", "progress").at(-1);
   const counting = progress && phase && progress.seq > phase.seq ? progress.payload : null;

@@ -125,6 +125,7 @@ def test_stand_in_examples_cannot_reach_a_real_gpu(studio):
             claude_ceiling_usd=0.0,
             settings=STARTING_SETTINGS,
             score_tests=True,
+            keep_weights=False,
             focus="",
         )
 
@@ -158,16 +159,16 @@ def test_accepting_the_last_proposal_adds_one_round_that_still_waits_for_its_app
     pipeline_id = studio.to_training()
     assert studio.advance(pipeline_id) == "done"
     offered = engine.next_version(studio.connection, studio.pipeline(pipeline_id))
-    assert offered == {"claude_usd": 0.0, "refusal": ""}
+    assert offered == {"claude_usd": 0.0, "new_examples": 25, "refusal": ""}
     with pytest.raises(Refused, match="Check it again"):
-        engine.accept(studio.connection, pipeline_id, 1.0)
-    engine.accept(studio.connection, pipeline_id, offered["claude_usd"])
+        engine.accept(studio.connection, pipeline_id, claude_usd=1.0, new_examples=25)
+    engine.accept(studio.connection, pipeline_id, claude_usd=offered["claude_usd"], new_examples=25)
     assert studio.advance(pipeline_id) == "waiting"
     assert studio.pipeline(pipeline_id)["loop"] == 2
     assert studio.step(pipeline_id, "approve")["status"] == "waiting"
     assert studio.step(pipeline_id, "train")["status"] == "todo"
     with pytest.raises(Refused, match="no proposal left"):
-        engine.accept(studio.connection, pipeline_id, 0.0)
+        engine.accept(studio.connection, pipeline_id, claude_usd=0.0, new_examples=25)
 
 
 def test_a_run_never_grows_past_the_most_rounds(studio, monkeypatch):
@@ -175,7 +176,7 @@ def test_a_run_never_grows_past_the_most_rounds(studio, monkeypatch):
     assert studio.advance(pipeline_id) == "done"
     monkeypatch.setattr(engine, "MAX_LOOPS", 1)
     with pytest.raises(Refused, match="no proposal left"):
-        engine.accept(studio.connection, pipeline_id, 0.0)
+        engine.accept(studio.connection, pipeline_id, claude_usd=0.0, new_examples=25)
 
 
 def claude_spent(connection, usd: float) -> None:
@@ -205,7 +206,7 @@ def claude_run(studio, examples: int) -> str:
 
 def test_a_run_that_could_pass_the_limit_of_claude_is_refused_before_it_exists(studio, replaced_claude):
     claude_spent(studio.connection, CLAUDE_LIMIT_USD - 1.00)
-    with pytest.raises(Refused, match=r"only \$1.00 is left of the studio's \$4.00 limit"):
+    with pytest.raises(Refused, match=r"only \$1.00 is left of the studio's \$10.00 limit"):
         claude_run(studio, 200)
     assert studio.connection.execute("SELECT COUNT(*) FROM pipelines").fetchone()[0] == 0
     claude_run(studio, 100)

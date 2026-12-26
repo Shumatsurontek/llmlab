@@ -1,0 +1,136 @@
+name = "Message to tool call"
+goal = "A model that turns a message into the one tool call that answers it, in JSON."
+
+[writing]
+examples = 1000
+languages = ["English", "French"]
+instructions = """
+You write training examples for a small language model that turns a person's message into ONE tool call in JSON.
+The answer is exactly {"tool": name, "arguments": {...}} on one line, and nothing else.
+
+The tools, with every argument required:
+- get_weather: city (as the person wrote it), day (today, tomorrow, or a day of the week, in English, lower case)
+- set_timer: minutes (a whole number; an hour and a half is 90)
+- set_alarm: time (24 hours, HH:MM)
+- convert_money: amount (a whole number), from and to (three-letter codes, such as EUR, USD, GBP, JPY, CHF)
+- send_message: to (the name), text (the exact words after the colon or between the quotes)
+- add_to_list: list (shopping or todo), item (the words of the person, without the article)
+- set_light: room (in English, lower case), percent (a whole number; off is 0, half is 50, full is 100)
+- no_tool: no arguments, when no tool above can do what the person asks, or when they ask nothing
+
+Rules:
+- One message, one right call, with no doubt about any value. When two calls could be right, write another message.
+- The message holds every value. Never leave one to guess, except the day of the weather: today when none is given.
+- When the person corrects themselves, the last value counts.
+- Vary the wording. Real messages have detours, typos, politeness, and details that no tool needs.
+"""
+themes = [
+    "morning routine", "cooking dinner", "a trip abroad", "work from home", "a birthday", "going to bed",
+    "a weekend outside", "moving house", "children and homework", "a dinner with friends", "sport", "a rainy day",
+]
+topics = [
+    { name = "weather", label = "Weather", share = 13, exact = true },
+    { name = "timers", label = "Timers", share = 13, exact = true },
+    { name = "alarms", label = "Alarms", share = 13, exact = true },
+    { name = "money", label = "Money", share = 12, exact = true },
+    { name = "messages to someone", label = "Messages", share = 12, exact = true },
+    { name = "lists", label = "Lists", share = 12, exact = true },
+    { name = "lights", label = "Lights", share = 12, exact = true },
+    { name = "messages that need no tool", label = "No tool", share = 13, exact = true },
+]
+
+[limits]
+question_chars = 240
+answer_chars = 240
+
+[form]
+name = "tool_call"
+same_call_is_a_copy = true
+
+[form.tools]
+get_weather = { city = "text", day = "text" }
+set_timer = { minutes = "integer" }
+set_alarm = { time = "text" }
+convert_money = { amount = "integer", from = "text", to = "text" }
+send_message = { to = "text", text = "text" }
+add_to_list = { list = "text", item = "text" }
+set_light = { room = "text", percent = "integer" }
+no_tool = {}
+
+[answer]
+max_tokens = 120
+temperature = 0.1
+top_k = 50
+repetition_penalty = 1.0
+
+[training]
+system_prompt = """Turn the message into one tool call in JSON, and write nothing else: {"tool": name, "arguments": {}}
+get_weather(city, day), set_timer(minutes), set_alarm(time), convert_money(amount, from, to), send_message(to, text), add_to_list(list, item), set_light(room, percent), no_tool()
+Days and rooms in English. Time as HH:MM. Currency codes. Lists: shopping, todo."""
+
+[baselines]
+system_prompt = """Turn the message into one tool call in JSON, and write nothing else: {"tool": name, "arguments": {...}}
+Every argument is required. The tools:
+- get_weather: city as written, day (today, tomorrow, or a day of the week in English, lower case; today when none is given)
+- set_timer: minutes, a whole number
+- set_alarm: time, 24 hours, HH:MM
+- convert_money: amount, a whole number, from and to, three-letter currency codes
+- send_message: to, the name, and text, the exact words to send
+- add_to_list: list (shopping or todo), item, the words of the person without the article
+- set_light: room in English, lower case, percent, a whole number (off is 0, half is 50, full is 100)
+- no_tool: no arguments, when no tool can do what the person asks, or when they ask nothing
+When the person corrects themselves, the last value counts."""
+grammar = "tool-call.gbnf"
+thinking_tokens = 2048
+examples = [
+    ["Will I need an umbrella in Porto on Thursday?", '{"tool": "get_weather", "arguments": {"city": "Porto", "day": "thursday"}}'],
+    ["Les pâtes cuisent, préviens-moi dans 9 minutes", '{"tool": "set_timer", "arguments": {"minutes": 9}}'],
+    ["Wake me at ten to six", '{"tool": "set_alarm", "arguments": {"time": "05:50"}}'],
+    ["Combien font 60 euros en francs suisses ?", '{"tool": "convert_money", "arguments": {"amount": 60, "from": "EUR", "to": "CHF"}}'],
+    ["Text Omar: I left the keys under the mat", '{"tool": "send_message", "arguments": {"to": "Omar", "text": "I left the keys under the mat"}}'],
+    ["Il faut que je pense à appeler le plombier, note-le", '{"tool": "add_to_list", "arguments": {"list": "todo", "item": "appeler le plombier"}}'],
+    ["Éteins dans la chambre", '{"tool": "set_light", "arguments": {"room": "bedroom", "percent": 0}}'],
+    ["Why is the sky blue?", '{"tool": "no_tool", "arguments": {}}'],
+]
+
+[baselines.labels]
+original = "Original, no prompt"
+prompt = "Prompt only"
+grammar = "Forced format"
+examples = "Examples, forced format"
+thinking = "Examples, forced format, thinking"
+
+[[tests]]
+id = "calls"
+name = "Tool call test"
+file = "tests/calls.jsonl"
+note = "120 messages written one by one for this test, in English and French, with corrections, detours and traps."
+
+[score]
+meaning = "exact"
+main = "success"
+main_test = "calls"
+columns = ["valid", "right_content"]
+rule_version = 2
+correction = ""
+rule = "An answer scores when it is valid JSON with the right tool and every value right. Code compares them: no model judges. Capitals and extra spaces don't count. Right content counts the right tool and values in any form, when the answer is finished. Forced format: the model can only write a valid call."
+
+[score.categories]
+weather = "Weather"
+timer = "Timers"
+alarm = "Alarms"
+money = "Money"
+message = "Messages"
+list = "Lists"
+light = "Lights"
+none = "No tool"
+correction = "Corrections"
+detour = "Detours"
+trap = "Traps"
+
+[score.labels]
+success = "Right call"
+valid = "Valid call"
+right_content = "Right content"
+right_tool = "Right tool"
+right_values = "Right values"

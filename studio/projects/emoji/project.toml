@@ -48,6 +48,9 @@ topics = [
 question_chars = 240
 answer_chars = 60
 
+[form]
+name = "emoji"
+
 [answer]
 max_tokens = 160
 temperature = 0.1
@@ -72,6 +75,13 @@ examples = [
     ["Écris le mot « soleil » en lettres.", "☀️"],
 ]
 
+[baselines.labels]
+original = "Original, no prompt"
+prompt = "Prompt only"
+grammar = "Forced emoji"
+examples = "Examples, forced emoji"
+thinking = "Examples, forced emoji, thinking"
+
 [[tests]]
 id = "first"
 name = "First test"
@@ -89,8 +99,20 @@ name = "Qwen3.8 27B, on this Mac"
 repository = "unsloth/Qwen3.8-27B-GGUF"
 revision = "fe1e2a23d973adb629709749dc4f6756df66ef10"
 file = "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+question = """Someone replied to a message using only emoji. Pick the meaning that the emoji express.
+Judge only what the emoji show, even when it is a wrong or strange answer to the message. Do not answer the message yourself.
+
+Emoji reply: {reply}
+
+A. {A}
+B. {B}
+C. {C}
+D. {D}
+
+Answer with one letter."""
 
 [score]
+meaning = "judge"
 main = "success"
 main_test = "second"
 columns = ["only_emoji", "meaning"]

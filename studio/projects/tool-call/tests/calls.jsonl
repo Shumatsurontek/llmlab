@@ -1,0 +1,120 @@
+{"id": 1, "prompt": "What's it going to be like in Lisbon tomorrow?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Lisbon\", \"day\": \"tomorrow\"}}"}
+{"id": 2, "prompt": "Is it raining in Glasgow right now?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Glasgow\", \"day\": \"today\"}}"}
+{"id": 3, "prompt": "Il fera beau à Annecy samedi ?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Annecy\", \"day\": \"saturday\"}}"}
+{"id": 4, "prompt": "météo Lille demain svp", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Lille\", \"day\": \"tomorrow\"}}"}
+{"id": 5, "prompt": "How cold does it get in Oslo on Sunday", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Oslo\", \"day\": \"sunday\"}}"}
+{"id": 6, "prompt": "Est-ce que je prends un manteau à Berlin mardi ?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Berlin\", \"day\": \"tuesday\"}}"}
+{"id": 7, "prompt": "Forecast for Kyoto, Wednesday please", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Kyoto\", \"day\": \"wednesday\"}}"}
+{"id": 8, "prompt": "Quel temps à Marseille ?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Marseille\", \"day\": \"today\"}}"}
+{"id": 9, "prompt": "Do I need sunscreen in Seville on Friday?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Seville\", \"day\": \"friday\"}}"}
+{"id": 10, "prompt": "Dis-moi s'il va neiger à Grenoble lundi", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Grenoble\", \"day\": \"monday\"}}"}
+{"id": 11, "prompt": "Any chance of a storm over Miami today?", "history": [], "cat": "weather", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Miami\", \"day\": \"today\"}}"}
+{"id": 12, "prompt": "Ping me in 25 minutes", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 25}}"}
+{"id": 13, "prompt": "Give me an hour and a quarter", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 75}}"}
+{"id": 14, "prompt": "Compte trois quarts d'heure", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 45}}"}
+{"id": 15, "prompt": "The eggs need 7 minutes, starting now", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 7}}"}
+{"id": 16, "prompt": "Minuteur de deux heures", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 120}}"}
+{"id": 17, "prompt": "start a countdown, half an hour", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 30}}"}
+{"id": 18, "prompt": "Dans 40 min fais-moi signe, le gâteau sera cuit", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 40}}"}
+{"id": 19, "prompt": "I'm taking a nap, 20 minutes tops, let me know", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 20}}"}
+{"id": 20, "prompt": "Lance un chrono de 12 minutes pour le riz", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 12}}"}
+{"id": 21, "prompt": "2 and a half hours on the clock for my exam practice", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 150}}"}
+{"id": 22, "prompt": "Préviens-moi dans une heure dix", "history": [], "cat": "timer", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 70}}"}
+{"id": 23, "prompt": "Get me up at 6:45 am", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"06:45\"}}"}
+{"id": 24, "prompt": "Réveil à 7h20", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"07:20\"}}"}
+{"id": 25, "prompt": "I have to be awake by quarter past five in the morning", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"05:15\"}}"}
+{"id": 26, "prompt": "Mets le réveil à six heures et demie du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"06:30\"}}"}
+{"id": 27, "prompt": "alarm 11 pm", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"23:00\"}}"}
+{"id": 28, "prompt": "Sonne à midi pile", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"12:00\"}}"}
+{"id": 29, "prompt": "Set it for twenty to eight in the morning", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"07:40\"}}"}
+{"id": 30, "prompt": "Réveille-moi à 5 heures moins le quart du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"04:45\"}}"}
+{"id": 31, "prompt": "Can you ring at 16:05 so I leave on time", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"16:05\"}}"}
+{"id": 32, "prompt": "Une alarme pour 21h30 stp", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"21:30\"}}"}
+{"id": 33, "prompt": "Wake me up at nine tomorrow morning", "history": [], "cat": "alarm", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"09:00\"}}"}
+{"id": 34, "prompt": "How much is 250 dollars in euros?", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 250, \"from\": \"USD\", \"to\": \"EUR\"}}"}
+{"id": 35, "prompt": "1200 yens en euros", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 1200, \"from\": \"JPY\", \"to\": \"EUR\"}}"}
+{"id": 36, "prompt": "What do I get in pounds for 90 euros", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 90, \"from\": \"EUR\", \"to\": \"GBP\"}}"}
+{"id": 37, "prompt": "Convertis 15 livres sterling en dollars", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 15, \"from\": \"GBP\", \"to\": \"USD\"}}"}
+{"id": 38, "prompt": "45 swiss francs, in dollars?", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 45, \"from\": \"CHF\", \"to\": \"USD\"}}"}
+{"id": 39, "prompt": "Ça fait combien 3000 dollars en yens ?", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 3000, \"from\": \"USD\", \"to\": \"JPY\"}}"}
+{"id": 40, "prompt": "Change 75 GBP to CHF", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 75, \"from\": \"GBP\", \"to\": \"CHF\"}}"}
+{"id": 41, "prompt": "J'ai 500 euros, ça donne quoi en livres ?", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 500, \"from\": \"EUR\", \"to\": \"GBP\"}}"}
+{"id": 42, "prompt": "the jacket is 18000 yen, tell me in dollars", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 18000, \"from\": \"JPY\", \"to\": \"USD\"}}"}
+{"id": 43, "prompt": "Un billet de 20 francs suisses, en euros ?", "history": [], "cat": "money", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 20, \"from\": \"CHF\", \"to\": \"EUR\"}}"}
+{"id": 44, "prompt": "Text Priya: the train is late", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Priya\", \"text\": \"the train is late\"}}"}
+{"id": 45, "prompt": "Envoie à Hugo : on se retrouve devant le cinéma", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Hugo\", \"text\": \"on se retrouve devant le cinéma\"}}"}
+{"id": 46, "prompt": "Message Sam \"bring your swimsuit\"", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Sam\", \"text\": \"bring your swimsuit\"}}"}
+{"id": 47, "prompt": "Écris à Inès : bravo pour ton permis !", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Inès\", \"text\": \"bravo pour ton permis !\"}}"}
+{"id": 48, "prompt": "Let Carlos know: dinner is at mine", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Carlos\", \"text\": \"dinner is at mine\"}}"}
+{"id": 49, "prompt": "Dis à Malik : j'ai trouvé ton écharpe", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Malik\", \"text\": \"j'ai trouvé ton écharpe\"}}"}
+{"id": 50, "prompt": "Send this to Greta: can you feed the cat tonight?", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Greta\", \"text\": \"can you feed the cat tonight?\"}}"}
+{"id": 51, "prompt": "sms à Paul : le code est 4512", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Paul\", \"text\": \"le code est 4512\"}}"}
+{"id": 52, "prompt": "Tell Yuki: happy new year", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Yuki\", \"text\": \"happy new year\"}}"}
+{"id": 53, "prompt": "Un message pour Clara : je pars dans 10 minutes", "history": [], "cat": "message", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Clara\", \"text\": \"je pars dans 10 minutes\"}}"}
+{"id": 54, "prompt": "We're out of oat milk, put it on the shopping list", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"oat milk\"}}"}
+{"id": 55, "prompt": "Ajoute lessive à la liste de courses", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"lessive\"}}"}
+{"id": 56, "prompt": "Add renew my passport to my to-do list", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"todo\", \"item\": \"renew my passport\"}}"}
+{"id": 57, "prompt": "Mets rendre les livres dans mes tâches", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"todo\", \"item\": \"rendre les livres\"}}"}
+{"id": 58, "prompt": "shopping list: cherry tomatoes", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"cherry tomatoes\"}}"}
+{"id": 59, "prompt": "Liste de courses : papier cuisson", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"papier cuisson\"}}"}
+{"id": 60, "prompt": "To do: water the plants", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"todo\", \"item\": \"water the plants\"}}"}
+{"id": 61, "prompt": "À faire : réserver le dentiste", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"todo\", \"item\": \"réserver le dentiste\"}}"}
+{"id": 62, "prompt": "Note olive oil for the supermarket", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"olive oil\"}}"}
+{"id": 63, "prompt": "Rajoute piles AA aux courses", "history": [], "cat": "list", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"piles AA\"}}"}
+{"id": 64, "prompt": "Kitchen lights off please", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"kitchen\", \"percent\": 0}}"}
+{"id": 65, "prompt": "Allume le salon à fond", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"living room\", \"percent\": 100}}"}
+{"id": 66, "prompt": "Dim the bedroom to 20 percent", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"bedroom\", \"percent\": 20}}"}
+{"id": 67, "prompt": "Mets la salle de bain à 60 %", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"bathroom\", \"percent\": 60}}"}
+{"id": 68, "prompt": "Half brightness in the living room", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"living room\", \"percent\": 50}}"}
+{"id": 69, "prompt": "Coupe la lumière du bureau", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"office\", \"percent\": 0}}"}
+{"id": 70, "prompt": "Turn the hallway all the way up", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"hallway\", \"percent\": 100}}"}
+{"id": 71, "prompt": "La cuisine à moitié, s'il te plaît", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"kitchen\", \"percent\": 50}}"}
+{"id": 72, "prompt": "Bathroom at 35", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"bathroom\", \"percent\": 35}}"}
+{"id": 73, "prompt": "Tamise la chambre à 15 pour cent", "history": [], "cat": "light", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"bedroom\", \"percent\": 15}}"}
+{"id": 74, "prompt": "Who painted the Mona Lisa?", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 75, "prompt": "Merci, c'est parfait !", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 76, "prompt": "Tell me a joke about penguins", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 77, "prompt": "Tu penses quoi des chats ?", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 78, "prompt": "Book me a table for four at an Italian place", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 79, "prompt": "Traduis « bonne nuit » en italien", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 80, "prompt": "Good evening, how are you doing?", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 81, "prompt": "Joue du jazz", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 82, "prompt": "What is the capital of Peru", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 83, "prompt": "Commande-moi un taxi pour la gare", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 84, "prompt": "How many legs does a spider have?", "history": [], "cat": "none", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 85, "prompt": "Timer for 10 minutes, no wait, 15", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 15}}"}
+{"id": 86, "prompt": "Réveil à 7h, euh non, 7h30", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"07:30\"}}"}
+{"id": 87, "prompt": "Weather in Rome, sorry, I mean Naples, tomorrow", "history": [], "cat": "correction", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Naples\", \"day\": \"tomorrow\"}}"}
+{"id": 88, "prompt": "Convertis 40, non 60 euros en dollars", "history": [], "cat": "correction", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 60, \"from\": \"EUR\", \"to\": \"USD\"}}"}
+{"id": 89, "prompt": "Kitchen at 80%, actually make that 40", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"kitchen\", \"percent\": 40}}"}
+{"id": 90, "prompt": "Ajoute du beurre aux courses, non pardon, plutôt de la margarine", "history": [], "cat": "correction", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"margarine\"}}"}
+{"id": 91, "prompt": "Wake me at six. Hmm, better at half past six in the morning", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"06:30\"}}"}
+{"id": 92, "prompt": "Il pleut à Nantes jeudi ? Enfin vendredi, je pars vendredi", "history": [], "cat": "correction", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Nantes\", \"day\": \"friday\"}}"}
+{"id": 93, "prompt": "Text Ben, no, text Anna: I'm at the door", "history": [], "cat": "correction", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Anna\", \"text\": \"I'm at the door\"}}"}
+{"id": 94, "prompt": "Une demi-heure de minuteur... non, une heure entière", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 60}}"}
+{"id": 95, "prompt": "Turn off the office light, oh and I meant the bedroom, not the office", "history": [], "cat": "correction", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"bedroom\", \"percent\": 0}}"}
+{"id": 96, "prompt": "My sister lands in Dublin on Saturday and she always forgets a raincoat, so what will the weather be?", "history": [], "cat": "detour", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Dublin\", \"day\": \"saturday\"}}"}
+{"id": 97, "prompt": "J'ai promis des crêpes aux enfants, la pâte doit reposer 50 minutes, tu me dis quand c'est bon ?", "history": [], "cat": "detour", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 50}}"}
+{"id": 98, "prompt": "Big day tomorrow, interview and all, I really can't oversleep, so 6:10 in the morning it is", "history": [], "cat": "detour", "reference": "{\"tool\": \"set_alarm\", \"arguments\": {\"time\": \"06:10\"}}"}
+{"id": 99, "prompt": "Au marché de Londres un vendeur me demande 35 livres pour une lampe, ça fait combien en euros ?", "history": [], "cat": "detour", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 35, \"from\": \"GBP\", \"to\": \"EUR\"}}"}
+{"id": 100, "prompt": "I'm already in bed and I can see that the hallway light is still on, could you switch it off for me", "history": [], "cat": "detour", "reference": "{\"tool\": \"set_light\", \"arguments\": {\"room\": \"hallway\", \"percent\": 0}}"}
+{"id": 101, "prompt": "Le frigo est vide, on a mangé tous les yaourts hier soir. Mets yaourts sur la liste de courses", "history": [], "cat": "detour", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"shopping\", \"item\": \"yaourts\"}}"}
+{"id": 102, "prompt": "I keep forgetting it every single week, so please put call the bank on my to-do list", "history": [], "cat": "detour", "reference": "{\"tool\": \"add_to_list\", \"arguments\": {\"list\": \"todo\", \"item\": \"call the bank\"}}"}
+{"id": 103, "prompt": "Je suis coincé dans les bouchons depuis une heure, écris à Nadia : commencez sans moi", "history": [], "cat": "detour", "reference": "{\"tool\": \"send_message\", \"arguments\": {\"to\": \"Nadia\", \"text\": \"commencez sans moi\"}}"}
+{"id": 104, "prompt": "We got back from holiday with 7000 yen in coins, is that worth anything in euros?", "history": [], "cat": "detour", "reference": "{\"tool\": \"convert_money\", \"arguments\": {\"amount\": 7000, \"from\": \"JPY\", \"to\": \"EUR\"}}"}
+{"id": 105, "prompt": "On fête les 40 ans de Julie à Bordeaux dimanche, dans le jardin. Il va faire quel temps ?", "history": [], "cat": "detour", "reference": "{\"tool\": \"get_weather\", \"arguments\": {\"city\": \"Bordeaux\", \"day\": \"sunday\"}}"}
+{"id": 106, "prompt": "There are 4 of us and the lasagna takes 55 minutes in the oven, so tell me when it's done", "history": [], "cat": "detour", "reference": "{\"tool\": \"set_timer\", \"arguments\": {\"minutes\": 55}}"}
+{"id": 107, "prompt": "How do alarm clocks work?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 108, "prompt": "Quelle est la monnaie du Japon ?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 109, "prompt": "Why does rain smell so good?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 110, "prompt": "J'ai dormi 20 minutes seulement cette nuit", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 111, "prompt": "My living room is 30 square metres", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 112, "prompt": "Combien de minutes y a-t-il dans une journée ?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 113, "prompt": "Who invented the light bulb?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 114, "prompt": "Il a plu à Rennes toute la semaine dernière, quelle tristesse", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 115, "prompt": "I already bought the milk, thanks", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 116, "prompt": "Paul m'a envoyé un message bizarre hier", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 117, "prompt": "I spent 80 euros on shoes, I regret nothing", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 118, "prompt": "Raconte-moi l'histoire du premier réveil à 6h du matin de Napoléon", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 119, "prompt": "What's a good to-do list app?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}
+{"id": 120, "prompt": "Le salon de l'agriculture, c'est en février ?", "history": [], "cat": "trap", "reference": "{\"tool\": \"no_tool\", \"arguments\": {}}"}

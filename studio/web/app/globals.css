@@ -4,4 +4,7 @@
 @import "@fontsource-variable/geist-mono";
 @import "../theme/tokens.css";
 @import "../theme/studio.css";
+@import "../theme/mark.css";
+@import "../theme/saphira.css";
+@import "../theme/inside.css";
 @import "../theme/additions.css";

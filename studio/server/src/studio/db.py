@@ -74,6 +74,36 @@ CREATE TABLE IF NOT EXISTS questions (
     read TEXT NOT NULL, model TEXT NOT NULL, cost_usd REAL NOT NULL, created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS talks (id TEXT PRIMARY KEY, project TEXT NOT NULL, created_at TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS turns (
+    id TEXT PRIMARY KEY, talk_id TEXT NOT NULL REFERENCES talks (id), question TEXT NOT NULL,
+    about TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open', 'done', 'failed', 'stopped')),
+    stop_requested INTEGER NOT NULL DEFAULT 0, looked TEXT NOT NULL DEFAULT '[]',
+    answer TEXT NOT NULL DEFAULT 'null',
+    button TEXT NOT NULL DEFAULT 'null', notes TEXT NOT NULL DEFAULT '[]', sent TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, cost_usd REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL, ended_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS traces (
+    id TEXT PRIMARY KEY, files TEXT NOT NULL, words TEXT NOT NULL, project TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS versions (
+    project TEXT NOT NULL, number INTEGER NOT NULL, pipeline_id TEXT NOT NULL REFERENCES pipelines (id),
+    loop INTEGER NOT NULL, PRIMARY KEY (project, number), UNIQUE (pipeline_id, loop)
+);
+
+CREATE TABLE IF NOT EXISTS insides (
+    pipeline_id TEXT NOT NULL REFERENCES pipelines (id), loop INTEGER NOT NULL, model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, cost TEXT,
+    seconds_left REAL, created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (pipeline_id, loop)
+);
+
 CREATE TABLE IF NOT EXISTS ledger (
     id TEXT PRIMARY KEY,
     account TEXT NOT NULL CHECK (account IN ('modal', 'mac', 'fake', 'claude', 'stand-in')),
@@ -136,6 +166,10 @@ def _complete_old_runs(connection: sqlite3.Connection) -> None:
             """UPDATE pipelines SET config = json_set(config, '$.score_tests', json('true'))
                WHERE json_extract(config, '$.score_tests') IS NULL"""
         )
+        connection.execute(
+            """UPDATE pipelines SET config = json_set(config, '$.keep_weights', json('false'))
+               WHERE json_extract(config, '$.keep_weights') IS NULL"""
+        )
         _complete_old_memory(connection)
         for table, column in columns:
             rows = connection.execute(
@@ -157,12 +191,55 @@ def _complete_old_measurements(connection: sqlite3.Connection) -> None:
         connection.execute("ALTER TABLE measurements ADD COLUMN rule INTEGER NOT NULL DEFAULT 1")
 
 
+def _complete_old_examples(connection: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(examples)").fetchall()}
+    for name, usual in (("history", "'[]'"), ("conversation", "''")):
+        if name not in columns:
+            connection.execute(f"ALTER TABLE examples ADD COLUMN {name} TEXT NOT NULL DEFAULT {usual}")
+
+
+def _keep_old_questions(connection: sqlite3.Connection) -> None:
+    """The questions asked before Saphira become conversations of one turn. Their table stays as it was."""
+    with transaction(connection):
+        connection.execute(
+            """INSERT INTO talks SELECT id, project, created_at FROM questions
+               WHERE id NOT IN (SELECT id FROM talks)"""
+        )
+        connection.execute(
+            """INSERT INTO turns (id, talk_id, question, about, status, answer, button, sent, model, cost_usd,
+                                  created_at, ended_at)
+               SELECT id, id, question, '{}', 'done',
+                      json_object('lead', '', 'text', answer, 'rows', json('[]'), 'next', json('[]')),
+                      button, read, model, cost_usd, created_at, created_at
+               FROM questions WHERE id NOT IN (SELECT id FROM turns)"""
+        )
+
+
+def number_versions(connection: sqlite3.Connection) -> None:
+    """Gives the next number to each trained version that has none, the oldest first. A number never changes,
+    even when a run made earlier is brought in later."""
+    connection.execute(
+        """INSERT INTO versions (project, number, pipeline_id, loop)
+           SELECT p.project,
+                  (SELECT COALESCE(MAX(v.number), 0) FROM versions v WHERE v.project = p.project)
+                  + ROW_NUMBER() OVER (PARTITION BY p.project ORDER BY s.ended_at, s.pipeline_id, s.loop),
+                  s.pipeline_id, s.loop
+           FROM steps s JOIN pipelines p ON p.id = s.pipeline_id
+           WHERE s.name = 'train' AND s.status = 'done' AND NOT EXISTS (
+               SELECT 1 FROM versions v WHERE v.pipeline_id = s.pipeline_id AND v.loop = s.loop)"""
+    )
+
+
 def initialise(path: Path) -> None:
     connection = connect(path)
     try:
         connection.executescript(SCHEMA)
         _complete_old_measurements(connection)
+        _complete_old_examples(connection)
         _complete_old_runs(connection)
+        _keep_old_questions(connection)
+        with transaction(connection):
+            number_versions(connection)
     finally:
         connection.close()
     path.chmod(0o600)

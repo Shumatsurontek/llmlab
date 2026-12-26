@@ -1,20 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { AlertDialog, Slot } from "radix-ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { hasWords, pieces } from "@/lib/emoji";
-import { percent } from "@/lib/format";
+import { count as countOf, percent } from "@/lib/format";
+import { useCase } from "@/lib/use-case";
 
 type Children = { children?: React.ReactNode };
 
 /** The sentence that states the result, what stands behind it, and a few facts at the right. */
-export function Answer({ title, children, facts }: Children & { title: string; facts?: [string, string][] }) {
+export function Answer({ title, children, facts, action }: Children & { title: string; facts?: [string, string][]; action?: React.ReactNode }) {
   return (
     <section className="answer">
       <div aria-live="polite"><h2>{title}</h2>{children && <p>{children}</p>}</div>
       {facts && <dl className="top-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
+      {action && <div className="act">{action}</div>}
     </section>
   );
 }
@@ -103,9 +105,41 @@ export function Tabs({ label, value, options, onChange }: Chooser) {
     </div>
   );
 }
-export function Switch({ label, value, options, onChange }: Chooser) {
+/** The pages of one place. */
+export const Places = ({ label, value, options }: { label: string; value: string; options: { value: string; label: string; href: string }[] }) => (
+  <nav className="tabs" aria-label={label}>
+    {options.map((option) => <Link key={option.value} className="tab" href={option.href} aria-current={option.value === value ? "page" : undefined}>{option.label}</Link>)}
+  </nav>
+);
+/** Parts that follow each other, each with its own address. Those before the open one are done, and all of them once none is open. */
+export function Parts({ label, value, options, hrefOf }: Omit<Chooser, "onChange"> & { hrefOf: (value: string) => string }) {
+  const open = options.findIndex((option) => option.value === value);
+  const at = open < 0 ? options.length : open;
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { box.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [value]);
   return (
-    <div className="switch" role="group" aria-label={label}>
+    <nav ref={box} className="tabs steps" aria-label={label}>
+      {options.map((option, index) => <Link key={option.value} className="tab" href={hrefOf(option.value)} aria-current={index === at ? "step" : undefined}>{index < at && <Check size={14} aria-hidden />}{option.label}</Link>)}
+    </nav>
+  );
+}
+export type Pick = { value: string; label: string; note?: string; count?: number; off?: boolean };
+export function Choices({ label, value, options, onChange }: { label: string; value: string; options: Pick[]; onChange: (value: string) => void }) {
+  return (
+    <div className="choices" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <label key={option.value}>
+          <input className="radio" type="radio" name={label} value={option.value} checked={option.value === value} disabled={option.off} onChange={() => onChange(option.value)} />
+          <span>{option.label}{option.note && <small>{option.note}</small>}</span>
+          <span className="num quiet">{option.count !== undefined && countOf(option.count)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+export function Switch({ id, label, value, options, onChange }: Chooser & { id?: string }) {
+  return (
+    <div id={id} className="switch" role="group" aria-label={label}>
       {options.map((option) => <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)}>{option.label}</button>)}
     </div>
   );
@@ -139,6 +173,7 @@ export { Picker };
 export const Settings = ({ children }: Children) => <div className="settings">{children}</div>;
 type Input = Omit<React.ComponentProps<"input">, "className">;
 export const Field = ({ label, ...props }: Input & { label: string }) => <label className="labelled">{label}<input className="field" {...props} /></label>;
+export const Area = ({ label, ...props }: Omit<React.ComponentProps<"textarea">, "className"> & { label: string }) => <label className="labelled">{label}<textarea className="field" {...props} /></label>;
 export const PlainField = (props: Input & { "aria-label": string }) => <input className="field" {...props} />;
 export const Search = (props: Input & { "aria-label": string }) => <input className="field search" type="search" {...props} />;
 
@@ -157,15 +192,15 @@ function TableBox({ label, top, children }: Children & { label: string; top?: bo
 }
 
 /** `width` in pixels, or any CSS width. One column has none and takes the rest. `least` is the smallest readable table. */
-export type Column = { label: React.ReactNode; name?: string; width?: number | string; narrow?: number; end?: boolean };
-export function Table({ label, columns, pick, tall, top, talk, least = 720, children }: Children & {
-  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; least?: number;
+export type Column = { label: React.ReactNode; name?: string; width?: number | string; narrow?: number; end?: boolean; now?: boolean };
+export function Table({ label, columns, pick, tall, top, talk, answers, least = 720, children }: Children & {
+  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; answers?: boolean; least?: number;
 }) {
   return (
     <TableBox label={label} top={top}>
-      <table className={pick ? "table pick" : "table"} data-tall={tall} data-talk={talk} aria-label={label} style={{ "--table-least": `${least}px` } as React.CSSProperties} onKeyDown={pick ? (event) => arrows(event, "td:first-child :is(button, a)", false) : undefined}>
+      <table className={["table", pick && "pick", answers && "answers"].filter(Boolean).join(" ")} data-tall={tall} data-talk={talk} aria-label={label} style={{ "--table-least": `${least}px` } as React.CSSProperties} onKeyDown={pick ? (event) => arrows(event, "td:first-child :is(button, a)", false) : undefined}>
         <colgroup>{columns.map((column, index) => <col key={index} data-fits={column.narrow !== undefined} style={column.narrow === undefined ? { width: column.width } : ({ "--wide": `${column.width}px`, "--narrow": `${column.narrow}px` } as React.CSSProperties)} />)}</colgroup>
-        <thead><tr>{columns.map((column, index) => <th key={index} scope="col" className={column.end ? "end" : undefined}>{column.name ? <><span className="sr-only">{column.name}</span><span aria-hidden="true">{column.label}</span></> : column.label}</th>)}</tr></thead>
+        <thead><tr>{columns.map((column, index) => <th key={index} scope="col" className={column.end ? "end" : column.now ? "now" : undefined}>{column.name ? <><span className="sr-only">{column.name}</span><span aria-hidden="true">{column.label}</span></> : column.label}</th>)}</tr></thead>
         <tbody>{children}</tbody>
       </table>
     </TableBox>
@@ -175,10 +210,10 @@ export const Row = ({ selected, total, aside, onPoint, children }: Children & { 
   <tr aria-selected={selected} data-total={total} data-aside={aside} onPointerDown={onPoint}>{children}</tr>
 );
 /** `tip` shows the whole text when the cell cuts it. `onPick` repeats the choice of the first cell, for a cell whose content covers it. */
-export function Cell({ end, num, tone, strong, wrap, tip, always, span, onPick, children }: Children & {
-  end?: boolean; wrap?: boolean; onPick?: () => void; num?: boolean; tone?: "quiet" | "soft" | "right"; strong?: boolean; tip?: string; always?: boolean; span?: number;
+export function Cell({ end, num, now, tone, strong, wrap, tip, always, span, onPick, children }: Children & {
+  end?: boolean; now?: boolean; wrap?: boolean; onPick?: () => void; num?: boolean; tone?: "quiet" | "soft" | "right"; strong?: boolean; tip?: string; always?: boolean; span?: number;
 }) {
-  const look = [end && "end", num && "num", tone, strong && "strong", wrap && "wrap"].filter(Boolean).join(" ");
+  const look = [end && "end", num && "num", now && "now", tone, strong && "strong", wrap && "wrap"].filter(Boolean).join(" ");
   return <td className={look || undefined} data-tip={tip} data-tip-always={always} colSpan={span} data-picks={onPick ? true : undefined} onClick={onPick}>{children}</td>;
 }
 export const NoRow = ({ span, children }: Children & { span: number }) => <tr><td className="none" colSpan={span}>{children}</td></tr>;
@@ -203,10 +238,11 @@ export function RadioCell({ group, value, checked, disabled, note, onPick, child
 
 export const Emojis = ({ text }: { text: string }) => pieces(text).map((piece, index) => <Fragment key={index}>{piece.dark ? <span className="dark-emoji">{piece.text}</span> : piece.text}</Fragment>);
 
-/** An answer in emoji, or in quiet text as soon as it holds a word. */
+/** An answer in emoji, or in quiet text as soon as it holds a word. Other use cases answer in words. */
 export function Reply({ children }: { children: string }) {
+  const { short } = useCase();
   if (!children) return <span className="quiet">Empty answer</span>;
-  return <span className={hasWords(children) ? "quiet" : "emoji"}><Emojis text={children} /></span>;
+  return <span className={!short ? undefined : hasWords(children) ? "quiet" : "emoji"}><Emojis text={children} /></span>;
 }
 export const BubbleCell = ({ children }: { children: string }) => <Cell tip={children}><span className="bubble"><Emojis text={children} /></span></Cell>;
 export const Turning = () => <span className="mark-turn" aria-hidden />;

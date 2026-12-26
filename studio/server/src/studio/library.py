@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
+import threading
 from pathlib import Path
 
-from studio import catalogue, chat, examples, measure
+from studio import catalogue, chat, examples, measure, model_file, pilot
 from studio.config import Paths
 from studio.db import dumps
 from studio.errors import Refused, StudioError
@@ -14,6 +16,7 @@ from studio.projects import Project, Test, load_project
 from studio.settings import STARTING_SETTINGS
 
 ASIDE = "aside"
+REWRITING = threading.Lock()
 
 
 def outputs(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> dict[str, dict]:
@@ -34,20 +37,48 @@ def _scoring(connection: sqlite3.Connection) -> set[tuple[str, int]]:
     return {(row["pipeline_id"], row["loop"]) for row in rows}
 
 
+def _full_weights(paths: Paths, pipeline_id: str, loop: int, settings: dict) -> Path | None:
+    """The weights that a full fine-tuning kept. They weigh as much as the model, unlike an add-on."""
+    folder = paths.run_dir(pipeline_id, loop) / "adapter"
+    whole = catalogue.method(settings["method"]).whole_model
+    return folder if whole and folder.is_dir() else None
+
+
+def _bytes_in(folder: Path | None) -> int:
+    return 0 if folder is None else sum(path.stat().st_size for path in folder.iterdir())
+
+
+def _file(exported: dict) -> dict:
+    """The model file as it is on this Mac now. The prompt is read in the file itself. A damaged file says so
+    on its own version, and leaves the scores of the others readable."""
+    path = Path(exported["path"]) if exported.get("path") else None
+    if path is None or not path.is_file():
+        return {
+            "bytes": exported.get("bytes"),
+            "on_this_mac": False,
+            "prompt_in_file": None,
+            "file_problem": "",
+        }
+    found = {"bytes": path.stat().st_size, "on_this_mac": True}
+    try:
+        return found | {"prompt_in_file": model_file.carried_prompt(path), "file_problem": ""}
+    except StudioError as error:
+        return found | {"prompt_in_file": None, "file_problem": str(error)}
+
+
 def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> list[dict]:
     """Every trained model with where it comes from, newest first."""
     rows = connection.execute(
-        """SELECT s.pipeline_id, s.loop, s.ended_at, s.seconds, p.config FROM steps s
-           JOIN pipelines p ON p.id = s.pipeline_id
-           WHERE s.name = 'train' AND s.status = 'done' AND p.project = ? ORDER BY s.ended_at DESC""",
+        """SELECT v.number, s.pipeline_id, s.loop, s.ended_at, s.seconds, p.config FROM versions v
+           JOIN steps s ON s.pipeline_id = v.pipeline_id AND s.loop = v.loop AND s.name = 'train'
+           JOIN pipelines p ON p.id = v.pipeline_id WHERE v.project = ? ORDER BY v.number DESC""",
         (project.id,),
     ).fetchall()
-    versions, scoring = len(rows), _scoring(connection)
+    scoring = _scoring(connection)
     found = []
-    for index, row in enumerate(rows):
+    for row in rows:
         steps = outputs(connection, row["pipeline_id"], row["loop"])
         trained, data, exported = steps["train"], steps["approve"], steps.get("export", {})
-        path = exported.get("path")
         settings = steps["price"]["settings"]
         cost = connection.execute(
             """SELECT COALESCE(SUM(CASE WHEN account IN ('modal', 'fake') THEN spent_usd END), 0) AS gpu,
@@ -60,7 +91,7 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
             checked = None
         found.append(
             {
-                "version": versions - index,
+                "version": row["number"],
                 "pipeline_id": row["pipeline_id"],
                 "loop": row["loop"],
                 "trained_at": row["ended_at"],
@@ -76,8 +107,8 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
                 "steps": trained["steps"],
                 "peak_memory_gb": trained.get("peak_memory_gb"),
                 "aside": None if checked is None else _on_aside(checked, project),
-                "bytes": exported.get("bytes"),
-                "on_this_mac": bool(path) and Path(path).is_file(),
+                **_file(exported),
+                "weights_bytes": _bytes_in(_full_weights(paths, row["pipeline_id"], row["loop"], settings)),
                 "state": "scored"
                 if steps.get("score", {}).get("tests")
                 else "scored aside"
@@ -234,19 +265,48 @@ def versions(
     }
 
 
-def delete_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> dict:
-    """Deletes the model file. Its scores, data and settings stay, so the history remains readable."""
+def _idle_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> Path:
     path = paths.run_dir(pipeline_id, loop) / "model.gguf"
     busy = connection.execute(
         "SELECT 1 FROM pipelines WHERE id = ? AND status = 'running' AND loop = ?", (pipeline_id, loop)
     ).fetchone()
     if busy is not None:
-        raise Refused("This run is still working. Stop it before deleting its model.")
+        raise Refused("This run is still working with its model. Stop it, or wait for its end.")
     if not path.is_file():
         raise StudioError("This model is not on this Mac")
+    return path
+
+
+def add_prompt(
+    connection: sqlite3.Connection, paths: Paths, project: Project, pipeline_id: str, loop: int
+) -> dict:
+    """Puts the project's system prompt in a model file made before the studio did it. Same weights."""
+    if not REWRITING.acquire(blocking=False):
+        raise Refused("Another model file is being written. Wait for it.")
+    try:
+        path = _idle_model(connection, paths, pipeline_id, loop)
+        chat.POOL.close(path)
+        return {"bytes": model_file.add_prompt(path, project.training_prompt)}
+    finally:
+        REWRITING.release()
+
+
+def delete_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> dict:
+    """Deletes the model file, and the weights of a full fine-tuning if they were kept. Its scores, data and
+    settings stay, so the history remains readable."""
+    path = _idle_model(connection, paths, pipeline_id, loop)
+    if connection.execute(
+        "SELECT 1 FROM insides WHERE pipeline_id = ? AND loop = ? AND status IN ('waiting', 'running')",
+        (pipeline_id, loop),
+    ).fetchone():
+        raise Refused("This version is being measured. Stop the measure, or wait for its end.")
     chat.POOL.close(path)
-    size = path.stat().st_size
+    settings = outputs(connection, pipeline_id, loop)["price"]["settings"]
+    weights = _full_weights(paths, pipeline_id, loop, settings)
+    size = path.stat().st_size + _bytes_in(weights)
     path.unlink()
+    if weights is not None:
+        shutil.rmtree(weights)
     return {"freed_bytes": size}
 
 
@@ -299,7 +359,7 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
             lines.append(
                 {
                     "kind": name,
-                    "label": measure.LABELS[name],
+                    "label": measure.label(project, name),
                     "model": model,
                     "bytes": base.stat().st_size if base.is_file() else None,
                     "train_job": "",
@@ -371,7 +431,7 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
         "columns": project.metric_columns,
         "rule": project.score_rule,
         "correction": project.correction,
-        "judge": next(iter(judges), project.judge.name),
+        "judge": next(iter(judges), measure.reader_name(project)),
         "prompts": {name: _recipe(project, name) for name in measure.BASELINES},
         "tests": [
             {
@@ -392,13 +452,13 @@ def measurement(connection: sqlite3.Connection, paths: Paths, key: str) -> dict:
     entry = measure.find(connection, key)
     if entry is None:
         raise StudioError("There is no such measurement")
-    project = load_project(paths.projects, entry["project"])
+    project = load_project(paths.holding(entry["project"]), entry["project"])
     test = next((test for test in project.tests if test.id == entry["test"]), None)
     if test is None:
         raise StudioError("This measurement has no answers to read")
     return {
         **{name: entry[name] for name in ("key", "model", "variant", "test", "judge", "metrics", "seconds")},
-        "label": measure.LABELS.get(entry["variant"], measure.REFERENCE_LABEL),
+        "label": measure.label(project, entry["variant"]),
         "pipeline_id": entry["pipeline_id"],
         "loop": entry["loop"],
         "old_rule": entry["rule"] != project.rule_version,
@@ -418,6 +478,29 @@ def against(connection: sqlite3.Connection, key: str, other: str) -> dict:
     return measure.versus(ours["answers"], theirs["answers"])
 
 
+def _gaps(compared: dict) -> list[pilot.Gap]:
+    """The comparisons that a diagnosis talks about, the main test first."""
+    general, versus = compared["general"], measure.general_gap(compared["general"])
+    tests = sorted(compared["tests"], key=lambda test: test["id"] != compared["main_test"])
+    return [
+        *(
+            pilot.Gap(
+                named=(test["name"].lower(), *(["main test"] if test["id"] == compared["main_test"] else [])),
+                certain=test["versus"]["certain"],
+                fact=f"{test['name']}, against the best prompt. "
+                f"{measure.verdict(test['versus']['gain'], certain=test['versus']['certain'])}.",
+            )
+            for test in tests
+        ),
+        pilot.Gap(
+            named=("general", "other abilities"),
+            certain=versus["certain"],
+            fact=f"General questions, {general['original']:.0%} then {general['trained']:.0%}. "
+            f"{measure.verdict(**versus)}.",
+        ),
+    ]
+
+
 def corrections(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> list[str]:
     """What a stored proposal was told and the studio now measures or judges differently."""
     steps = outputs(connection, pipeline_id, loop)
@@ -426,6 +509,13 @@ def corrections(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, 
     aside, main = steps["score"]["validation"], steps["score"]["main_metric"]
     pipeline = connection.execute("SELECT config FROM pipelines WHERE id = ?", (pipeline_id,)).fetchone()
     model, compared, found = json.loads(pipeline["config"])["model"], steps["compare"], []
+    said = steps["propose"].get("diagnosis")
+    gaps = _gaps({**compared, **compared.get("before", {})})
+    if said:
+        found += [
+            f"Claude's text says something else than the measures. {fact}"
+            for fact in pilot.overclaims(said, gaps, start=gaps[0])
+        ]
     told = compared["general"]
     today = [
         measure.find(connection, measure.general_key(paths.projects, model=model, train_job=job))
@@ -521,7 +611,7 @@ def data(connection: sqlite3.Connection, project: Project) -> dict:
                         "prompt": row["prompt"],
                         "history": row.get("history", []),
                         "kind": project.categories[row["cat"]],
-                        "meaning": row["meaning"],
+                        "meaning": row.get("meaning", ""),
                         "reference": row.get("reference", ""),
                     }
                     for row in test.rows
@@ -546,5 +636,8 @@ def data_version(connection: sqlite3.Connection, project: Project, version: int)
             for name in ("version", "sha", "train", "validation", "approved_by_person", "created_at")
         },
         "summary": json.loads(row["summary"]),
-        "rows": [{**entry, "validation": examples.is_validation(entry["question"])} for entry in kept],
+        "rows": [
+            {**entry, "validation": examples.is_validation(entry["question"], entry.get("conversation", ""))}
+            for entry in kept
+        ],
     }

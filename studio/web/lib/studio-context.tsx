@@ -1,24 +1,40 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { get, messageOf, STUDIO_OFF } from "./api";
-import type { Benchmark, Studio } from "./types";
+import type { Benchmark, PipelineSummary, Project, Studio } from "./types";
 
 type Read = { data: Benchmark | null; error: string };
-type Shared = { studio: Studio | null; off: boolean; error: string; reload: () => Promise<void>; benchmark: Read };
+/** `studio.pipelines` holds the runs of the open use case. `elsewhere` holds a run in progress in another one. */
+type Shared = {
+  studio: Studio | null; project: Project | null; elsewhere: PipelineSummary | undefined; choose: (project: string) => void;
+  off: boolean; error: string; reload: () => Promise<void>; benchmark: Read;
+};
 
-const StudioContext = createContext<Shared>({ studio: null, off: false, error: "", reload: async () => {}, benchmark: { data: null, error: "" } });
+const NOTHING_READ: Read = { data: null, error: "" };
+const StudioContext = createContext<Shared>({ studio: null, project: null, elsewhere: undefined, choose: () => {}, off: false, error: "", reload: async () => {}, benchmark: NOTHING_READ });
 
 const RETRY_MS = 3_000;
 const WATCH_MS = 15_000;
+const CHOSEN = "studio-use-case";
+const inProgress = (run: PipelineSummary) => run.status === "running" || run.status === "waiting";
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
-  const [studio, setStudio] = useState<Studio | null>(null);
+  const [whole, setWhole] = useState<Studio | null>(null);
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
+  const [chosen, setChosen] = useState("");
+  const here = usePathname();
+  const choose = useCallback((id: string) => { localStorage.setItem(CHOSEN, id); setChosen(id); }, []);
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("project");
+    if (asked) choose(asked);
+    else setChosen((known) => known || (localStorage.getItem(CHOSEN) ?? ""));
+  }, [here, choose]);
   const reload = useCallback(async () => {
     try {
-      setStudio(await get<Studio>("/studio"));
+      setWhole(await get<Studio>("/studio"));
       setError("");
       setOff(false);
     } catch (problem) {
@@ -31,25 +47,29 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener(STUDIO_OFF, lost);
     return () => window.removeEventListener(STUDIO_OFF, lost);
   }, []);
-  const troubled = off || error !== "" || Boolean(studio?.trouble);
-  const working = studio?.pipelines.some((run) => run.status === "running") ?? false;
+  const troubled = off || error !== "" || Boolean(whole?.trouble);
+  const working = whole?.pipelines.some((run) => run.status === "running") ?? false;
   useEffect(() => {
     if (!troubled && !working) return;
     const timer = window.setInterval(() => void reload(), troubled ? RETRY_MS : WATCH_MS);
     return () => window.clearInterval(timer);
   }, [troubled, working, reload]);
-  const project = studio?.projects[0]?.id;
+
+  const project = whole?.projects.find((entry) => entry.id === chosen) ?? whole?.projects[0] ?? null;
+  const id = project?.id;
+  const studio = useMemo(() => whole && { ...whole, pipelines: whole.pipelines.filter((run) => run.project === id) }, [whole, id]);
+  const elsewhere = whole?.pipelines.find((run) => run.project !== id && inProgress(run));
   const moved = studio?.pipelines.map((run) => [run.id, run.status, run.loop, run.at, run.score].join()).join(" ");
-  const [benchmark, setBenchmark] = useState<Read>({ data: null, error: "" });
+  const [benchmark, setBenchmark] = useState<Read & { of: string }>({ ...NOTHING_READ, of: "" });
   useEffect(() => {
-    if (!project || off) return;
+    if (!id || off) return;
     let current = true;
-    get<Benchmark>(`/projects/${project}/benchmark`)
-      .then((data) => current && setBenchmark({ data, error: "" }))
-      .catch((problem) => current && setBenchmark((known) => ({ ...known, error: messageOf(problem) })));
+    get<Benchmark>(`/projects/${id}/benchmark`)
+      .then((data) => current && setBenchmark({ data, error: "", of: id }))
+      .catch((problem) => current && setBenchmark((known) => ({ data: known.of === id ? known.data : null, error: messageOf(problem), of: id })));
     return () => { current = false; };
-  }, [project, moved, off]);
-  return <StudioContext.Provider value={{ studio, off, error, reload, benchmark }}>{children}</StudioContext.Provider>;
+  }, [id, moved, off]);
+  return <StudioContext.Provider value={{ studio, project, elsewhere, choose, off, error, reload, benchmark: benchmark.of === id ? benchmark : NOTHING_READ }}>{children}</StudioContext.Provider>;
 }
 
 export const useStudio = () => useContext(StudioContext);
@@ -57,8 +77,5 @@ export const useStudio = () => useContext(StudioContext);
 export const useBenchmark = () => useContext(StudioContext).benchmark;
 
 const NO_TOPICS: Record<string, string> = {};
-/** The short name of each type of message in a project. */
-export function useTopics(project: string): Record<string, string> {
-  const { studio } = useStudio();
-  return studio?.projects.find((entry) => entry.id === project)?.topics ?? NO_TOPICS;
-}
+/** The short name of each type of message in the open use case. */
+export const useTopics = (): Record<string, string> => useContext(StudioContext).project?.topics ?? NO_TOPICS;

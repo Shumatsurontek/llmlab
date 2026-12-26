@@ -33,6 +33,21 @@ class Paths:
         """Answers and judgements that a stopped scoring has already finished."""
         return self.home / "scoring"
 
+    @property
+    def own_projects(self) -> Path:
+        """Use cases the person made. Those that come with the studio stay in `projects`."""
+        return self.home / "projects"
+
+    def holding(self, project_id: str) -> Path:
+        """The folder a use case is in. One that comes with the studio can't be hidden by another."""
+        built_in = (self.projects / project_id / "project.toml").is_file()
+        return self.projects if built_in else self.own_projects
+
+    @property
+    def traces(self) -> Path:
+        """Conversations the person dropped. They stay here until the person deletes them."""
+        return self.home / "traces"
+
     def base_gguf(self, model_id: str, revision: str) -> Path:
         return self.home / "models" / f"{model_id.split('/')[-1]}-{revision[:8]}-q8.gguf"
 
