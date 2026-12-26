@@ -12,8 +12,8 @@ from studio.db import dumps, transaction
 from studio.projects import Project, list_projects
 
 
-def bring_up_to_date(connection: sqlite3.Connection, projects: Path) -> None:
-    for project in list_projects(projects):
+def bring_up_to_date(connection: sqlite3.Connection, projects: Path, *own: Path) -> None:
+    for project in list_projects(projects, *own):
         with transaction(connection):
             for test in project.tests:
                 _measurements(connection, project, test)

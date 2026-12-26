@@ -13,6 +13,7 @@ from studio.settings import STARTING_SETTINGS
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE, FakeTrainer
 
 from studio import engine
+from studio.projects import load_project
 
 PROJECTS = Path(__file__).parents[2] / "projects"
 MODEL = "LiquidAI/LFM3-1.7B"
@@ -63,6 +64,7 @@ def studio(paths, connection, trainer):
 class Studio:
     def __init__(self, paths, connection, trainer) -> None:
         self.paths, self.connection, self.trainer = paths, connection, trainer
+        self.project = load_project(paths.projects, "emoji")
 
     def create(
         self,
@@ -72,13 +74,15 @@ class Studio:
         writer: str = "stand-in",
         ceiling: float = 0.0,
         score_tests: bool = True,
+        keep_weights: bool = False,
         focus: str = "",
+        project: str = "emoji",
         **settings,
     ) -> str:
         return engine.create(
             self.connection,
             self.paths,
-            project_id="emoji",
+            project_id=project,
             trainer="fake",
             writer=writer,
             model=MODEL,
@@ -89,6 +93,7 @@ class Studio:
             claude_ceiling_usd=ceiling,
             settings=STARTING_SETTINGS.model_copy(update={"gpu": "L4", "batch_size": 16, **settings}),
             score_tests=score_tests,
+            keep_weights=keep_weights,
             focus=focus,
         )
 

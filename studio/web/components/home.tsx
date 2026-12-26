@@ -1,7 +1,9 @@
-import { Emojis } from "@/components/kit";
+import { Reply } from "@/components/kit";
 import { Glyph, type GlyphName } from "@/components/glyph";
+import { Squirrel } from "@/components/squirrel";
 import { Painting, useCurve } from "@/components/painting";
 import { percent } from "@/lib/format";
+import { useCase } from "@/lib/use-case";
 import type { BenchmarkLine } from "@/lib/types";
 
 type Children = { children?: React.ReactNode };
@@ -16,6 +18,7 @@ export function Painted({ version }: { version: BenchmarkLine }) {
 /** Without a version there is no painting, and the page closes the space it would take. */
 export const Way = ({ plain, title, action, children }: Children & { plain: boolean; title: string; action: React.ReactNode }) => (
   <section className="way" style={plain ? ({ "--painting": 0 } as React.CSSProperties) : undefined}>
+    <div className="sitting" aria-hidden><Squirrel size={92} /></div>
     <div className="way-head"><h1 className="headline" tabIndex={-1}>{title}</h1>{action}</div>
     {children}
   </section>
@@ -34,14 +37,17 @@ export const Work = ({ title, items }: { title: string; items: Done[] }) => (
 );
 
 type Line = { id: number; answer: string; question: string; kind: string };
-export const Samples = ({ title, lines }: { title: string; lines: Line[] }) => (
-  <>
-    <h2 className="doubts-title">{title}</h2>
-    <ul className="doubts">
-      {lines.map((line) => <li key={line.id}><span className="emoji"><Emojis text={line.answer} /></span><span data-tip={line.question}>{line.question}</span><span className="quiet">{line.kind}</span></li>)}
-    </ul>
-  </>
-);
+export function Samples({ title, lines }: { title: string; lines: Line[] }) {
+  const { short } = useCase();
+  return (
+    <>
+      <h2 className="doubts-title">{title}</h2>
+      <ul className="doubts">
+        {lines.map((line) => <li key={line.id} data-long={!short}><Reply>{line.answer}</Reply><span data-tip={line.question}>{line.question}</span><span className="quiet">{line.kind}</span></li>)}
+      </ul>
+    </>
+  );
+}
 
 export const Big = ({ value, children }: Children & { value: string }) => <p className="big num"><b>{value}</b><span className="quiet">{children}</span></p>;
 type Racer = { name: string; own: boolean; score: number; low: number; high: number; each: string };

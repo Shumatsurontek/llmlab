@@ -14,12 +14,12 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from studio import catalogue, claude_cli, gpu_job, ledger
+from studio import catalogue, claude_cli, gpu_job, inside, ledger
 from studio.checks import Checker
 from studio.config import Paths
-from studio.db import add_event, dumps, now, session, transaction
+from studio.db import add_event, dumps, now, number_versions, session, transaction
 from studio.errors import Refused, Skipped, Stopped, StudioError, Waiting
-from studio.examples import STAND_IN, unreviewed
+from studio.examples import STAND_IN, unchecked
 from studio.limits import (
     CLAUDE_EXAMPLES_PER_CALL,
     CLAUDE_MAX_CALLS_PER_BATCH,
@@ -35,6 +35,7 @@ from studio.steps import (
     STEP_NAMES,
     STEPS,
     Context,
+    affordable,
     claude_ceiling,
     make_plan,
     no_room,
@@ -128,13 +129,18 @@ def create(
     claude_ceiling_usd: float,
     settings: TrainSettings,
     score_tests: bool,
+    keep_weights: bool,
     focus: str,
 ) -> str:
-    project = load_project(paths.projects, project_id)
+    project = load_project(paths.holding(project_id), project_id)
     if focus and Checker(project).quotes_a_test(focus):
         raise Refused("What the examples should cover repeats a test message. Say it in other words.")
     catalogue.model(model)
     check_writer(writer, trainer)
+    if project.stays_here and new_examples:
+        raise Refused(
+            "These examples come from your traces. Nothing about them is sent to Claude to write more."
+        )
     if not 1 <= max_loops <= MAX_LOOPS:
         raise Refused(f"A run makes 1 to {MAX_LOOPS} versions")
     if not score_tests and max_loops > 1:
@@ -150,7 +156,7 @@ def create(
         writer=writer,
         writer_model=writer_model,
         pilot_model=pilot_model,
-        waiting=len(unreviewed(connection, project.id, writer=writer)),
+        waiting=unchecked(connection, project.id, writer=writer),
     )
     if abs(ceiling - claude_ceiling_usd) > 0.005:
         raise Refused(
@@ -161,6 +167,7 @@ def create(
         "model": model,
         "settings": settings.model_dump(),
         "score_tests": score_tests,
+        "keep_weights": keep_weights,
         "new_examples": new_examples,
         "focus": focus if new_examples else "",
         "writer_model": writer_model,
@@ -198,7 +205,7 @@ def context_for(
     return Context(
         connection=connection,
         paths=paths,
-        project=load_project(paths.projects, pipeline["project"]),
+        project=load_project(paths.holding(pipeline["project"]), pipeline["project"]),
         trainer=trainer,
         pipeline=pipeline,
         loop=pipeline["loop"],
@@ -265,45 +272,64 @@ def _check_room(connection: sqlite3.Connection) -> None:
 
 
 def next_version(connection: sqlite3.Connection, pipeline: dict) -> dict | None:
-    """The most Claude can use if the last proposal is accepted, or nothing when it can't be."""
+    """The last proposal as it can be accepted now, or nothing when it can't be. When Claude's limit no longer
+    pays for every example it asked for, the offer is the largest number that fits."""
     if pipeline["status"] != "done" or pipeline["loop"] >= MAX_LOOPS or not pipeline["config"]["score_tests"]:
         return None
-    outputs = connection.execute(
-        "SELECT outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'propose'",
+    step = connection.execute(
+        "SELECT status, outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'propose'",
         (pipeline["id"], pipeline["loop"]),
-    ).fetchone()["outputs"]
-    proposal = json.loads(outputs)
+    ).fetchone()
+    if step["status"] == "skipped":
+        return None
+    proposal = json.loads(step["outputs"])
     if proposal["action"] != "run":
         return None
-    ceiling = claude_ceiling(
-        new_examples=proposal["new_examples"],
-        max_loops=1,
+    account, asked = _claude_account(pipeline["writer"]), proposal["new_examples"]
+    count, worst = affordable(
+        connection,
+        wanted=asked,
+        left=ledger.claude_left(connection, account),
+        project=pipeline["project"],
         writer=pipeline["writer"],
         writer_model=pipeline["config"]["writer_model"],
         pilot_model=pipeline["config"]["pilot_model"],
-        waiting=len(unreviewed(connection, pipeline["project"], writer=pipeline["writer"])),
     )
-    refusal = ledger.claude_refusal(
-        connection, account=_claude_account(pipeline["writer"]), worst_usd=ceiling
-    )
-    return {"claude_usd": ceiling, "refusal": refusal}
+    refusal = ledger.claude_refusal(connection, account=account, worst_usd=worst)
+    if not refusal and count == 0 < asked and proposal["settings"] == proposal["previous"]:
+        refusal = (
+            "This proposal only adds new examples, and Claude's limit no longer pays for any. "
+            "You can still import your own."
+        )
+    return {"claude_usd": worst, "new_examples": count, "refusal": refusal}
 
 
-def accept(connection: sqlite3.Connection, pipeline_id: str, claude_usd: float) -> None:
+def accept(connection: sqlite3.Connection, pipeline_id: str, *, claude_usd: float, new_examples: int) -> None:
     """Adds the version that Claude proposed. The person still approves its examples and its price."""
     pipeline = get(connection, pipeline_id)
     offered = next_version(connection, pipeline)
     if offered is None:
         raise Refused("This run has no proposal left to accept")
     check_writer(pipeline["writer"], pipeline["trainer"])
-    if abs(offered["claude_usd"] - claude_usd) > 0.005:
-        raise Refused(f"Claude could now use ${offered['claude_usd']:.2f}. Check it again.")
+    if abs(offered["claude_usd"] - claude_usd) > 0.005 or offered["new_examples"] != new_examples:
+        raise Refused(
+            f"Claude can now write {offered['new_examples']} examples, for ${offered['claude_usd']:.2f} at "
+            "most. Check it again."
+        )
     if offered["refusal"]:
         raise Refused(offered["refusal"])
     account = _claude_account(pipeline["writer"])
     loops = range(1, pipeline["loop"] + 1)
     spent = sum(ledger.loop_spent(connection, pipeline_id, loop, (account,)) for loop in loops)
-    config = {**pipeline["config"], "claude_ceiling_usd": spent + offered["claude_usd"]}
+    accepted = {
+        **pipeline["config"].get("accepted_examples", {}),
+        str(pipeline["loop"] + 1): offered["new_examples"],
+    }
+    config = {
+        **pipeline["config"],
+        "claude_ceiling_usd": spent + offered["claude_usd"],
+        "accepted_examples": accepted,
+    }
     with transaction(connection):
         _check_room(connection)
         connection.execute(
@@ -443,6 +469,8 @@ def _end_step(
             step,
         ),
     )
+    if (step, status) == ("train", "done"):
+        number_versions(connection)
     add_event(connection, pipeline["id"], pipeline["loop"], step, "step", {"status": status, "error": error})
 
 
@@ -561,6 +589,11 @@ def _work_once(paths: Paths, trainer: Trainer) -> None:
         pipeline_id = next_running(connection, trainer.name)
         if pipeline_id is not None:
             advance(connection, paths, trainer, pipeline_id, lambda _: None)
+            return
+        asked = inside.next_asked(connection)
+        if asked is not None:
+            project = load_project(paths.holding(asked[2]), asked[2])
+            inside.work_one(connection, paths, trainer, project, asked)
 
 
 def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: Health) -> None:

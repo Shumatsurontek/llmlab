@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 import { Answer, Axis, CodeBlock, Fold, Cell, Bar, MessageCell, More, NoRow, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, PlotWait, ReplyCell, Row, Section, Switch, Table } from "@/components/kit";
+import { usePanel } from "@/components/saphira";
 import { count, lower, METHOD_NAMES, percent, perAnswer, plural, size, upper, usd } from "@/lib/format";
 import type { Baseline, Benchmark, BenchmarkLine, Measurement, Scoring, Versus } from "@/lib/types";
+import { useCase } from "@/lib/use-case";
 import { useLoaded } from "@/lib/use-loaded";
 import { gapOf, helpOf, scoreOf, verdictOf, withoutThinking } from "@/lib/verdict";
 
 const FIRST_ROWS = 10;
 const ROOMY_ROWS = 7;
 const WAITS: Record<Scoring, string> = { scoring: "Being scored", "scored aside": "Not on the tests yet", "not scored": "Not scored", scored: "Not scored on this test" };
-const PLOT_WIDTH = "clamp(200px, calc(100vw - 1000px), 400px)";
+const PLOT_WIDTH = "var(--range, clamp(200px, calc(100vw - 1000px), 400px))";
 type Side = "worse" | "better";
 
 export const idOf = (line: BenchmarkLine) => `${line.model} ${line.kind} ${line.train_job}`;
@@ -45,7 +47,7 @@ export function shortOf(data: Benchmark, line: BenchmarkLine, best: BenchmarkLin
 
 /** "the best prompt", or whose it is once versions come from several original models. */
 export function promptOf(data: Benchmark, model: string): string {
-  return severalIn(data) ? `${nameOf(model)}’s best prompt` : "the best prompt";
+  return severalIn(data) ? `the best prompt for ${nameOf(model)}` : "the best prompt";
 }
 
 /** The highest score of a test when it belongs to another original model: a lead over a weak model must not hide it. */
@@ -88,6 +90,7 @@ function Answers({ data, test, mine, rival, rivals, told, onRival }: {
   data: Benchmark; test: string; mine: BenchmarkLine; rival: BenchmarkLine; rivals: BenchmarkLine[]; told: boolean; onRival: (id: string) => void;
 }) {
   const [side, setSide] = useState<Side>("worse");
+  const useful = useCase();
   const [all, setAll] = useState(false);
   const own = useLoaded<Measurement>(`/measurements/${mine.tests[test]!.key}`);
   const other = useLoaded<Measurement>(`/measurements/${rival.tests[test]!.key}`);
@@ -109,13 +112,13 @@ function Answers({ data, test, mine, rival, rivals, told, onRival }: {
   return (
     <Section title={`${short(mine)}, message by message`} aside={<Bar><Picker label="Against" value={idOf(rival)} onChange={onRival} options={rivals.map((line) => ({ value: idOf(line), label: `Against ${lower(short(line))}` }))} /><Switch label="Which answers" value={side} onChange={(value) => { setSide(value as Side); setAll(false); }} options={[{ value: "worse", label: `${found.worse.length} worse` }, { value: "better", label: `${found.better.length} better` }]} /></Bar>}>
       {between.data && !told && <Note>{gapOf(short(mine), lower(short(rival)), between.data)}</Note>}
-      <Table label="Answers" least={900} columns={[{ label: "Message" }, { label: "Expected meaning", width: 216 }, { label: short(mine), width: 124 }, { label: loser === mine ? "Why it is wrong" : `Why ${lower(short(rival))} is wrong`, width: 248 }, { label: rival === best ? "Best prompt" : rival.label, width: 112 }]}>
+      <Table label="Answers" least={900} columns={[{ label: "Message" }, { label: useful.expected, ...useful.width(216) }, { label: short(mine), ...useful.width(124) }, { label: loser === mine ? "Why it is wrong" : `Why ${lower(short(rival))} is wrong`, width: useful.short ? 248 : 132 }, { label: rival === best ? "Best prompt" : rival.label, ...useful.width(112) }]}>
         {rows.slice(0, all ? rows.length : FIRST_ROWS).map(({ answer, theirs, index }) => {
           const reason = (loser === mine ? answer : theirs).reason;
           return (
             <Row key={index}>
               <MessageCell history={answer.history}>{answer.question}</MessageCell>
-              <Cell tone="quiet" tip={upper(answer.test_meaning)}>{upper(answer.test_meaning)}</Cell>
+              <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>
               <ReplyCell>{answer.answer}</ReplyCell>
               <Cell tone="quiet" tip={reason}>{reason}</Cell>
               <ReplyCell>{theirs.answer}</ReplyCell>
@@ -175,6 +178,8 @@ function OtherAbilities({ data, lines }: { data: Benchmark; lines: BenchmarkLine
 export function Results({ data, test, focus }: { data: Benchmark; test: string; focus?: string }) {
   const { lines, lead, best } = leadOf(data, test, focus);
   const [chosen, setChosen] = useState("");
+  const useful = useCase();
+  const extra = usePanel().open ? [] : data.columns;
   const [opponent, setOpponent] = useState("");
   const info = data.tests.find((entry) => entry.id === test)!;
   const scored = lines.filter((line) => line.tests[test]);
@@ -196,18 +201,18 @@ export function Results({ data, test, focus }: { data: Benchmark; test: string; 
   return (
     <>
       <Answer title={said.title}>{said.text}</Answer>
-      <Table label="Scores" pick top tall={!tight} least={860} columns={[{ label: "Set-up" }, { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, ...data.columns.map((name) => ({ label: data.metrics[name], width: 120, end: true })), { label: "Per answer", width: 124, end: true }]}>
+      <Table label="Scores" pick top tall={!tight} least={extra.length > 0 ? 860 : 520} columns={[{ label: "Set-up" }, { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, ...extra.map((name) => ({ label: data.metrics[name], width: 120, end: true })), { label: "Per answer", width: 124, end: true }]}>
         {lines.map((line) => {
           const found = line.tests[test];
           const own = line.kind === "trained";
           const person = line.kind === "reference";
-          if (!found) return <Row key={idOf(line)}><PickCell note={noteOf(line)}>{line.label}</PickCell><Cell /><Cell><PlotWait best={top}>{WAITS[line.state ?? "not scored"]}</PlotWait></Cell>{data.columns.map((name) => <Cell key={name} />)}<Cell /></Row>;
+          if (!found) return <Row key={idOf(line)}><PickCell note={noteOf(line)}>{line.label}</PickCell><Cell /><Cell><PlotWait best={top}>{WAITS[line.state ?? "not scored"]}</PlotWait></Cell>{extra.map((name) => <Cell key={name} />)}<Cell /></Row>;
           return (
             <Row key={idOf(line)} selected={line === picked} aside={person}>
               <PickCell strong={own} note={noteOf(line)} onPick={person ? undefined : () => setChosen(idOf(line))}>{line.label}</PickCell>
               <Cell end num strong>{metric(line, data.main_metric)}</Cell>
               <Cell onPick={person ? undefined : () => setChosen(idOf(line))}><Plot tight={tight} own={own} best={top} value={found.metrics[data.main_metric]!} low={found.low} high={found.high} /></Cell>
-              {data.columns.map((name) => <Cell key={name} end num>{metric(line, name)}</Cell>)}
+              {extra.map((name) => <Cell key={name} end num>{metric(line, name)}</Cell>)}
               <Cell end num>{person ? "–" : perAnswer(found.seconds, info.questions).replace(" ", "")}</Cell>
             </Row>
           );
@@ -215,7 +220,7 @@ export function Results({ data, test, focus }: { data: Benchmark; test: string; 
       </Table>
       {untested > 0 && <Note>{plural(untested, "version has", "versions have")} not seen the tests. <OutLink href="/benchmark/?view=versions&on=aside">Compare them on the messages kept aside</OutLink></Note>}
       <Fold title="How this is scored">
-        {[...said.more, `${data.rule} Lines show the 95% range. Judged by ${data.judge}. Reference answers come with the test and are judged the same way: they show how far to trust this judge. ${data.correction}`, helpOf(lead?.verdicts[test]?.versus, versions)].map((text) => <Paragraph key={text}>{text}</Paragraph>)}
+        {[...said.more, `${data.rule} Lines show the 95% range. ${useful.scoredBy(data.judge)}.${useful.judged ? " Reference answers come with the test and are judged the same way: they show how far to trust this judge." : ""} ${data.correction}`, helpOf(lead?.verdicts[test]?.versus, versions)].map((text) => <Paragraph key={text}>{text}</Paragraph>)}
         {picked && <Paragraph><OutLink href={`/evaluate/?key=${picked.tests[test]!.key}`}>Read every answer</OutLink></Paragraph>}
       </Fold>
       {best && (picked && isPrompt(picked) && picked !== best ? <Recipe key={idOf(picked)} data={data} line={picked} name={`“${picked.label}”`} /> : <Recipe key={idOf(best)} data={data} line={best} name="the best prompt" />)}

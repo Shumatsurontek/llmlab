@@ -1,0 +1,712 @@
+{
+ "days": {
+  "English": [
+   "today",
+   "tomorrow",
+   "monday",
+   "tuesday",
+   "wednesday",
+   "thursday",
+   "friday",
+   "saturday",
+   "sunday"
+  ],
+  "French": [
+   "aujourd'hui",
+   "demain",
+   "lundi",
+   "mardi",
+   "mercredi",
+   "jeudi",
+   "vendredi",
+   "samedi",
+   "dimanche"
+  ]
+ },
+ "cities": [
+  "Paris",
+  "Lyon",
+  "Toulouse",
+  "Nice",
+  "Strasbourg",
+  "Brest",
+  "Montpellier",
+  "Dijon",
+  "Madrid",
+  "Barcelona",
+  "Valencia",
+  "Milan",
+  "Turin",
+  "Florence",
+  "Vienna",
+  "Prague",
+  "Warsaw",
+  "Athens",
+  "Copenhagen",
+  "Stockholm",
+  "Helsinki",
+  "Edinburgh",
+  "Manchester",
+  "Bristol",
+  "Cardiff",
+  "Boston",
+  "Chicago",
+  "Seattle",
+  "Denver",
+  "Toronto",
+  "Montreal",
+  "Sydney",
+  "Melbourne",
+  "Tokyo",
+  "Osaka",
+  "Seoul",
+  "Bangkok",
+  "Hanoi",
+  "Cairo",
+  "Dakar",
+  "Tunis",
+  "Geneva",
+  "Lausanne",
+  "Zurich",
+  "Brussels",
+  "Ghent",
+  "Amsterdam",
+  "Rotterdam",
+  "Munich",
+  "Hamburg",
+  "Cologne"
+ ],
+ "currencies": {
+  "EUR": {
+   "English": [
+    "euros",
+    "EUR",
+    "€"
+   ],
+   "French": [
+    "euros",
+    "EUR",
+    "€"
+   ]
+  },
+  "USD": {
+   "English": [
+    "dollars",
+    "US dollars",
+    "USD"
+   ],
+   "French": [
+    "dollars",
+    "dollars américains",
+    "USD"
+   ]
+  },
+  "GBP": {
+   "English": [
+    "pounds",
+    "British pounds",
+    "GBP"
+   ],
+   "French": [
+    "livres",
+    "livres sterling",
+    "GBP"
+   ]
+  },
+  "JPY": {
+   "English": [
+    "yen",
+    "Japanese yen",
+    "JPY"
+   ],
+   "French": [
+    "yens",
+    "yens japonais",
+    "JPY"
+   ]
+  },
+  "CHF": {
+   "English": [
+    "Swiss francs",
+    "francs from Switzerland",
+    "CHF"
+   ],
+   "French": [
+    "francs suisses",
+    "CHF"
+   ]
+  }
+ },
+ "people": [
+  "Léa",
+  "Tom",
+  "Nora",
+  "Karim",
+  "Alice",
+  "Jules",
+  "Emma",
+  "Diego",
+  "Mia",
+  "Lucas",
+  "Sofia",
+  "Adam",
+  "Chloé",
+  "Igor",
+  "Wei",
+  "Fatou",
+  "Oscar",
+  "Lina",
+  "Marc",
+  "Zoé"
+ ],
+ "rooms": {
+  "kitchen": [
+   "the kitchen",
+   "la cuisine"
+  ],
+  "living room": [
+   "the living room",
+   "le salon"
+  ],
+  "bedroom": [
+   "the bedroom",
+   "la chambre"
+  ],
+  "bathroom": [
+   "the bathroom",
+   "la salle de bain"
+  ],
+  "office": [
+   "the office",
+   "le bureau"
+  ],
+  "hallway": [
+   "the hallway",
+   "le couloir"
+  ],
+  "garage": [
+   "the garage",
+   "le garage"
+  ],
+  "dining room": [
+   "the dining room",
+   "la salle à manger"
+  ]
+ },
+ "shopping": {
+  "English": [
+   "bread",
+   "eggs",
+   "rice",
+   "coffee",
+   "apples",
+   "toothpaste",
+   "cat food",
+   "brown sugar",
+   "paper towels",
+   "frozen peas",
+   "honey",
+   "shampoo",
+   "flour",
+   "two lemons",
+   "sparkling water",
+   "dark chocolate",
+   "garlic",
+   "batteries",
+   "soy sauce",
+   "bin bags",
+   "salmon",
+   "basil",
+   "yogurt",
+   "tea"
+  ],
+  "French": [
+   "pain",
+   "œufs",
+   "riz",
+   "café",
+   "pommes",
+   "dentifrice",
+   "croquettes",
+   "sucre roux",
+   "essuie-tout",
+   "petits pois",
+   "miel",
+   "shampoing",
+   "farine",
+   "deux citrons",
+   "eau gazeuse",
+   "chocolat noir",
+   "ail",
+   "ampoules",
+   "sauce soja",
+   "sacs poubelle",
+   "saumon",
+   "basilic",
+   "jambon",
+   "thé"
+  ]
+ },
+ "todo": {
+  "English": [
+   "pay the rent",
+   "fix the bike",
+   "email the landlord",
+   "book the train",
+   "wash the car",
+   "cancel the gym",
+   "buy a gift for Mum",
+   "send the invoice",
+   "vacuum the stairs",
+   "call the school",
+   "back up my photos",
+   "sort the mail",
+   "print the tickets",
+   "clean the oven",
+   "return the parcel",
+   "update my CV"
+  ],
+  "French": [
+   "payer le loyer",
+   "réparer le vélo",
+   "écrire au propriétaire",
+   "acheter les billets",
+   "laver la voiture",
+   "résilier la salle",
+   "trouver un cadeau pour maman",
+   "envoyer la facture",
+   "passer l'aspirateur",
+   "appeler l'école",
+   "trier le courrier",
+   "imprimer les billets",
+   "nettoyer le four",
+   "renvoyer le colis",
+   "refaire mon CV",
+   "sortir les poubelles"
+  ]
+ },
+ "texts": {
+  "English": [
+   "I'm running late",
+   "see you at the station",
+   "the meeting moved to 3",
+   "thanks for yesterday",
+   "don't forget your keys",
+   "I found a parking spot",
+   "can you call me back?",
+   "the soup is in the fridge",
+   "we won!",
+   "I'll be there in 5 minutes",
+   "your package arrived",
+   "good luck for tomorrow",
+   "are you still up for Friday?",
+   "the door code changed",
+   "I miss you",
+   "the plumber is here",
+   "save me a seat",
+   "the kids are asleep",
+   "which size do you want?",
+   "no milk left"
+  ],
+  "French": [
+   "je suis en retard",
+   "rendez-vous à la gare",
+   "la réunion est à 15h",
+   "merci pour hier",
+   "n'oublie pas tes clés",
+   "j'ai trouvé une place",
+   "tu peux me rappeler ?",
+   "la soupe est au frigo",
+   "on a gagné !",
+   "j'arrive dans 5 minutes",
+   "ton colis est arrivé",
+   "bonne chance pour demain",
+   "toujours partant pour vendredi ?",
+   "le code a changé",
+   "tu me manques",
+   "le plombier est là",
+   "garde-moi une place",
+   "les enfants dorment",
+   "tu veux quelle taille ?",
+   "il n'y a plus de lait"
+  ]
+ },
+ "nothing": {
+  "English": [
+   "Thanks a lot!",
+   "How old is the universe?",
+   "Tell me a story about a dragon",
+   "What do you like most?",
+   "Order me a pizza",
+   "Play some rock",
+   "Hi there",
+   "Who wrote Hamlet?",
+   "What is 12 times 9?",
+   "Find me a hotel in {city}",
+   "Is a tomato a fruit?",
+   "Translate good luck into Spanish",
+   "You are very helpful",
+   "Open the garage door",
+   "Call {person} for me",
+   "Recommend a good film",
+   "How do I tie a tie?",
+   "I'm bored",
+   "What's the tallest mountain?",
+   "Buy two tickets to {city}",
+   "What year did {city} host the games?",
+   "How tall is {person}?",
+   "Never mind",
+   "Write a poem about the sea",
+   "How long does it take to boil a potato?",
+   "Why do clocks go clockwise?",
+   "I love the light in {city}",
+   "Who prints the euro notes?",
+   "Are LED lights better?",
+   "{person} never answers my texts",
+   "I was in {city} last week",
+   "It rained all day yesterday",
+   "I slept for {n} hours",
+   "I paid {n} dollars for this",
+   "My list is already empty",
+   "What is a shopping list in German?",
+   "The timer was a great invention",
+   "My alarm didn't ring this morning",
+   "How is the pound sign drawn?",
+   "The kitchen is my favourite room",
+   "I'm {n} minutes from home",
+   "What makes thunder so loud?",
+   "{person} told me everything",
+   "Do fish sleep?",
+   "What time zone is {city} in?"
+  ],
+  "French": [
+   "Merci beaucoup !",
+   "Quel âge a l'univers ?",
+   "Raconte une histoire de dragon",
+   "Tu aimes quoi ?",
+   "Commande une pizza",
+   "Mets du rock",
+   "Coucou",
+   "Qui a écrit Hamlet ?",
+   "Combien font 12 fois 9 ?",
+   "Trouve-moi un hôtel à {city}",
+   "La tomate est un fruit ?",
+   "Traduis bonne chance en espagnol",
+   "Tu m'aides bien",
+   "Ouvre la porte du garage",
+   "Appelle {person}",
+   "Conseille-moi un bon film",
+   "Comment on fait un nœud de cravate ?",
+   "Je m'ennuie",
+   "Quelle est la plus haute montagne ?",
+   "Achète deux billets pour {city}",
+   "Quelle taille fait {person} ?",
+   "Laisse tomber",
+   "Écris un poème sur la mer",
+   "Pourquoi le tonnerre gronde ?",
+   "J'adore la lumière à {city}",
+   "Qui imprime les euros ?",
+   "Les ampoules LED, c'est mieux ?",
+   "{person} ne répond jamais à mes messages",
+   "J'étais à {city} la semaine passée",
+   "Il a plu toute la journée hier",
+   "J'ai dormi {n} heures",
+   "J'ai payé ça {n} euros",
+   "Ma liste est déjà vide",
+   "Comment dit-on liste de courses en allemand ?",
+   "Mon réveil n'a pas sonné ce matin",
+   "La cuisine est ma pièce préférée",
+   "Je suis à {n} minutes de la maison",
+   "{person} m'a tout raconté",
+   "Les poissons dorment ?",
+   "Quel est le fuseau horaire de {city} ?",
+   "C'est quoi un minuteur ?",
+   "Le franc suisse existe depuis quand ?",
+   "Pourquoi le ciel est rouge le soir ?",
+   "C'est gentil",
+   "Bof"
+  ]
+ },
+ "weather": {
+  "English": [
+   "What's the weather in {c} {d}?",
+   "Will it rain in {c} {d}?",
+   "{c} {d}, sunny or not?",
+   "weather {c} {d}",
+   "Tell me the forecast in {c} for {d}",
+   "I'm off to {c} {d}, what should I wear?",
+   "How hot will {c} be {d}?",
+   "Is it going to snow in {c} {d}?",
+   "Do I pack a jacket for {c} {d}?",
+   "Check {c}'s weather for {d}, please"
+  ],
+  "French": [
+   "Quel temps fera-t-il à {c} {d} ?",
+   "Il va pleuvoir à {c} {d} ?",
+   "{c} {d}, soleil ou pas ?",
+   "météo {c} {d}",
+   "Donne-moi les prévisions pour {c} {d}",
+   "Je pars à {c} {d}, je m'habille comment ?",
+   "Il fera combien à {c} {d} ?",
+   "Est-ce qu'il neige à {c} {d} ?",
+   "Un parapluie pour {c} {d} ?"
+  ]
+ },
+ "weather_now": {
+  "English": [
+   "What's the weather like in {c}?",
+   "Is it warm in {c}?",
+   "weather in {c}",
+   "Is it windy in {c} at the moment?"
+  ],
+  "French": [
+   "Il fait quel temps à {c} ?",
+   "Il fait chaud à {c} ?",
+   "la météo de {c}",
+   "Il pleut à {c} en ce moment ?"
+  ]
+ },
+ "timer": {
+  "English": [
+   "Set a timer for {v}",
+   "{v} timer",
+   "Remind me in {v}",
+   "Count down {v}",
+   "Timer, {v}, thanks",
+   "Tell me when {v} have passed",
+   "The bread needs {v}, let me know",
+   "Start {v} on the timer",
+   "I'll rest for {v}, then call me"
+  ],
+  "French": [
+   "Mets un minuteur de {v}",
+   "Minuteur {v}",
+   "Rappelle-moi dans {v}",
+   "Lance un compte à rebours de {v}",
+   "Un timer de {v} stp",
+   "Le pain cuit {v}, préviens-moi",
+   "Je me repose {v}, puis tu sonnes",
+   "Compte {v} pour moi"
+  ]
+ },
+ "alarm": {
+  "English": [
+   "Set an alarm for {v}",
+   "Wake me up at {v}",
+   "Alarm at {v} please",
+   "I need to get up at {v}",
+   "Ring at {v}",
+   "Can you wake me at {v}?",
+   "Put the alarm on {v}",
+   "Make sure I'm up by {v}"
+  ],
+  "French": [
+   "Mets une alarme à {v}",
+   "Réveille-moi à {v}",
+   "Alarme à {v} s'il te plaît",
+   "Je dois me lever à {v}",
+   "Sonne à {v}",
+   "Tu peux me réveiller à {v} ?",
+   "Règle le réveil sur {v}",
+   "Il faut que je sois debout à {v}"
+  ]
+ },
+ "money": {
+  "English": [
+   "Convert {n} {a} to {b}",
+   "How many {b} is {n} {a}?",
+   "{n} {a} in {b}",
+   "What's {n} {a} worth in {b}?",
+   "I have {n} {a}, how much is that in {b}?",
+   "It costs {n} {a}, what is it in {b}?",
+   "Exchange {n} {a} for {b}"
+  ],
+  "French": [
+   "Convertis {n} {a} en {b}",
+   "{n} {a}, ça fait combien en {b} ?",
+   "{n} {a} en {b}",
+   "Combien valent {n} {a} en {b} ?",
+   "Il me reste {n} {a}, combien en {b} ?",
+   "Ça coûte {n} {a}, dis-moi en {b}",
+   "Change {n} {a} en {b}"
+  ]
+ },
+ "message": {
+  "English": [
+   "Text {p}: {t}",
+   "Send {p} this: {t}",
+   "Tell {p} \"{t}\"",
+   "Message to {p}: {t}",
+   "Write to {p}: {t}",
+   "Let {p} know: {t}"
+  ],
+  "French": [
+   "Écris à {p} : {t}",
+   "Envoie à {p} : {t}",
+   "Dis à {p} « {t} »",
+   "Message pour {p} : {t}",
+   "Texto à {p} : {t}",
+   "Préviens {p} : {t}"
+  ]
+ },
+ "lists": {
+  "English|shopping": [
+   "Add {i} to the shopping list",
+   "Shopping list: {i}",
+   "We need {i}, add it to the shopping",
+   "Put {i} on my shopping list",
+   "I have to buy {i}, note it"
+  ],
+  "English|todo": [
+   "Add {i} to my to-do list",
+   "To do: {i}",
+   "Put {i} on my to-do",
+   "New task: {i}",
+   "I must remember to {i}, write it down"
+  ],
+  "French|shopping": [
+   "Ajoute {i} à la liste de courses",
+   "Courses : {i}",
+   "Mets {i} sur la liste de courses",
+   "Il manque {i}, ajoute aux courses",
+   "À acheter : {i}"
+  ],
+  "French|todo": [
+   "Ajoute {i} à ma liste de tâches",
+   "À faire : {i}",
+   "Nouvelle tâche : {i}",
+   "Note que je dois {i}",
+   "Mets {i} dans ma to-do"
+  ]
+ },
+ "light": {
+  "English": [
+   "Set {r} light to {v}",
+   "{r} lights at {v}",
+   "Put {r} at {v}",
+   "Light in {r}: {v}",
+   "I want {r} light at {v}"
+  ],
+  "French": [
+   "Mets {r} à {v}",
+   "Lumière {r} : {v}",
+   "Règle la lumière dans {r} sur {v}",
+   "Je veux {r} à {v}"
+  ]
+ },
+ "light_words": {
+  "0": {
+   "English": [
+    "Turn off {r} light",
+    "Switch {r} off",
+    "Lights out in {r}",
+    "No light in {r}, please"
+   ],
+   "French": [
+    "Éteins {r}",
+    "Coupe la lumière dans {r}",
+    "Plus de lumière dans {r} stp"
+   ]
+  },
+  "50": {
+   "English": [
+    "{r} light at half",
+    "Put {r} light halfway",
+    "Set {r} to half brightness"
+   ],
+   "French": [
+    "{r} à la moitié",
+    "Mets {r} à mi-puissance",
+    "Moitié de lumière dans {r}"
+   ]
+  },
+  "100": {
+   "English": [
+    "Turn on {r} light fully",
+    "Full light in {r}",
+    "{r} at maximum brightness"
+   ],
+   "French": [
+    "Allume {r} au maximum",
+    "Toute la lumière dans {r}",
+    "{r} à pleine puissance"
+   ]
+  }
+ },
+ "before": {
+  "English": [
+   "My hands are full of flour. ",
+   "Long day at work, I just got home. ",
+   "Sorry to bother you again. ",
+   "Before I forget: ",
+   "The kids are shouting and I can't hear a thing. ",
+   "I only have a second. ",
+   "My neighbour asked me the same thing twice. "
+  ],
+  "French": [
+   "J'ai les mains pleines de farine. ",
+   "Longue journée, je viens de rentrer. ",
+   "Désolé de te déranger encore. ",
+   "Avant que j'oublie : ",
+   "Les enfants crient, je n'entends rien. ",
+   "Je n'ai qu'une seconde. ",
+   "Mon voisin m'a posé la question deux fois. "
+  ]
+ },
+ "after": {
+  "English": [
+   " Thanks!",
+   " Please.",
+   " That would help a lot.",
+   " I'm in a hurry."
+  ],
+  "French": [
+   " Merci !",
+   " S'il te plaît.",
+   " Ça m'aiderait bien.",
+   " Je suis pressé."
+  ]
+ },
+ "correction": {
+  "English": [
+   "{a}. No, wait: {b}",
+   "{a}... sorry, {b}",
+   "{a}. Actually no, {b}"
+  ],
+  "French": [
+   "{a}. Non, attends : {b}",
+   "{a}... pardon, {b}",
+   "{a}. En fait non, {b}"
+  ]
+ },
+ "hours": {
+  "English": [
+   "twelve",
+   "one",
+   "two",
+   "three",
+   "four",
+   "five",
+   "six",
+   "seven",
+   "eight",
+   "nine",
+   "ten",
+   "eleven"
+  ],
+  "French": [
+   "douze",
+   "une",
+   "deux",
+   "trois",
+   "quatre",
+   "cinq",
+   "six",
+   "sept",
+   "huit",
+   "neuf",
+   "dix",
+   "onze"
+  ]
+ }
+}

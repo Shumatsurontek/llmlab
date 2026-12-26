@@ -19,3 +19,52 @@
   }
   @media (min-width: 1360px) { .section > .bar + .split { --kinds: 184px; margin-top: 8px; } }
 }
+/* Saphira in the real app */
+@layer components {
+  main:has(> .talk) { padding-bottom: 0; }
+  .frame[data-panel="open"] .table-box > .table { min-width: var(--table-least, 100%); }
+  .exchange { display: grid; gap: 24px; scroll-margin-top: 16px; }
+  .you { white-space: pre-line; overflow-wrap: anywhere; }
+  .her .checked { padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--ink-quiet); }
+  .her .checked b { color: var(--ink); }
+  .her .advice dd:first-of-type { overflow-wrap: anywhere; }
+  .earlier button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 4px 12px; border-radius: 8px; text-align: left; }
+  .earlier button > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .earlier button > :last-child { flex: none; }
+  .earlier button:hover { background: var(--surface-quiet); }
+  .starts button { text-align: left; }
+  .claude-foot .claude-price + .button { margin-left: 8px; }
+  .doubts li[data-long="true"] { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: 8px 0; }
+  .doubts li[data-long="true"] > :nth-child(1) { order: 1; grid-column: 1 / -1; overflow-wrap: anywhere; font-size: var(--size-small); color: var(--ink-quiet); }
+  .doubts li[data-long="true"] > :nth-child(3) { grid-column: auto; margin-top: 0; }
+  .menu-item .side-note { margin-left: 8px; }
+  @media (max-width: 800px) {
+    .frame[data-panel="open"] { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+/* Traces in the real app */
+@layer components {
+  .split > .trace { margin-top: 0; }
+  .trace > div > .section:first-child, .duo > .section { margin-top: 0; }
+  .message > span:not(:only-child):last-child { max-width: calc(100% - 78px); }
+  .turns-tools { display: flex; gap: 8px; }
+  .turn > p { white-space: pre-line; overflow-wrap: anywhere; }
+  .choices label:has(:disabled) { color: var(--ink-quiet); cursor: default; }
+  .button[data-files] { position: relative; cursor: pointer; }
+  .button[data-files] input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+  .button[data-files]:has(:focus-visible) { outline: 2px solid var(--primary-line); outline-offset: 2px; }
+  .button[data-files][data-off] { background: var(--surface-active); color: var(--ink-quiet); box-shadow: none; }
+  .drop-here { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--primary-line); border-radius: var(--round); background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: var(--size-verdict); pointer-events: none; }
+  textarea.field { height: auto; padding-block: 8px; resize: vertical; color: var(--ink); }
+  .reading > .labelled + .labelled { margin-top: 16px; }
+  .part .button { white-space: nowrap; }
+}
+/* Inside the model, for use cases that answer in words */
+@layer components {
+  .kinds-key b { font-weight: 400; }
+  .loop[data-words="true"] .next b { font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+  .loop[data-words="true"] .so-far p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .loop[data-words="true"] .so-far p > i { display: inline-block; width: 2px; height: 16px; margin-left: 2px; vertical-align: -3px; background: var(--ink); }
+  .loop[data-words="true"] .pieces { gap: 12px 14px; }
+  .loop[data-words="true"] .pieces li > span { white-space: pre; }
+}

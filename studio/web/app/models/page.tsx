@@ -5,9 +5,10 @@ import { Suspense, useEffect, useState } from "react";
 import { Chat } from "@/components/chat";
 import { Answer, Bar, Button, ButtonLink, Cell, Confirm, Empty, Facts, Fold, Loading, Note, Notice, OutLink, PickCell, Picker, Row, Table } from "@/components/kit";
 import { LossChart, markOf } from "@/components/loss-chart";
+import { ModelPlaces } from "@/components/model-places";
 import { Page } from "@/components/page";
 import { Thumb } from "@/components/painting";
-import { messageOf, remove } from "@/lib/api";
+import { messageOf, post, remove } from "@/lib/api";
 import { type Curve, curveOf, loadMetrics } from "@/lib/curves";
 import { count, date, day, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingValue, shortModel, size, usd } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
@@ -53,6 +54,7 @@ function Trained({ version, rival, versions, onRival }: { version: Version; riva
     ["Approved by a person", (entry) => (entry.data.approved_by_person === 0 ? "None, checked automatically" : count(entry.data.approved_by_person))],
     ["Validation loss", (entry) => `${entry.validation_loss.toFixed(2)} at step ${count(entry.kept_step)}`],
     ...settings.map((key): [string, (entry: Version) => string] => [SETTING_LABELS[key], (entry) => settingValue(entry.settings[key])]),
+    ["System prompt in the file", (entry) => (entry.on_this_mac ? entry.prompt_in_file ?? "None" : "–")],
     ["Machine", costOf], ["Claude", (entry) => (entry.claude_usd > 0 ? `${usd(entry.claude_usd)} of your plan` : "Not used")],
   ];
   return (
@@ -77,6 +79,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
   useEffect(() => setChosen(asked), [asked]);
   const [beside, setBeside] = useState("");
   const [error, setError] = useState("");
+  const [writing, setWriting] = useState(false);
   const version = versions.find((entry) => entry.version === chosen) ?? versions[0]!;
   const rival = versions.find((entry) => String(entry.version) === beside && entry !== version);
   const lineOf = (entry: Version) => benchmark?.lines.find((line) => line.train_job === entry.train_job);
@@ -100,6 +103,17 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
       setError(messageOf(problem));
     }
   };
+  const addPrompt = async () => {
+    setError("");
+    setWriting(true);
+    try {
+      await post(`/pipelines/${version.pipeline_id}/loops/${version.loop}/model/prompt`, {});
+      await reload();
+    } catch (problem) {
+      setError(messageOf(problem));
+    }
+    setWriting(false);
+  };
   const timesOf = (entry: Version) => {
     const questions = benchmark?.tests.find((one) => one.id === test)?.questions;
     const original = benchmark?.lines.find((line) => line.model === entry.model && line.kind === "original")?.tests[test];
@@ -109,17 +123,27 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
   const actions = version.on_this_mac && (
     <>
       <Confirm title={`Delete the file of ${lower(nameOf(version))}?`} action="Delete" keep="Keep it" danger onConfirm={() => void erase()} trigger={<Button>Delete the file</Button>}>
-        This frees {size(version.bytes ?? 0)}. Its scores and answers stay. You would have to train again to get the file back.
+        This frees {size((version.bytes ?? 0) + version.weights_bytes)}{version.weights_bytes > 0 && ", with the trained weights kept to look inside it"}. Its scores and answers stay. You would have to train again to get the file back.
       </Confirm>
       <Button kind="main" asChild><a href={`/api/pipelines/${version.pipeline_id}/loops/${version.loop}/model.gguf`} download>Save a copy</a></Button>
     </>
   );
   return (
-    <Page title="Models" actions={actions}>
+    <Page title="Models" tabs={<ModelPlaces open="try" version={version.version} />} actions={actions}>
       {error && <Notice tone="error">{error}</Notice>}
       <Answer title={version.on_this_mac ? `${nameOf(version)} is ready on this Mac` : `The file of ${lower(nameOf(version))} is not on this Mac`}>
-        {version.on_this_mac ? `One GGUF file of ${size(version.bytes ?? 0)}. It works offline, in the studio or in any app that reads GGUF.` : "Its scores, answers and settings are kept. Train again to get a file."}
+        {version.on_this_mac ? `One GGUF file of ${size(version.bytes ?? 0)}. It works offline.${version.prompt_in_file ? " It carries its system prompt, so it also answers as trained in other apps that use the chat template of the file." : ""}` : "Its scores, answers and settings are kept. Train again to get a file."}
       </Answer>
+      {version.file_problem && <Notice tone="error">The file of {lower(nameOf(version))} is damaged: {version.file_problem}. Its scores and answers are kept.</Notice>}
+      {version.on_this_mac && !version.prompt_in_file && !version.file_problem && (
+        <Notice tone="waits" action={(
+          <Confirm title={`Add the system prompt to the file of ${lower(nameOf(version))}?`} action="Add it" keep="Leave the file as it is" onConfirm={() => void addPrompt()} trigger={<Button disabled={writing}>{writing ? "Writing the file" : "Add it to the file"}</Button>}>
+            The studio writes the file again, with the same weights, and it replaces the current one. Its scores don&apos;t change. Copies that you saved before stay without the prompt.
+          </Confirm>
+        )}>
+          This file has no system prompt. In another app, the model can answer in words, even if you type the prompt there.
+        </Notice>
+      )}
       <Table label="Models" pick tall top least={760} columns={[{ label: "Model" }, { label: testName || "Score", width: 120, end: true }, { label: "Step kept", width: 150, end: true }, { label: "Training time", width: 132, end: true }, { label: "File", width: 88, end: true }, { label: "Made", width: 88, end: true }]}>
         {versions.map((entry) => {
           const score = lineOf(entry)?.tests[test]?.metrics[metric];
@@ -145,7 +169,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
           );
         })}
       </Table>
-      {version.on_this_mac && <Chat key={`chat ${version.train_job}`} id={version.pipeline_id} loop={version.loop} name={nameOf(version)} best={lineOf(version)?.verdicts[test]?.best} note={timesOf(version)} />}
+      {version.on_this_mac && !version.file_problem && <Chat key={`chat ${version.train_job}`} id={version.pipeline_id} loop={version.loop} name={nameOf(version)} best={lineOf(version)?.verdicts[test]?.best} note={timesOf(version)} />}
       <Trained key={`trained ${version.train_job} ${beside}`} version={version} rival={rival} versions={versions} onRival={setBeside} />
     </Page>
   );
@@ -153,8 +177,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
 
 function FromQuery() {
   const asked = Number(useSearchParams().get("version"));
-  const { studio } = useStudio();
-  const project = studio?.projects[0]?.id;
+  const project = useStudio().project?.id;
   const models = useLoaded<{ models: Version[] }>(project ? `/projects/${project}/models` : "");
   const benchmark = useBenchmark();
   const error = models.error || benchmark.error;

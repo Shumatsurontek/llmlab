@@ -1,10 +1,12 @@
-"""What makes an answer right for this project. The studio only calls the functions without an underscore."""
+"""Answers made only of emoji."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
 from pathlib import Path
+
+from studio.forms.looks import Group, Look, Looks, Mark
 
 LOOP_RUN = 4
 MAX_CYCLE = 5
@@ -14,6 +16,9 @@ FREQUENT_ALLOWED = ("✅", "❌")
 SUM = re.compile(r"(?<![\d.,])(\d{1,4})\s*([+\-\u2212x\u00d7*])\s*(\d{1,4})(?![\d.,])")
 KEYCAP_TAIL = "\ufe0f\u20e3"
 VARIATION_SELECTOR_MISSING = "unqualified"
+YES_NO = ("✅", "❌")
+KEYCAP = re.compile("([0-9])\ufe0f?\u20e3")
+WHOLE = re.compile(r"[0-9]+")
 
 
 def _load() -> tuple[frozenset[str], frozenset[str]]:
@@ -95,6 +100,10 @@ def settled(reference: str, answer: str) -> bool | None:
     return None if right is None or given is None else right == given
 
 
+def same_request(reference: str, answer: str) -> bool:
+    return False
+
+
 def notices(rows: list[dict]) -> list[str]:
     """Remarks on the whole set. rows: {question, answer}."""
     seen = Counter(item for row in rows for item in set(split(row["answer"])[0]))
@@ -167,3 +176,83 @@ def score(rows: list[dict]) -> dict:
         },
         "verdicts": verdicts,
     }
+
+
+def _numbers_in(text: str) -> set[int]:
+    """Every whole number of the text, in digits or in keycap emoji."""
+    return {int(found) for found in WHOLE.findall(KEYCAP.sub(r"\1", text).replace("\U0001f51f", "10"))}
+
+
+def _grade(reference: str, answer: str, finished: bool) -> dict[str, bool]:
+    graded = score([{"answer": answer, "finished": finished, "meaning": None}])
+    found = {"only_emoji": graded["metrics"]["only_emoji"] == 1}
+    if reference in YES_NO:
+        found |= {"yes_no_given": answer in YES_NO, "yes_no_right": answer == reference}
+    if _number(split(reference)[0]) is not None:
+        found |= {
+            "number_right": answer == reference,
+            "number_in_any_form": _numbers_in(reference) <= _numbers_in(answer),
+        }
+    return found
+
+
+def _mark(reference: str, answer: str, finished: bool) -> Mark | None:
+    found = _grade(reference, answer, finished)
+    if "yes_no_given" in found:
+        if not found["yes_no_given"]:
+            return Mark(right=None, note="no ✅ or ❌")
+        return Mark(right=found["yes_no_right"])
+    if "number_right" in found:
+        if found["number_in_any_form"] and not found["number_right"]:
+            return Mark(right=None, note="right number")
+        return Mark(right=found["number_right"])
+    return None
+
+
+LOOKS = Looks(
+    rule=1,
+    groups=(
+        Group(
+            id="number",
+            name="Numbers",
+            questions="numbers",
+            looks=(
+                Look(
+                    name="number_in_any_form",
+                    title="Right number, however it's written",
+                    short="However it's written",
+                    knows=True,
+                ),
+                Look(
+                    name="number_right",
+                    title="Right number, written in emoji",
+                    short="Written in emoji",
+                    knows=False,
+                ),
+            ),
+        ),
+        Group(
+            id="yes",
+            name="Yes or no",
+            questions="yes or no questions",
+            silent="So nothing here says whether it knew the yes or no answers.",
+            looks=(
+                Look(name="yes_no_given", title="Answers with ✅ or ❌", short="✅ or ❌", knows=False),
+                Look(name="yes_no_right", title="And it's the right one", short="The right one", knows=True),
+            ),
+        ),
+        Group(
+            id="form",
+            name="All answers",
+            looks=(Look(name="only_emoji", title="Only emoji", short="Only emoji", knows=False),),
+        ),
+    ),
+    known="number_in_any_form",
+    agreed=("number_right", "yes_no_given"),
+    things="right numbers",
+    no_sign="No sign that it knows more numbers",
+    written="Written in emoji, as agreed",
+    generous="the right number only has to appear somewhere in the answer",
+    grade=_grade,
+    mark=_mark,
+)

@@ -36,7 +36,11 @@ class Server:
         return re.search(r"([ABCD])\. right", asked)[1]
 
 
-SPEC = {"judge": "/models/judge.gguf", "server": "/llama-2.86.1/llama-server"}
+SPEC = {
+    "judge_question": "{reply}\nA. {A}\nB. {B}\nC. {C}\nD. {D}",
+    "judge": "/models/judge.gguf",
+    "server": "/llama-2.86.1/llama-server",
+}
 TASK = {
     "variant": {},
     "questions": [{"prompt": f"message {index}", "history": []} for index in range(10)],

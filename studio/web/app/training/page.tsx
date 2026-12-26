@@ -11,13 +11,12 @@ import type { PipelineStatus, PipelineSummary } from "@/lib/types";
 const STATES: Record<PipelineStatus, string> = { running: "Running", waiting: "Waiting for you", stopped: "Stopped", failed: "Failed", done: "Done" };
 
 export default function TrainingPage() {
-  const { studio, error, reload } = useStudio();
+  const { studio, project, error, reload } = useStudio();
   const { data } = useBenchmark();
   useEffect(() => void reload(), [reload]);
-  if (!studio) return <Page title="Training">{!error && <Loading />}</Page>;
+  if (!studio || !project) return <Page title="Training">{!error && <Loading />}</Page>;
   const runs = studio.pipelines;
   if (runs.length === 0) return <Page title="Training"><Empty title="No run yet" action={<ButtonLink kind="main" href="/new/">Train a new version</ButtonLink>}>Claude writes examples, you approve them, and you see the price before anything starts.</Empty></Page>;
-  const project = studio.projects[0]!;
   const test = project.tests.find((entry) => entry.id === project.main_test)!;
   const open = openRun(studio) ?? (runs[0]!.status === "done" ? undefined : runs[0]);
   const said = open && nowOf(open, studio, data);

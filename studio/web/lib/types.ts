@@ -23,8 +23,10 @@ export type Model = {
 };
 export type TestInfo = { id: string; name: string; note: string; questions: number };
 export type Project = {
-  id: string; name: string; goal: string; tests: TestInfo[]; main_test: string; judge: string; default_examples: number;
+  id: string; name: string; goal: string; form: string; judged: boolean; stays_here: boolean; variants: Record<Variant, string>; tests: TestInfo[]; main_test: string; judge: string; default_examples: number;
   metrics: Record<string, string>; main_metric: string; topics: Record<string, string>; approved: Record<Writer, number>;
+  /** Examples not approved yet, and those that come with the use case. */
+  waiting: Record<Writer, number>; starters: number;
 };
 export type PipelineSummary = {
   id: string; project: string; trainer: "fake" | "real"; writer: Writer; status: PipelineStatus; reason: string;
@@ -41,10 +43,9 @@ export type Studio = {
   starting_settings: Settings;
   default_model: string;
   claude_models: string[];
-  variants: Record<Variant, string>;
   writer: Writer;
   budget: { limit_usd: number; spent_usd: number; held_usd: number };
-  claude: { limit_usd: number; spent_usd: number; left_usd: number; ask_usd: Record<string, number>; question_chars: number };
+  claude: { limit_usd: number; spent_usd: number; left_usd: number; ask_usd: Record<string, number>; question_chars: number; looks: number; calls: number };
   limits: {
     max_loops: number; min_train_examples: number; max_new_examples: number; examples_per_call: number; claude_turns: number;
     claude_seconds: number; claude_write_usd: Record<string, number>; claude_read_usd: Record<string, number>; proposals: number;
@@ -55,6 +56,27 @@ export type Studio = {
 
 export type Job = {
   kind: "train" | "export" | "score"; gpu: Machine; expected_seconds: number; expected_usd: number; max_seconds: number; worst_usd: number;
+};
+export type Side = "first" | "last";
+/** Right, asked, and the 95% range of the share. */
+export type InsideScore = [right: number, of: number, low: number, high: number];
+export type InsideMark = { right: boolean | null; note: string } | null;
+export type InsidePlace = { blocks: number; scores: Record<string, InsideScore>; answers: { text: string; mark: InsideMark }[] };
+export type InsideLook = { name: string; title: string; short: string; knows: boolean };
+export type InsideGroup = { id: string; name: string; looks: InsideLook[]; questions: string; silent: string };
+export type BlockKind = "conv" | "sliding_attention" | "full_attention";
+export type InsideBlocks = { kinds: BlockKind[]; window: number | null; conv: number | null };
+export type InsideShown = { question: string; reference: string; pieces: string[] | null; prompt_tokens: number | null };
+export type Inside = {
+  version: number; model: string; status: "none" | "waiting" | "running" | "stopped" | "done"; reason: string; cannot: string; seconds_left: number | null;
+  estimate: { seconds: number; memory_gb: number; measured: boolean }; blocks: InsideBlocks | null;
+  looks: { groups: InsideGroup[]; known: string; agreed: string[]; things: string; no_sign: string; written: string; generous: string } | null;
+  messages: number; of_messages: number; points_done: number; points_total: number | null; shown: InsideShown[]; lines: Record<Side, InsidePlace[]> | null;
+  /** For each score, from the original to the whole version: 1 rose, -1 fell, 0 could be chance. */
+  moved: Record<string, -1 | 0 | 1> | null;
+  twins: ({ version: number } & Record<Side, Pick<InsidePlace, "blocks" | "scores">[]>)[];
+  /** What a separate study of exactly this version found. The studio can't measure it by itself. */
+  study: { single_block: boolean; without_instruction: boolean; alone: { blocks: number; seed: number; kept: InsideScore; only: InsideScore } | null } | null;
 };
 export type Proposal = {
   diagnosis: string; action: "run" | "stop"; reason: string; expected_gain: string; settings: Settings; previous: Settings;
@@ -80,7 +102,7 @@ export type Step = {
   seconds: number; inputs: Record<string, unknown>; outputs: Record<string, unknown>; cost: { gpu_usd: number; claude_usd: number } | null;
 };
 export type Pipeline = Omit<PipelineSummary, "model" | "method" | "score" | "at"> & {
-  next_version: { claude_usd: number; refusal: string } | null;
+  next_version: { claude_usd: number; new_examples: number; refusal: string } | null;
   config: { model: string; writer_model: string; pilot_model: string; claude_ceiling_usd: number; score_tests: boolean };
   steps: Step[]; last_seq: number; gpu_unconfirmed: boolean;
 };
@@ -103,7 +125,7 @@ export type RunEvent = {
 }[keyof Payloads];
 
 export type Example = {
-  id: number; source: string; batch_id: string; question: string; answer: string; meaning: string; language: string; topic: string;
+  id: number; source: string; batch_id: string; question: string; history: { role: string; content: string }[]; answer: string; meaning: string; language: string; topic: string;
   status: "pending" | "approved" | "rejected"; approved_by: "" | "person" | "checks"; problems: string[]; edited: boolean;
 };
 export type Batch = {
@@ -117,7 +139,7 @@ export type OnAside = { score: number; low: number; high: number; questions: num
 export type Version = {
   version: number; pipeline_id: string; loop: number; trained_at: string; model: string; settings: Settings; machine: string;
   data: { version: number; train: number; validation: number; approved_by_person: number }; train_job: string; training_seconds: number;
-  loss: number; validation_loss: number; kept_step: number; steps: number; bytes: number | null; on_this_mac: boolean; state: Scoring; gpu_usd: number; claude_usd: number;
+  loss: number; validation_loss: number; kept_step: number; steps: number; bytes: number | null; on_this_mac: boolean; weights_bytes: number; prompt_in_file: string | null; file_problem: string; state: Scoring; gpu_usd: number; claude_usd: number;
   peak_memory_gb: number | null; aside: OnAside | null;
 };
 export type MeasuredVersion = Version & { score: number; low: number; high: number; gaps: Record<string, Versus> };
@@ -154,16 +176,42 @@ export type DataVersion = {
   version: number; sha: string; train: number; validation: number; approved_by_person: number; summary: Summary; created_at: string;
   made_by: { pipeline_id: string | null; loop: number | null; left_out: number };
 };
-export type DataRow = { question: string; answer: string; topic: string; language: string; approved_by: string; validation: boolean };
+export type DataRow = { question: string; history?: { role: string; content: string }[]; answer: string; topic: string; language: string; approved_by: string; validation: boolean };
 export type TestMessage = { prompt: string; history: { role: string; content: string }[]; kind: string; meaning: string; reference: string };
 export type ProjectData = {
   versions: DataVersion[]; topics: Record<string, string>;
   tests: { id: string; name: string; note: string; main: boolean; rows: TestMessage[] }[];
 };
 
-/** What Claude answered to the last question asked at one place. `button` only opens a page of the studio. */
-export type Answered = {
-  id: string; question: string; answer: string; refused: string; read: string; model: string; cost_usd: number; created_at: string;
+/** One thing Saphira did for a question: what, on which side, how long, for how much. */
+export type Did = { title: string; place: "mac" | "claude"; seconds: number; cost_usd: number };
+/** `button` only opens a page of the studio. `notes` are written by the studio, under her answer. */
+export type TalkTurn = {
+  id: string; question: string; status: "open" | "done" | "failed" | "stopped"; error: string; model: string; cost_usd: number; sent: string; created_at: string; looked: Did[]; notes: string[];
+  answer: { lead: string; text: string; rows: { title: string; value: string; text: string }[]; next: string[] } | null;
   button: { label: string; href: string; about: string } | null;
 };
-export type Asked = { last: Answered | null; busy: boolean };
+/** `answering` is the conversation that has a question without its answer yet. */
+export type Talk = { id: string | null; answering: string | null; turns: TalkTurn[]; earlier: { id: string; question: string; last_at: string }[]; busy: boolean };
+
+export type TraceGroup = "usable" | "no_answer" | "repeated" | "too_long" | "unreadable";
+export type TraceImport = { id: string; files: { name: string; bytes: number; format: string; conversations: number; fields: Record<string, string>; not_used: Record<string, number> }[]; words: string[]; project: string; created_at: string };
+export type Traces = { imports: Omit<TraceImport, "words">[]; can_read: string; names_masked: boolean };
+export type TraceReport = TraceImport & {
+  conversations: number; groups: Record<TraceGroup, number>; unreadable: Record<string, number>;
+  details: { kind: string; label: string; found: number; sure: string }[]; names_found_by_model: boolean; names_measured: { found: number; tried: number };
+  rated: Partial<Record<"good" | "bad" | "unrated", number>>; written_by: Record<string, number>;
+  terms: { provider: string; line: string; quote: string; link: string; conversations: number; read_on: string }[];
+  most_tokens: number; tokens_exact: boolean; test_sizes: number[]; usual: TraceChoices; masked_in?: number;
+};
+export type TraceChoices = { rated: "good_or_unrated" | "good" | "all"; answers: "every" | "last"; test: number };
+export type TraceLine = { id: string; first: string; turns: number; rated: string; at: string; details: number };
+/** `answer` marks what can be learned. `fits` is false when the text before it is too long. */
+export type TraceTalk = {
+  id: string; at: string; rated: string; written_by: string; problem: string; group: TraceGroup;
+  messages: { role: string; pieces: { text: string; kind?: string }[]; answer: boolean; fits: boolean }[];
+};
+export type TracePlan = {
+  answers: Record<"learn" | "aside" | "test", number>; conversations: Record<"learn" | "aside" | "test", number>; left_out: Record<string, number>;
+  newest: boolean; people_known: boolean; form: "calls" | "labels" | "text"; form_name: string; mixed: boolean; kinds: string[]; training_prompt: string; refusal: string;
+};

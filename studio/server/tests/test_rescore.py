@@ -98,14 +98,14 @@ def test_a_finished_comparison_follows_the_rule_and_keeps_its_earlier_figures(sc
     studio, pipeline_id, test, *_ = scored
     bring_up_to_date(studio.connection, studio.paths.projects)
     compared = studio.step(pipeline_id, "compare", loop=1)["outputs"]
-    now = _trained(compared, test.id)
+    now, main = _trained(compared, test.id)["metrics"], project.main_metric
     assert compared["rule"] == project.rule_version
     assert compared["before"]["tests"]
-    assert compared["loops"][0]["score"] == now["metrics"][project.main_metric]
+    assert compared["loops"][0]["score"] == now[main]
     assert any(
         "Numbers are now compared exactly" in line
         for line in library.corrections(studio.connection, studio.paths, pipeline_id, 1)
-    ) == (now["metrics"] != _trained(compared["before"], test.id)["metrics"])
+    ) == (now[main] != _trained(compared["before"], test.id)["metrics"][main])
 
 
 def test_applying_the_rule_twice_changes_nothing_more(scored):

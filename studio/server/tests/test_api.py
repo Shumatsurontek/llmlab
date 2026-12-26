@@ -30,6 +30,7 @@ BODY = {
     "claude_ceiling_usd": 0.0,
     "settings": {**STARTING_SETTINGS.model_dump(), "gpu": "L4", "batch_size": 16},
     "score_tests": True,
+    "keep_weights": False,
     "focus": "",
 }
 
@@ -113,3 +114,18 @@ def test_the_account_is_shown_and_never_stored(client, paths, monkeypatch):
     assert client.get("/api/claude").json()["email"] == "someone@example.com"
     stored = b"".join(path.read_bytes() for path in paths.home.rglob("*") if path.is_file())
     assert b"someone@example.com" not in stored
+
+
+@pytest.mark.parametrize("project", ["emoji", "tool-call"])
+def test_every_page_of_every_use_case_has_its_data(client, project):
+    known = next(entry for entry in client.get("/api/studio").json()["projects"] if entry["id"] == project)
+    for address in (
+        "data",
+        "benchmark",
+        "models",
+        "talk",
+        "examples?writer=stand-in",
+        f"versions?on={known['main_test']}",
+    ):
+        answered = client.get(f"/api/projects/{project}/{address}")
+        assert answered.status_code == 200, f"{address}: {answered.text}"

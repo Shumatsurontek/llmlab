@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from studio import model_file
 from studio.errors import StepFailed
 from studio.limits import ANSWER_SECONDS, MODEL_START_SECONDS
 
@@ -58,6 +59,11 @@ class LlamaServer:
         bounded = ["/usr/bin/perl", "-e", "alarm shift @ARGV; exec @ARGV", str(life_seconds)]
         command = [server, "-m", str(model), "--host", "127.0.0.1", "--port", str(port)]
         command += ["-ngl", "99", "-c", str(CONTEXT_TOKENS), "-np", str(PARALLEL), "--jinja", "--no-webui"]
+        own = model_file.own_template(model)
+        if own is not None:
+            template = log.with_name(f"{log.stem}-template.jinja")
+            template.write_text(own, encoding="utf-8")
+            command += ["--chat-template-file", str(template)]
         with log.open("ab") as output:
             self._process = subprocess.Popen(
                 [*bounded, *command], stdin=subprocess.DEVNULL, stdout=output, stderr=output

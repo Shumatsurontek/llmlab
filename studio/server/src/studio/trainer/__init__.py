@@ -8,7 +8,7 @@ from typing import Literal, Protocol
 
 State = Literal["starting", "running", "succeeded", "failed", "cancelled"]
 FINAL_STATES = ("succeeded", "failed", "cancelled")
-Kind = Literal["train", "export", "score"]
+Kind = Literal["train", "export", "score", "inside"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -17,6 +17,7 @@ class Job:
     `spec` is plain JSON. train: the model, settings, train, validation, probes, total_steps.
     export: the model, method, adapter, base_gguf, tools.
     score: base_gguf, trained_gguf, server, variants, sampling.
+    inside: the model, method, adapter, system, rows, shown, done.
     """
 
     id: str

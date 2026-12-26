@@ -26,14 +26,16 @@ export function ProposeStep({ step, run, follow }: StepProps) {
     setBusy(true);
     setError("");
     try {
-      await post(`/pipelines/${id}/accept`, { claude_usd: offer!.claude_usd });
+      await post(`/pipelines/${id}/accept`, { claude_usd: offer!.claude_usd, new_examples: offer!.new_examples });
       follow();
     } catch (problem) {
       setError(messageOf(problem));
       setBusy(false);
     }
   };
-  const next = proposal.new_examples > 0 ? `If you prepare it, Claude first writes the ${count(proposal.new_examples)} examples. You then approve them, and the price.` : "If you prepare it, you see its price, then approve it.";
+  const examples = offer ? offer.new_examples : proposal.new_examples;
+  const fewer = offer && !offer.refusal && examples < proposal.new_examples;
+  const next = examples > 0 ? `If you prepare it, Claude first writes the ${count(examples)} examples. You then approve them, and the price.` : "If you prepare it, you see its price, then approve it.";
   const plan = offer && offer.claude_usd > 0 ? ` Claude can use up to ${usd(offer.claude_usd)} of your plan.` : "";
   const [reason, more] = firstSentence(proposal.reason);
   const [gain, doubts] = firstSentence(proposal.expected_gain);
@@ -51,8 +53,9 @@ export function ProposeStep({ step, run, follow }: StepProps) {
   return (
     <StepPage actions={actions}>
       {(error || offer?.refusal) && <Refusal>{error || offer?.refusal}</Refusal>}
-      <Answer title={stops ? "Claude advises to stop here" : proposal.new_examples > 0 ? `Claude proposes a version with ${count(proposal.new_examples)} new examples` : "Claude proposes another version"}>{reason}</Answer>
-      {!stops && <Section title="What changes"><Changes proposal={proposal} gain={`${ended(gain)} ${price}.${plan}`} /></Section>}
+      <Answer title={stops ? "Claude advises to stop here" : examples > 0 ? `Claude proposes a version with ${count(examples)} new examples` : "Claude proposes another version"}>{reason}</Answer>
+      {fewer && <Note reading>Claude asked for {count(proposal.new_examples)} new examples. {examples > 0 ? `${count(examples)} is the most that` : "None of them"} still fits in the limit you set for Claude.</Note>}
+      {!stops && <Section title="What changes"><Changes proposal={{ ...proposal, new_examples: examples }} gain={`${ended(gain)} ${price}.${plan}`} /></Section>}
       {corrections.length > 0 ? <Section title="What Claude read in the results">{corrections.map((part) => <Paragraph key={part}>{part}</Paragraph>)}{text}</Section> : text}
       <Note>{offer && `${next} `}Nothing starts without your approval.</Note>
     </StepPage>

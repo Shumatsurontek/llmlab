@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Bar, BubbleCell, Button, Cell, More, NoRow, Note, PlainField, ReplyCell, Row, Section, Table, TextButton } from "@/components/kit";
 import { messageOf, post } from "@/lib/api";
 import { speed } from "@/lib/format";
-import { useStudio } from "@/lib/studio-context";
+import { useBenchmark, useStudio } from "@/lib/studio-context";
+import { useCase } from "@/lib/use-case";
 import type { Baseline, Variant } from "@/lib/types";
 
 type Answer = { answer?: string; problems?: string[]; seconds?: number; error?: string };
@@ -21,14 +22,17 @@ function Answered({ reply }: { reply: Answer | undefined }) {
 
 /** The same message to the original and to the trained model. Models answer one after the other, on this Mac. */
 export function Chat({ id, loop, name, best, note }: { id: string; loop: number; name: string; best: Baseline | undefined; note: string }) {
-  const { studio } = useStudio();
+  const { project } = useStudio();
+  const { short } = useCase();
+  const { data } = useBenchmark();
+  const tries = short ? SUGGESTIONS : (data?.prompts.examples.examples ?? []).slice(0, SUGGESTIONS.length).map(([message]) => message);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
   const [withBest, setWithBest] = useState(false);
   const [busy, setBusy] = useState(false);
   const rival = best && best !== "original" ? best : undefined;
   const shown: Variant[] = withBest && rival ? ["original", rival, "trained"] : ["original", "trained"];
-  const names: Partial<Record<Variant, string>> = { ...studio?.variants, original: "Original", trained: name, ...(rival ? { [rival]: "Best prompt" } : {}) };
+  const names: Partial<Record<Variant, string>> = { ...project?.variants, original: "Original", trained: name, ...(rival ? { [rival]: "Best prompt" } : {}) };
 
   const answer = (turn: Turn, variant: Variant) =>
     post<Answer>(`/pipelines/${id}/chat`, { loop, variant, question: turn.question })
@@ -55,11 +59,11 @@ export function Chat({ id, loop, name, best, note }: { id: string; loop: number;
   return (
     <Section title="Try it next to the original" aside={<Bar>{rival && <More onClick={() => void toggle()} disabled={busy}>{withBest ? "Hide the best prompt" : "Add the best prompt"}</More>}{turns.length > 0 && <More onClick={() => setTurns([])}>Clear</More>}</Bar>}>
       <div aria-live="polite">
-        <Table label="Conversation" talk least={560} columns={[{ label: "Message" }, { label: "Original", width: withBest ? "28%" : "36%" }, ...(withBest && rival ? [{ label: "Best prompt", width: "17%" }] : []), { label: name, width: "17%" }]}>
+        <Table label="Conversation" talk least={560} columns={[{ label: "Message" }, { label: "Original", width: withBest ? "28%" : "36%" }, ...(withBest && rival ? [{ label: "Best prompt", width: short ? "17%" : "24%" }] : []), { label: name, width: short ? "17%" : "28%" }]}>
           {turns.map((turn) => <Row key={turn.id}><BubbleCell>{turn.question}</BubbleCell>{shown.map((variant) => <Answered key={variant} reply={turn.replies[variant]} />)}</Row>)}
           {turns.length === 0 && (
             <NoRow span={shown.length + 1}>
-              Both models get the same message, so you can see what training changed. Try {SUGGESTIONS.map((text, index) => <span key={text}>{index > 0 && (index === SUGGESTIONS.length - 1 ? " or " : ", ")}<TextButton onClick={() => void ask(text)}>{text}</TextButton></span>)}
+              Both models get the same message, so you can see what training changed. Try {tries.map((text, index) => <span key={text}>{index > 0 && (index === tries.length - 1 ? " or " : ", ")}<TextButton onClick={() => void ask(text)}>{text}</TextButton></span>)}
             </NoRow>
           )}
         </Table>

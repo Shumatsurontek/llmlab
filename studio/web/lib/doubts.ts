@@ -4,7 +4,7 @@ export type Doubt = "wrong" | "test" | "twice" | "unclear" | "form";
 export const DOUBTS: Record<Doubt, string> = { wrong: "Answer may be wrong", test: "Already in a test", twice: "Written twice", unclear: "Meaning unclear", form: "Not in the right form" };
 const ORDER = Object.keys(DOUBTS) as Doubt[];
 const STARTS: [string, Doubt][] = [
-  ["Claude thinks the answer is wrong", "wrong"], ["Same meaning as a test question", "test"], ["Too close to a test question", "test"], ["Duplicate message", "twice"], ["The emoji alone don't say", "unclear"],
+  ["Claude thinks the answer is wrong", "wrong"], ["Same meaning as a test question", "test"], ["Too close to a test question", "test"], ["Duplicate message", "twice"], ["The answer alone doesn't say", "unclear"],
 ];
 
 const kindOf = (problem: string): Doubt => STARTS.find(([start]) => problem.startsWith(start))?.[1] ?? "form";

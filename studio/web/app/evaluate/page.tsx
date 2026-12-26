@@ -8,6 +8,7 @@ import { Page } from "@/components/page";
 import { lower, percent, upper } from "@/lib/format";
 import { useBenchmark } from "@/lib/studio-context";
 import type { Benchmark, GradedAnswer, Measurement } from "@/lib/types";
+import { useCase } from "@/lib/use-case";
 import { useLoaded } from "@/lib/use-loaded";
 
 const PAGE = 50;
@@ -25,6 +26,7 @@ function kindsOf(answers: GradedAnswer[]) {
 
 function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
   const router = useRouter();
+  const useful = useCase();
   const [show, setShow] = useState<Shown>("wrong");
   const [kind, setKind] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -70,7 +72,7 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
       {error && <Notice tone="error">{error}</Notice>}
       {!main.data ? !error && <Loading /> : (
         <>
-          <Answer title={title}>{weak ? `Weakest on ${weak}. Half right means the judge hesitated between two meanings, and counts for half.` : "Pick another set-up to see its mistakes."}</Answer>
+          <Answer title={title}>{weak ? `Weakest on ${weak}.${useful.half}` : "Pick another set-up to see its mistakes."}</Answer>
           <Split>
             <Kinds
               label="Type, with wrong answers" value={kind} onChange={(value) => { setKind(value); setLimit(PAGE); }}
@@ -81,14 +83,14 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
                 <Beside><Picker label="Set-up" value={here.key} onChange={open} options={options(siblings)} />{other && <>next to<Picker label="Compared with" value={other.key} onChange={setBeside} options={options(rivals)} /></>}</Beside>
                 <Switch
                   label="Result" value={show} onChange={(value) => { setShow(value as Shown); setLimit(PAGE); }}
-                  options={[...RESULTS.map(([value, label]) => ({ value, label: `${inKind.filter(({ answer }) => answer.result === value).length} ${label}` })), { value: "", label: "All" }]}
+                  options={[...RESULTS.filter(([value]) => useful.judged || value !== "half").map(([value, label]) => ({ value, label: `${inKind.filter(({ answer }) => answer.result === value).length} ${label}` })), { value: "", label: "All" }]}
                 />
               </Bar>
-              <Table label="Answers" least={820} columns={[{ label: "Message" }, { label: "Expected meaning", width: 182, narrow: 150 }, { label: column(here.line), width: 120, narrow: 96 }, { label: "Result", width: 212, narrow: 160 }, { label: other ? column(other.line) : "", width: 100, narrow: 92 }]}>
+              <Table label="Answers" least={useful.short ? 820 : 960} columns={[{ label: "Message" }, { label: useful.expected, ...useful.width(182, 150) }, { label: column(here.line), ...useful.width(120, 96) }, { label: "Result", ...(useful.short ? { width: 212, narrow: 160 } : { width: 124 }) }, { label: other ? column(other.line) : "", ...useful.width(100, 92) }]}>
                 {rows.slice(0, limit).map(({ answer, index }) => (
                   <Row key={index}>
                     <MessageCell history={answer.history}>{answer.question}</MessageCell>
-                    <Cell tone="quiet" tip={upper(answer.test_meaning)}>{upper(answer.test_meaning)}</Cell>
+                    <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>
                     <ReplyCell>{answer.answer}</ReplyCell>
                     <Cell tone={answer.result === "right" ? "right" : "quiet"} tip={answer.reason}>{answer.reason}</Cell>
                     {rival.data ? <ReplyCell>{rival.data.answers[index]!.answer}</ReplyCell> : <Cell />}
@@ -97,7 +99,7 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
                 {rows.length === 0 && <NoRow span={5}>None here.</NoRow>}
               </Table>
               {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
-              <Note>{data.rule} Judged by {main.data.judge}. {data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).join(". ")}. {main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
+              <Note>{data.rule} {useful.judged && `${useful.scoredBy(main.data.judge)}. `}{data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).join(". ")}. {main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
             </section>
           </Split>
         </>

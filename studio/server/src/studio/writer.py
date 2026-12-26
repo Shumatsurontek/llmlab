@@ -44,6 +44,13 @@ class Writer(Protocol):
     ) -> Written: ...
 
 
+MEANING_JUDGED = (
+    "In `meaning`, write what the answer says in 1 to 8 English words, as a person would understand it. "
+    "Someone who sees only the answer must be able to find that meaning among others."
+)
+MEANING_EXACT = "In `meaning`, write what the message asks for in 1 to 8 English words."
+
+
 def schema(project: Project, count: int) -> dict:
     return {
         "type": "object",
@@ -94,10 +101,7 @@ def request(project: Project, *, call: int, count: int, focus: str, earlier: lis
         *(f"- {name}: {part}" for name, part in shares(project, count).items()),
         f"Draw the situations from these themes: {', '.join(themes_for(project, call))}.",
     ]
-    lines.append(
-        "In `meaning`, write what the answer says in 1 to 8 English words, as a person would understand it. "
-        "Someone who sees only the answer must be able to find that meaning among others."
-    )
+    lines.append(MEANING_JUDGED if project.judged else MEANING_EXACT)
     if focus:
         lines.append(f"Give half of the examples to this need, whatever their topic: {focus}")
     if earlier:
@@ -180,6 +184,15 @@ STAND_IN_FRAMES = {
 }
 
 
+def _next_starters(project: Project, count: int, *, held: int) -> list[dict]:
+    """The examples that come with the use case, in order. Past the last one it starts again, numbered."""
+    found = []
+    for index in range(held, held + count):
+        row, turn = project.starters[index % len(project.starters)], index // len(project.starters)
+        found.append({**row, "question": f"{row['question']} ({turn + 1})" if turn else row["question"]})
+    return found
+
+
 class StandInWriter:
     """Free, instant and repetitive. For tests only: its examples never reach a real training."""
 
@@ -189,6 +202,10 @@ class StandInWriter:
     def write(
         self, project, *, call, count, focus, earlier, model, config_dir, max_usd, should_stop
     ) -> Written:
+        prompt = request(project, call=call, count=count, focus=focus, earlier=earlier)
+        if project.starters:
+            examples = _next_starters(project, count, held=len(earlier))
+            return Written(examples=examples, prompt=prompt, model="stand-in", cost_usd=0.0)
         rng = random.Random(f"{project.id}-{call}-{len(earlier)}")
         examples = []
         for index in range(count):
@@ -209,7 +226,6 @@ class StandInWriter:
                     "topic": topic,
                 }
             )
-        prompt = request(project, call=call, count=count, focus=focus, earlier=earlier)
         return Written(examples=examples, prompt=prompt, model="stand-in", cost_usd=0.0)
 
 

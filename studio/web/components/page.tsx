@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { Button, Code, Notice } from "@/components/kit";
+import { CallSaphira } from "@/components/saphira";
 import { useStudio } from "@/lib/studio-context";
 
 /** What the whole studio has to say, whichever page is open. */
@@ -21,7 +22,7 @@ export function Page({ title, tabs, actions, band, notices, whenOff, children }:
   return (
     <>
       {band}
-      <div className="head"><h1 tabIndex={-1}>{title}</h1>{tabs}{actions}</div>
+      <div className="head"><h1 tabIndex={-1}>{title}</h1>{tabs}<CallSaphira />{actions}</div>
       <Messages whenOff={whenOff} />
       {notices}
       {children}

@@ -1,16 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Answer, Bar, ButtonLink, Cell, Count, Empty, Kinds, Loading, MessageCell, More, NoRow, Note, Notes, Notice, Picker, ReplyCell, Row, Search, Split, Switch, Table, Tabs, TextButton } from "@/components/kit";
+import { Answer, Bar, Button, ButtonLink, Cell, Count, Empty, Kinds, Loading, MessageCell, More, NoRow, Note, Notes, Notice, Picker, ReplyCell, Row, Search, Split, Switch, Table, Tabs, TextButton } from "@/components/kit";
 import { Page } from "@/components/page";
 import { count, date, percent, upper } from "@/lib/format";
+import { messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
 import type { DataRow, DataVersion, ProjectData } from "@/lib/types";
+import { useCase } from "@/lib/use-case";
 import { useLoaded } from "@/lib/use-loaded";
 
 const PAGE = 100;
 const EXAMPLES = "examples";
 const LANGUAGES: Record<string, string> = { en: "English", fr: "French" };
+const NOT_GIVEN = "not given";
 type Use = "" | "learn" | "aside";
 type Line = { message: string; history?: { role: string; content: string }[]; answer: string; meaning?: string; kind: string; aside?: boolean };
 
@@ -22,12 +26,15 @@ function checkedBy(version: DataVersion): string {
   return version.approved_by_person === version.train + version.validation ? "A person approved each one." : `A person approved ${count(version.approved_by_person)}, the others were checked automatically.`;
 }
 
+/** Empty when nobody said the language, as in examples made from traces. */
 function languagesOf(version: DataVersion): string {
+  if (Object.keys(version.summary.language).every((name) => name === NOT_GIVEN)) return "";
   const all = Object.values(version.summary.language).reduce((sum, amount) => sum + amount, 0);
-  return Object.entries(version.summary.language).sort((a, b) => b[1] - a[1]).map(([name, amount]) => `${percent(amount / all)} ${LANGUAGES[name] ?? name}`).join(", ");
+  return `${Object.entries(version.summary.language).sort((a, b) => b[1] - a[1]).map(([name, amount]) => `${percent(amount / all)} ${LANGUAGES[name] ?? name}`).join(", ")}. `;
 }
 
 function Lines({ lines, examples }: { lines: Line[]; examples: boolean }) {
+  const useful = useCase();
   const [kind, setKind] = useState("");
   const [use, setUse] = useState<Use>("");
   const [search, setSearch] = useState("");
@@ -55,11 +62,11 @@ function Lines({ lines, examples }: { lines: Line[]; examples: boolean }) {
           {(search || kind || use) && <Count>{count(shown.length)} of {count(lines.length)}</Count>}
           {examples && <Switch label="Use" value={use} onChange={(value) => again(setUse)(value as Use)} options={[{ value: "", label: "All" }, { value: "learn", label: "To learn from" }, { value: "aside", label: "Kept aside" }]} />}
         </Bar>
-        <Table label="Messages" least={examples ? 560 : 720} columns={examples ? [{ label: "Message" }, { label: "Answer", width: 148 }, { label: "Type", width: 128 }, { label: "", name: "Use", width: 88 }] : [{ label: "Message" }, { label: "Expected meaning", width: 236 }, { label: "Example answer", width: 132 }, { label: "Type", width: 128 }]}>
+        <Table label="Messages" least={examples ? 560 : 720} columns={examples ? [{ label: "Message" }, { label: "Answer", width: useful.short ? 148 : "44%" }, { label: "Type", width: 128 }, { label: "", name: "Use", width: 88 }] : [{ label: "Message" }, ...(useful.judged ? [{ label: useful.expected, width: 236 }] : []), { label: useful.judged ? "Example answer" : useful.expected, width: useful.short ? 132 : "44%" }, { label: "Type", width: 128 }]}>
           {shown.slice(0, limit).map((line, index) => (
             <Row key={index}>
               <MessageCell history={line.history}>{line.message}</MessageCell>
-              {!examples && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
+              {!examples && useful.judged && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
               <ReplyCell>{line.answer}</ReplyCell>
               <Cell tone="quiet">{line.kind}</Cell>
               {examples && <Cell tone="quiet">{line.aside ? "Kept aside" : ""}</Cell>}
@@ -78,12 +85,12 @@ function Examples({ project, data }: { project: string; data: ProjectData }) {
   const version = data.versions.find((entry) => entry.version === chosen)!;
   const { pipeline_id: run, loop, left_out: left } = version.made_by;
   const { data: found, error } = useLoaded<{ rows: DataRow[] }>(`/projects/${project}/data/${chosen}`);
-  const lines = useMemo(() => (found?.rows ?? []).map((row): Line => ({ message: row.question, answer: row.answer, kind: data.topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [found, data.topics]);
+  const lines = useMemo(() => (found?.rows ?? []).map((row): Line => ({ message: row.question, history: row.history, answer: row.answer, kind: data.topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [found, data.topics]);
   return (
     <>
       {left > 0 && <Notice tone="quiet" action={<ButtonLink href={`/run/?id=${run}&loop=${loop}&step=approve&view=doubtful`}>Review {left === 1 ? "it" : "them"}</ButtonLink>}>{count(left)} doubtful {left === 1 ? "example" : "examples"} stayed out of set {version.version}.</Notice>}
       <Answer title={`${count(version.train)} examples to learn from, ${count(version.validation)} kept aside`}>
-        {checkedBy(version)} {languagesOf(version)}. The ones kept aside show whether the model learns or memorizes.
+        {checkedBy(version)} {languagesOf(version)}The ones kept aside show whether the model learns or memorizes.
       </Answer>
       {data.versions.length > 1 && <Bar><Picker label="Set of examples" value={String(chosen)} onChange={(value) => setChosen(Number(value))} options={data.versions.map((entry) => ({ value: String(entry.version), label: `Set ${entry.version}, ${date(entry.created_at)}` }))} /></Bar>}
       {error && <Notice tone="error">{error}</Notice>}
@@ -93,15 +100,45 @@ function Examples({ project, data }: { project: string; data: ProjectData }) {
   );
 }
 
+/** Without examples yet: take the ones that come with the use case, or have Claude write some. */
+function First({ project }: { project: string }) {
+  const { studio, project: known, reload } = useStudio();
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const ready = known?.starters ?? 0;
+  const here = known && studio ? known.waiting[studio.writer] + known.approved[studio.writer] : 0;
+  const write = <ButtonLink kind={ready > 0 || here > 0 ? undefined : "main"} href="/new/">Write examples</ButtonLink>;
+  const take = async () => {
+    try {
+      await post(`/projects/${project}/starters`);
+      await reload();
+      router.push("/new/?examples=0");
+    } catch (problem) {
+      setError(messageOf(problem));
+    }
+  };
+  if (here > 0) return <Empty title={`${count(here)} examples wait for their first run`}>You read and approve them in the run, before any training.</Empty>;
+  return (
+    <>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Empty title="No examples yet" action={ready > 0 ? <Bar><Button kind="main" onClick={() => void take()}>Use the {count(ready)} ready examples</Button>{write}</Bar> : write}>
+        {ready > 0 ? `This use case comes with ${count(ready)} examples, made by a program from ready patterns, without a model. They are free. You approve them before any training.` : `Claude writes the first ${count(known?.default_examples ?? 0)}. You approve them before any training.`}
+      </Empty>
+    </>
+  );
+}
+
 function Data({ project, data }: { project: string; data: ProjectData }) {
   const tests = [...data.tests].sort((a, b) => Number(b.main) - Number(a.main));
   const [set, setSet] = useState(EXAMPLES);
+  const { project: known, studio } = useStudio();
+  const waits = studio && known ? known.waiting[studio.writer] + known.approved[studio.writer] > 0 : false;
   const newest = data.versions[0];
   const test = tests.find((entry) => entry.id === set);
   const lines = useMemo(() => (test?.rows ?? []).map((row): Line => ({ message: row.prompt, history: row.history, answer: row.reference, meaning: row.meaning, kind: row.kind })), [test]);
   return (
     <Page
-      title="Data" actions={newest ? <ButtonLink kind="main" href="/new/?examples=0">Train with these examples</ButtonLink> : <ButtonLink kind="main" href="/new/">Write examples</ButtonLink>}
+      title="Data" actions={newest || waits ? <ButtonLink kind="main" href="/new/?examples=0">Train with these examples</ButtonLink> : <ButtonLink kind="main" href="/new/">Write examples</ButtonLink>}
       tabs={<Tabs label="Set" value={set} onChange={setSet} options={[{ value: EXAMPLES, label: newest ? `Examples, ${count(newest.train + newest.validation)}` : "Examples" }, ...tests.map((entry) => ({ value: entry.id, label: `${entry.name}, ${entry.rows.length}` }))]} />}
     >
       {test ? (
@@ -110,15 +147,14 @@ function Data({ project, data }: { project: string; data: ProjectData }) {
           <Lines key={test.id} lines={lines} examples={false} />
         </>
       ) : newest ? <Examples project={project} data={data} /> : (
-        <><Empty title="No examples yet" action={<ButtonLink kind="main" href="/new/">Write examples</ButtonLink>}>Claude writes the first 1,000. You approve them before any training.</Empty><Note>The tests are ready: open them above.</Note></>
+        <><First project={project} /><Note>The tests are ready: open them above.</Note></>
       )}
     </Page>
   );
 }
 
 export default function DataPage() {
-  const { studio } = useStudio();
-  const project = studio?.projects[0]?.id;
+  const project = useStudio().project?.id;
   const { data, error } = useLoaded<ProjectData>(project ? `/projects/${project}/data` : "");
   if (!data || !project) return <Page title="Data">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</Page>;
   return <Data project={project} data={data} />;

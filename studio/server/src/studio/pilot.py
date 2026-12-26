@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Literal, Protocol
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from studio import claude_cli
 from studio.db import dumps
 from studio.limits import CLAUDE_EXAMPLES_PER_CALL, CLAUDE_PILOT_SECONDS
-from studio.measure import LABELS, TRAINED
+from studio.measure import TRAINED_LABEL
 from studio.settings import TunableSettings
 
 MAX_NEW_EXAMPLES = 200
@@ -39,7 +40,10 @@ Compare speed too: `seconds_for_all_questions` was measured on the same computer
 whole test.
 `validation_by_topic` shows the weak topics. Fine-tuning teaches a form of answer more than new knowledge:
 if facts or sums are weak, say whether more examples can fix it.
-A fall on the general questions means that the model lost other abilities.
+`general_questions` tells whether the model lost other abilities. Its `verdict` decides that too: when the gap
+could be chance, never write that the score fell, rose, or that abilities were lost.
+Each `verdict` was computed from the answers. Never write anything that contradicts one.
+Ask for `new_examples_at_most` new examples at most: it is what the person's limit still pays for.
 Keep the same `gpu`: the person chooses the machine. The person chooses the training method too.
 With full fine-tuning `lora_rank` does nothing: leave it as it is.
 Change as little as possible: one or two settings, or new examples for a precise weakness.
@@ -107,7 +111,7 @@ class StandInPilot:
     def propose(self, evidence, *, model, config_dir, max_usd, should_stop) -> PilotReply:
         current = TunableSettings.model_validate(evidence["settings"])
         test = next(test for test in evidence["tests"] if test["is_main"])
-        main = test["variants"][LABELS[TRAINED]][evidence["main_metric"]]
+        main = test["variants"][TRAINED_LABEL][evidence["main_metric"]]
         if main >= 97:
             changes, action, count = {}, "stop", 0
         else:
@@ -128,6 +132,47 @@ class StandInPilot:
             model="stand-in",
             cost_usd=0.0,
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Gap:
+    """One comparison that a diagnosis can talk about. `named` are the words that point to it."""
+
+    named: tuple[str, ...]
+    certain: bool
+    fact: str
+
+
+SENTENCE = re.compile(r"(?<=[.!?])\s+")
+CLAIM = re.compile(
+    r"\b(fell|falls?|fallen|dropp(?:ed|s)|declined?|lost|loses?|worse|behind|rose|rises?|gain(?:ed|s)|improved?|"
+    r"better|beats?|ahead|leads?|wins?|outperforms?)\b",
+    re.I,
+)
+DOUBT = re.compile(
+    r"chance|too close|\bties?\b|\btied\b|not real|not certain|no clear|\bno (?:fall|loss|drop)\b", re.I
+)
+CURVE = re.compile(r"\b(validation|loss|losses|epochs?|steps?)\b", re.I)
+TIE = re.compile(r"too close to call|could be chance|\bis a tie\b", re.I)
+
+
+def overclaims(text: str, gaps: list[Gap], *, start: Gap | None, ties: bool = True) -> list[str]:
+    """What the measures say wherever the text says something else. A sentence without a name continues the
+    subject of the one before, and the text opens on `start`. With `ties`, calling a real gap a tie counts."""
+    sentences, about, found = SENTENCE.split(text.strip()), start, []
+    for index, sentence in enumerate(sentences):
+        if CURVE.search(sentence):
+            continue
+        named = [gap for gap in gaps if any(word in sentence.lower() for word in gap.named)]
+        if named:
+            about = next((gap for gap in named if gap.certain), named[0])
+        if about is None or about.fact in found:
+            continue
+        doubted = any(DOUBT.search(near) for near in sentences[index : index + 3])
+        claimed = CLAIM.search(sentence) and not doubted
+        if (ties and TIE.search(sentence)) if about.certain else claimed:
+            found.append(about.fact)
+    return found
 
 
 PILOTS: dict[str, Pilot] = {"claude": ClaudePilot(), "stand-in": StandInPilot()}

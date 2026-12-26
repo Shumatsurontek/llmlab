@@ -10,6 +10,7 @@ from studio.projects import Project
 
 GRAM = 3
 QUOTED_WORDS = 4
+SAME_MEANING = "Same meaning as a test question"
 
 
 def normalise(text: str) -> str:
@@ -28,28 +29,53 @@ def similarity(left: frozenset[str], right: frozenset[str]) -> float:
     return len(left & right) / union if union else 0.0
 
 
+def everything_asked(question: str, history: Iterable[dict]) -> str:
+    """A message inside a conversation is only the same as another when what came before is the same."""
+    return " ".join([*(said["content"] for said in history), question])
+
+
+class Asked:
+    """The messages of a test, to find those that say almost the same."""
+
+    def __init__(self, rows: Iterable[dict]) -> None:
+        self._alone, self._whole = [], []
+        for row in rows:
+            self._alone.append((row["prompt"], normalise(row["prompt"])))
+            if row.get("history"):
+                whole = everything_asked(row["prompt"], row["history"])
+                self._whole.append((whole, normalise(whole)))
+        self._grams = [[(asked, grams(text)) for asked, text in part] for part in (self._alone, self._whole)]
+        self.exact = {text for _, text in self._alone}
+
+    def closest(self, question: str, history: Iterable[dict] = ()) -> str | None:
+        text = normalise(everything_asked(question, history))
+        own = grams(text)
+        for asked, other in [*self._grams[0], *self._grams[1]] if history else self._grams[0]:
+            if text in self.exact or similarity(own, other) >= NEAR_DUPLICATE_SIMILARITY:
+                return asked
+        return None
+
+
 class Checker:
     def __init__(self, project: Project) -> None:
         self._project = project
-        self._test = [(prompt, normalise(prompt)) for prompt in project.test_prompts()]
-        self._test_grams = [(prompt, grams(text)) for prompt, text in self._test]
-        self._test_exact = {text for _, text in self._test}
+        self._asked = Asked(row for test in project.tests for row in test.rows)
 
-    def overlap(self, question: str) -> str | None:
-        text = normalise(question)
-        own = grams(text)
-        for prompt, other in self._test_grams:
-            if text in self._test_exact or similarity(own, other) >= NEAR_DUPLICATE_SIMILARITY:
-                return prompt
-        return None
+    def overlap(self, question: str, history: Iterable[dict] = ()) -> str | None:
+        return self._asked.closest(question, history)
+
+    def from_a_test(self, question: str, answer: str, history: Iterable[dict] = ()) -> bool:
+        return self.overlap(question, history) is not None or bool(self._project.asked_in_tests(answer))
 
     def quotes_a_test(self, text: str) -> bool:
         """Whether a free text holds a test message, whole or almost. Short ones are too common to count."""
         held = f" {normalise(text)} "
-        quoted = any(f" {test} " in held for _, test in self._test if test.count(" ") + 1 >= QUOTED_WORDS)
+        quoted = any(f" {test} " in held for test in self._asked.exact if test.count(" ") + 1 >= QUOTED_WORDS)
         return quoted or self.overlap(text) is not None
 
-    def problems(self, question: str, answer: str, earlier: Iterable[str]) -> list[str]:
+    def problems(
+        self, question: str, answer: str, earlier: Iterable[str], history: Iterable[dict] = ()
+    ) -> list[str]:
         """`earlier` holds normalised questions already kept."""
         found = []
         if not question.strip():
@@ -58,8 +84,10 @@ class Checker:
             found.append(f"Message over {self._project.question_chars} characters")
         if len(answer) > self._project.answer_chars:
             found.append(f"Answer over {self._project.answer_chars} characters")
-        if self.overlap(question) is not None:
+        if self.overlap(question, history) is not None:
             found.append("Too close to a test question")
-        if normalise(question) in earlier:
+        elif asked := self._project.asked_in_tests(answer):
+            found.append(f"{SAME_MEANING}: {asked}")
+        if normalise(everything_asked(question, history)) in earlier:
             found.append("Duplicate message")
         return found + self._project.problems(question, answer)

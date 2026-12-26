@@ -1,0 +1,15 @@
+/* Thinking repeats while she works. Done plays once. Nothing moves when the system asks for reduced motion. */
+:root { --saphira: light-dark(#2f55ab, #96b4f8); }
+.mark { display: block; flex: none; overflow: visible; }
+.mark > * { transform-box: view-box; }
+.mark .lid { opacity: 0; }
+.mark[data-state="thinking"] .lid { animation: saphira-blink 3.6s linear infinite; }
+.mark[data-state="done"] .lid { animation: saphira-blink-once 700ms linear; }
+.mark[data-mark="s"] .tail { transform-origin: 30px 57px; }
+.mark[data-mark="s"][data-state="thinking"] .tail { animation: saphira-sway 900ms ease-in-out infinite alternate; }
+.mark[data-mark="s"][data-state="done"] .tail { animation: saphira-flick 420ms ease-out; }
+@keyframes saphira-blink { 0%, 90%, 100% { opacity: 0; } 93%, 96% { opacity: 1; } }
+@keyframes saphira-blink-once { 0%, 45%, 100% { opacity: 0; } 55%, 85% { opacity: 1; } }
+@keyframes saphira-sway { from { transform: rotate(-2deg); } to { transform: rotate(4deg); } }
+@keyframes saphira-flick { 40% { transform: rotate(7deg); } }
+@media (prefers-reduced-motion: reduce) { .mark * { animation: none !important; } }

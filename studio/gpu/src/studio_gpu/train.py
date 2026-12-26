@@ -42,6 +42,7 @@ def conversation(spec: dict, row: dict) -> dict:
     entry = {
         "prompt": [
             {"role": "system", "content": spec["system"]},
+            *row.get("history", ()),
             {"role": "user", "content": row["question"]},
         ],
         "completion": [{"role": "assistant", "content": row["answer"]}],
@@ -138,10 +139,11 @@ def train(spec: dict, out: Path, report: Report) -> dict:
 
     def answers() -> list[dict]:
         found = []
-        for question in spec["probes"]:
+        for probe in spec["probes"]:
+            asked = {"question": probe} if isinstance(probe, str) else probe
             switch = {"enable_thinking": False} if spec["thinking_switch"] else {}
             inputs = tokenizer.apply_chat_template(
-                conversation(spec, {"question": question, "answer": ""})["prompt"],
+                conversation(spec, {**asked, "answer": ""})["prompt"],
                 add_generation_prompt=True,
                 return_dict=True,
                 return_tensors="pt",
@@ -150,7 +152,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             with torch.no_grad():
                 made = trainer.model.generate(**inputs, max_new_tokens=SAMPLE_MAX_TOKENS, do_sample=False)
             text = tokenizer.decode(made[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True)
-            found.append({"question": question, "answer": text.strip()})
+            found.append({"question": asked["question"], "answer": text.strip()})
         return found
 
     class Live(TrainerCallback):
@@ -292,9 +294,12 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             seed=settings["seed"],
         ),
     )
-    lengths = [len(entry["input_ids"]) for entry in trainer.train_dataset]
-    if max(lengths) >= MAX_LENGTH:
-        raise RuntimeError(f"An example has {max(lengths)} tokens or more. The limit is {MAX_LENGTH - 1}.")
+    lengths, aside = (
+        [len(entry["input_ids"]) for entry in part] for part in (trainer.train_dataset, trainer.eval_dataset)
+    )
+    longest = max(*lengths, *aside)
+    if longest >= MAX_LENGTH:
+        raise RuntimeError(f"An example has {longest} tokens or more. The limit is {MAX_LENGTH - 1}.")
     tokens_per_step = sum(lengths) / per_epoch
     trained = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
     report.send("log", line=f"{len(rows)} examples, {total} steps, {trained / 1e6:.1f} M trained parameters")

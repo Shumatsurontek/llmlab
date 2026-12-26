@@ -1,16 +1,17 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { AskClaude } from "@/components/ask";
+import { Composer, Ideas } from "@/components/saphira";
 import { highestOf, leadOf, promptOf } from "@/components/benchmark";
 import { Big, Buttons, Columns, type Done, Painted, Race, Samples, Way, Work } from "@/components/home";
 import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
-import { count, duration, lower, minutes, perAnswer, percent, size, upper, usd } from "@/lib/format";
+import { count, duration, lower, minutes, perAnswer, percent, size, usd } from "@/lib/format";
 import { nowOf, openRun, versionOf } from "@/lib/now";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
-import type { Benchmark, BenchmarkLine, Example, Pipeline, PipelineSummary, Plan, Proposal, Step, StepName, Studio } from "@/lib/types";
+import type { Benchmark, BenchmarkLine, Example, Pipeline, PipelineSummary, Plan, Project, Proposal, Step, StepName, Studio } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 import { scoreOf, shortGap } from "@/lib/verdict";
 
@@ -78,14 +79,15 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
     <section>
       <h2>{line.label}, {newer ? "the latest tested" : "the latest"}</h2>
       <Big value={percent(scoreOf(line, test.id, data.main_metric)!)}>on the {lower(test.name)}, {test.questions} messages</Big>
-      <Race racers={[racer(line, line.label, true), ...(best ? [racer(best, `${upper(promptOf(data, line.model))}, no training`, false)] : [])]} />
+      <Race racers={[racer(line, line.label, true), ...(best ? [racer(best, "Best prompt, same model", false)] : [])]} />
       {verdict && best && <Note>{shortGap(verdict.versus, line.tests[test.id]!.seconds, best.tests[test.id]!.seconds, promptOf(data, line.model))} {highestOf(data, test.id, line)}</Note>}
       <Buttons><ButtonLink href={`/models/?version=${line.version}`}>Talk to it</ButtonLink><ButtonLink href="/benchmark/">See the benchmark</ButtonLink></Buttons>
     </section>
   );
 }
 
-function Home({ studio, data }: { studio: Studio; data: Benchmark }) {
+function Home({ studio, project, data }: { studio: Studio; project: Project; data: Benchmark }) {
+  const router = useRouter();
   const { lead } = leadOf(data, data.main_test);
   const run = openRun(studio) ?? studio.pipelines[0];
   const detail = useLoaded<Pipeline>(run ? `/pipelines/${run.id}` : "");
@@ -94,7 +96,6 @@ function Home({ studio, data }: { studio: Studio; data: Benchmark }) {
   const pool = useLoaded<{ examples: Example[] }>(run ? `/projects/${run.project}/examples?writer=${run.writer}` : "");
   const training = run?.at === "train" && run.status === "running" ? run : undefined;
   const last = useCurve(training?.id, training?.loop, studio)?.steps.at(-1);
-  const project = studio.projects[0]!;
 
   const pipeline = detail.data;
   const step = (name: StepName) => pipeline?.steps.find((entry) => entry.loop === pipeline.loop && entry.name === name);
@@ -115,7 +116,8 @@ function Home({ studio, data }: { studio: Studio; data: Benchmark }) {
       {lead && <Painted version={lead} />}
       <Way plain={!lead} title={`${title}.`} action={<ButtonLink kind="main" href={action.href}>{action.label}</ButtonLink>}>
         <Messages whenOff="A training or a scoring in progress continues without it." />
-        <AskClaude label="What should the model do next?" ideas={ideas} />
+        <Composer fresh label="Ask about your versions, scores or settings" button="Ask Saphira" onSent={() => router.push("/saphira/")} />
+        <Ideas questions={ideas} />
       </Way>
       <Columns plain={!lead}>
         <section>
@@ -130,9 +132,9 @@ function Home({ studio, data }: { studio: Studio; data: Benchmark }) {
 }
 
 export default function HomePage() {
-  const { studio, error, reload } = useStudio();
+  const { studio, project, error, reload } = useStudio();
   const { data, error: unread } = useBenchmark();
   useEffect(() => void reload(), [reload]);
-  if (!studio || !data) return <Page title="Home">{unread && !error ? <Note>{unread}</Note> : !error && <Loading />}</Page>;
-  return <Home studio={studio} data={data} />;
+  if (!studio || !project || !data) return <Page title="Home">{unread && !error ? <Note>{unread}</Note> : !error && <Loading />}</Page>;
+  return <Home studio={studio} project={project} data={data} />;
 }
