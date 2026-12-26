@@ -1,0 +1,28 @@
+[project]
+name = "studio-gpu"
+version = "0.1.0"
+description = "The studio's training and export. The same training code runs on this Mac and on Modal."
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.optional-dependencies]
+train = [
+    "accelerate==1.15.0",
+    "bitsandbytes==0.51.0",
+    "datasets==5.1.0",
+    "huggingface-hub==2.3.0",
+    "peft==0.21.2",
+    "safetensors==0.8.0",
+    "sentencepiece==0.2.3",
+    "tokenizers==0.23.3",
+    "torch==2.14.1",
+    "transformers==5.24.1",
+    "trl==1.16.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/studio_gpu"]

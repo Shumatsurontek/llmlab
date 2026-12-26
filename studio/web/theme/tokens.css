@@ -1,0 +1,175 @@
+/* Fonts: @fontsource-variable/instrument-sans and @fontsource-variable/geist-mono.
+   Dark by default. <html data-theme="light"> or data-theme="system" changes it. light-dark(light, dark). */
+@custom-variant dark {
+  &:where(:root:not([data-theme="light"], [data-theme="system"]), :root:not([data-theme="light"], [data-theme="system"]) *) { @slot; }
+  @media (prefers-color-scheme: dark) { &:where([data-theme="system"], [data-theme="system"] *) { @slot; } }
+}
+
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="system"] { color-scheme: light dark; }
+:root[data-painting="off"] { --painting: 0 !important; }
+
+:root {
+  /* The one switch for the painted landscapes: 1 shows them, 0 removes them and closes the space. */
+  --painting: 1;
+
+  --surface: light-dark(#f7f4ea, #14241b);
+  --surface-side: light-dark(#21402f, #0c1812);
+  --surface-raised: light-dark(#fffdf6, #1b2f23);
+  --surface-quiet: light-dark(#f1edde, #192b20);
+  --surface-selected: light-dark(#ece8d9, #1e3529);
+  --surface-active: light-dark(#e6e1cf, #263f31);
+  --side-active: light-dark(#2d4f3c, #16271d);
+  --side-ink: light-dark(#f6f2e3, #f1eddd);
+  --side-quiet: light-dark(#b9c9b8, #a3b19f);
+  --side-line: light-dark(#3f604d, #26392d);
+  --ink: light-dark(#1b2c21, #f3eedd);
+  --ink-soft: light-dark(#3c4a3c, #d3d6c4);
+  --ink-quiet: light-dark(#59634f, #a9b6a4);
+  --ink-icon: light-dark(#59634f, #a9b6a4);
+  --ink-inverse: light-dark(#f7f4ea, #14241b);
+  --line: light-dark(#dfdac8, #2a4033);
+  --line-control: light-dark(#bdb8a2, #456050);
+  --line-strong: light-dark(#8c8a74, #6f8a78);
+  --track: light-dark(#e3dfcd, #263a2e);
+  --mark: light-dark(#1b2c21, #f3eedd);
+  --mark-other: light-dark(#2f709e, #7db3da);
+  --emoji-edge: light-dark(transparent, #c9d3c4);
+  --best: light-dark(#cfc9b3, #456050);
+  --good: light-dark(#2d6b3f, #8ccb8f);
+  --turn: light-dark(#85540a, #f3b743);
+  --error: light-dark(#a8402a, #f09a80);
+
+  /* Gold is the main action and nothing else. The line is the same gold, dark enough to be read on paper. */
+  --primary: #f3b743;
+  --primary-hover: #f8c55f;
+  --primary-press: #e6a932;
+  --primary-edge: light-dark(#b77c17, #9c6a14);
+  --primary-foreground: #2a2008;
+  --primary-line: light-dark(#85540a, #f3b743);
+  --tab: light-dark(#21402f, #f3eedd);
+  --tab-ink: light-dark(#f6f2e3, #14241b);
+
+  --tile-home: #6b8f5a;
+  --tile-data: #3f7fae;
+  --tile-training: #c08019;
+  --tile-answers: #c65f45;
+  --tile-benchmark: #7d66a8;
+  --tile-models: #35857a;
+  --tile-settings: var(--side-line);
+
+  --font-text: "Instrument Sans Variable", ui-sans-serif, system-ui, "Apple Color Emoji", sans-serif;
+  --font-code: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, "Apple Color Emoji", monospace;
+  --font-emoji: "Apple Color Emoji", var(--font-text);
+  --size-small: 12px;
+  --lead-small: 16px;
+  --size-body: 14px;
+  --lead-body: 20px;
+  --size-heading: 17px;
+  --lead-heading: 24px;
+  --size-verdict: 28px;
+  --lead-verdict: 34px;
+  --size-title: 17px;
+  --lead-title: 24px;
+  --size-headline: 36px;
+  --lead-headline: 42px;
+  --track-headline: -0.025em;
+  --weight-strong: 500;
+
+  --side-width: 216px;
+  --gutter: 40px;
+  --page-wide: 1400px;
+  --reading: 640px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --row: 40px;
+  --row-tight: 36px;
+  --control: 32px;
+  --control-main: 32px;
+
+  --round: 6px;
+  --round-large: 12px;
+  --round-full: 999px;
+  --move: 120ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --edge: 0 2px 0 var(--line-control);
+  --edge-main: 0 3px 0 var(--primary-edge);
+  --shadow-raised: 0 8px 24px light-dark(rgb(27 44 33 / 0.14), rgb(0 0 0 / 0.45));
+
+  /* The names that shadcn's own components read. */
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-raised);
+  --popover-foreground: var(--ink);
+  --secondary: var(--surface-active);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-quiet);
+  --muted-foreground: var(--ink-quiet);
+  --accent: var(--surface-active);
+  --accent-foreground: var(--ink);
+  --destructive: var(--error);
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: var(--primary-line);
+  --radius: var(--round);
+  --sidebar: var(--surface-side);
+  --sidebar-foreground: var(--side-ink);
+  --sidebar-accent: var(--side-active);
+  --sidebar-accent-foreground: var(--side-ink);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-border: var(--side-line);
+  --sidebar-ring: var(--ring);
+  --chart-1: var(--mark);
+  --chart-2: var(--mark-other);
+  --chart-3: var(--primary-line);
+}
+
+@media (prefers-reduced-motion: reduce) { :root { --move: 0ms; } }
+
+@theme inline {
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-code);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-good: var(--good);
+  --color-turn: var(--turn);
+  --radius-sm: 4px;
+  --radius-md: var(--round);
+  --radius-lg: var(--round-large);
+}

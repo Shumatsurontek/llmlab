@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@source not inline("table");
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/geist-mono";
+@import "../theme/tokens.css";
+@import "../theme/studio.css";
+@import "../theme/additions.css";

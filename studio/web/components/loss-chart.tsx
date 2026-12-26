@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { bestSoFar, type Curve, type Point } from "@/lib/curves";
+import { count } from "@/lib/format";
+
+export type Series = { name: string; own: boolean; curve: Curve };
+type Mark = { step: number; label: string };
+
+const PAD = { top: 30, right: 150, bottom: 26, left: 28 };
+const NARROW = 560;
+const NARROW_RIGHT = 76;
+const LABEL_GAP = 42;
+const MAX_POINTS = 600;
+const LEAST_TOP = 2.35;
+const HALF_LABEL = 64;
+const [ROOM_FOR_FIRST, ROOM_FOR_LAST] = [52, 34];
+
+const thin = (line: Point[]) => {
+  const every = Math.max(1, Math.ceil(line.length / MAX_POINTS));
+  return line.filter((_, index) => index % every === 0 || index === line.length - 1);
+};
+const at = (line: Point[], step: number) => line.findLast(([known]) => known <= step);
+
+/** Keeps the end labels apart, and above the axis. */
+function apart(places: number[], floor: number): number[] {
+  const order = places.map((y, index) => ({ y, index })).sort((a, b) => a.y - b.y);
+  order.forEach((entry, index) => { if (index > 0) entry.y = Math.max(entry.y, order[index - 1]!.y + LABEL_GAP); });
+  for (let index = order.length - 1, limit = floor; index >= 0; index -= 1, limit = order[index + 1]!.y - LABEL_GAP) order[index]!.y = Math.min(order[index]!.y, limit);
+  return order.sort((a, b) => a.index - b.index).map((entry) => entry.y);
+}
+
+/** The error by step. One version shows studied and unseen examples; several show the unseen ones of each. */
+export function LossChart({ series, total, mark, free, label, onRead }: { series: Series[]; total: number; mark?: Mark; free?: boolean; label: string; onRead?: (step: number | null) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [{ width, height }, setSize] = useState({ width: 800, height: 320 });
+  const [read, setRead] = useState<number | null>(null);
+  useEffect(() => {
+    const own = box.current!;
+    const measure = () => setSize({ width: own.clientWidth, height: own.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(own);
+    return () => observer.disconnect();
+  }, []);
+  const point = (step: number | null) => { setRead(step); onRead?.(step); };
+
+  const alone = series.length === 1;
+  const shown = series.filter(({ curve }) => curve.steps.length > 0);
+  const narrow = width < NARROW;
+  const right = narrow ? NARROW_RIGHT : PAD.right;
+  const top = Math.max(LEAST_TOP, ...shown.flatMap(({ curve }) => (alone ? curve.studied : curve.checks).map(([, loss]) => loss * 1.02)));
+  const span = Math.max(1, total - 1);
+  const x = (step: number) => PAD.left + ((step - 1) / span) * (width - PAD.left - right);
+  const y = (loss: number) => PAD.top + (1 - loss / top) * (height - PAD.top - PAD.bottom);
+  const path = (line: Point[]) => line.map(([step, loss], index) => `${index ? "L" : "M"}${x(step).toFixed(1)},${y(loss).toFixed(1)}`).join("");
+
+  const end = Math.max(1, ...shown.map(({ curve }) => curve.steps.at(-1)!.step));
+  const now = read ?? end;
+  const of = narrow ? "" : " examples";
+  const ends = shown.flatMap(({ name, own, curve }) => {
+    const [unseen, studied] = [at(curve.checks, now), at(curve.studied, now)];
+    return [
+      ...(unseen ? [{ name: alone ? `on unseen${of}` : name, own, loss: unseen[1] }] : []),
+      ...(alone && studied ? [{ name: `on studied${of}`, own: false, loss: studied[1] }] : []),
+    ];
+  });
+  const places = apart(ends.map((entry) => y(entry.loss)), y(0) - 22);
+  const kept = mark && shown[0]?.curve.checks.find(([step]) => step === mark.step);
+  const labelled = kept && Math.min(width - HALF_LABEL, Math.max(PAD.left + HALF_LABEL, x(kept[0])));
+  const reach = (step: number) => Math.min(end, Math.max(1, Math.round(step)));
+  return (
+    <div
+      ref={box} className="chart" data-free={free} tabIndex={0} role="img" aria-label={`${label} Arrow keys read each step.`}
+      onPointerMove={(event) => { const from = event.currentTarget.getBoundingClientRect(); point(reach(1 + ((event.clientX - from.left - PAD.left) / (width - PAD.left - right)) * span)); }}
+      onPointerLeave={() => point(null)} onBlur={() => point(null)}
+      onKeyDown={(event) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]; if (by) { event.preventDefault(); point(reach(now + by)); } }}
+    >
+      <svg width={width} height={height} aria-hidden>
+        <text x={0} y={12}>Error{alone ? "" : " on unseen examples"}, lower is better</text>
+        {Array.from({ length: Math.floor(top) + 1 }, (_, loss) => (
+          <g key={loss}><line x1={PAD.left} x2={width} y1={y(loss)} y2={y(loss)} /><text x={0} y={y(loss) + 4}>{loss}</text></g>
+        ))}
+        {(!labelled || labelled - HALF_LABEL > PAD.left + ROOM_FOR_FIRST) && <text x={PAD.left} y={height - 4}>Step 1</text>}
+        {(!labelled || labelled + HALF_LABEL < width - right - ROOM_FOR_LAST) && <text x={width - right} y={height - 4} textAnchor="end">{count(total)}</text>}
+        {kept && (
+          <g className="kept">
+            <line x1={x(kept[0])} x2={x(kept[0])} y1={y(kept[1])} y2={y(0)} />
+            <text x={labelled} y={height - 4} textAnchor="middle">Step {count(kept[0])}, {mark!.label}</text>
+          </g>
+        )}
+        {alone && shown.map(({ name, curve }) => <path key={name} className="loss" d={path(thin(curve.studied))} />)}
+        {shown.map(({ name, own, curve }) => (
+          <g key={name}>
+            <path className="check" data-own={own} d={path(curve.checks)} />
+            {curve.checks.map(([step, loss]) => <circle key={step} data-own={own} cx={x(step)} cy={y(loss)} r={3} />)}
+          </g>
+        ))}
+        {kept && (
+          <g className="kept">
+            <circle cx={x(kept[0])} cy={y(kept[1])} r={6} />
+          </g>
+        )}
+        {read !== null && (
+          <>
+            <line className="cursor" x1={x(read)} x2={x(read)} y1={PAD.top} y2={y(0)} />
+            <text data-own="true" x={Math.max(x(read), 180)} y={PAD.top - 8} textAnchor="middle">Step {count(read)}</text>
+          </>
+        )}
+        {ends.map((entry, index) => (
+          <g key={entry.name}>
+            <text data-value={entry.own ? "own" : "other"} x={x(end) + 12} y={places[index]}>{entry.loss.toFixed(2)}</text>
+            <text x={x(end) + 12} y={places[index]! + 16}>{entry.name}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+export const markOf = (curve: Curve, kept: number | undefined): Mark | undefined => {
+  const best = kept ?? bestSoFar(curve.checks)?.[0];
+  return best === undefined ? undefined : { step: best, label: kept === undefined ? "best so far" : "kept" };
+};

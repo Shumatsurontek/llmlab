@@ -1,0 +1,327 @@
+"""Fine-tuning with TRL, on CUDA or on an Apple GPU, from the recipe Liquid publishes for LFM3."""
+
+from __future__ import annotations
+
+import math
+import platform
+import re
+import subprocess
+import time
+from pathlib import Path
+
+from studio_gpu import methods
+from studio_gpu.report import Report
+
+MAX_LENGTH = 256
+MAX_EXAMPLES = 20_000
+MAX_EPOCHS = 10
+WARMUP_SHARE = 0.05
+SAMPLES_PER_RUN = 5
+SAMPLE_MAX_TOKENS = 40
+VALIDATIONS_PER_RUN = 8
+MAX_METRICS = 300
+GPU_READ_SECONDS = 2.0
+GPU_READ_TIMEOUT_SECONDS = 5
+LOWEST = "lowest_validation_loss"
+MODEL_FILES = ("*.json", "*.jinja", "*.safetensors", "*.txt", "*.model")
+APPLE_USE = re.compile(r'"Device Utilization %"=(\d+)')
+
+
+def fetch(spec: dict, report: Report) -> str:
+    """The exact version of the model the studio checked, from the local cache when it is there."""
+    from huggingface_hub import snapshot_download
+
+    report.send(
+        "log", line=f"{spec['model']} at {spec['revision'][:8]}, {spec['download_gb']} GB the first time"
+    )
+    return snapshot_download(spec["model"], revision=spec["revision"], allow_patterns=list(MODEL_FILES))
+
+
+def conversation(spec: dict, row: dict) -> dict:
+    """Prompt and completion kept apart, so that only the answer is learned."""
+    entry = {
+        "prompt": [
+            {"role": "system", "content": spec["system"]},
+            {"role": "user", "content": row["question"]},
+        ],
+        "completion": [{"role": "assistant", "content": row["answer"]}],
+    }
+    if spec["thinking_switch"]:
+        entry["chat_template_kwargs"] = {"enable_thinking": False}
+    return entry
+
+
+def sample_steps(total: int) -> set[int]:
+    return {round(total * part / (SAMPLES_PER_RUN - 1)) for part in range(SAMPLES_PER_RUN)}
+
+
+class GpuReader:
+    """Use and memory of the GPU. The use is read at most every few seconds, because each read costs time."""
+
+    def __init__(self, torch, device: str) -> None:
+        self._torch, self._device = torch, device
+        self._percent: int | None = None
+        self._read_at = -math.inf
+        if device == "cuda":
+            self.total_gb = round(torch.cuda.get_device_properties(0).total_memory / 1e9)
+        else:
+            self.total_gb = round(torch.mps.recommended_max_memory() / 1e9)
+
+    def memory_gb(self) -> float:
+        used = (
+            self._torch.cuda.memory_reserved()
+            if self._device == "cuda"
+            else self._torch.mps.driver_allocated_memory()
+        )
+        return round(used / 1e9, 1)
+
+    def percent(self) -> int | None:
+        if time.monotonic() - self._read_at >= GPU_READ_SECONDS:
+            self._read_at = time.monotonic()
+            self._percent = self._read()
+        return self._percent
+
+    def _read(self) -> int | None:
+        command = (
+            ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"]
+            if self._device == "cuda"
+            else ["/usr/sbin/ioreg", "-r", "-d", "1", "-c", "IOAccelerator"]
+        )
+        try:
+            text = subprocess.run(
+                command, capture_output=True, text=True, timeout=GPU_READ_TIMEOUT_SECONDS, check=True
+            ).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if self._device == "cuda":
+            return int(text.split()[0])
+        found = APPLE_USE.search(text)
+        return int(found[1]) if found else None
+
+
+def train(spec: dict, out: Path, report: Report) -> dict:
+    """Trains on `spec["train"]`, saves the trained weights in `out` and returns the figures of the run."""
+    settings, rows, validation = spec["settings"], spec["train"], spec["validation"]
+    assert 0 < len(rows) <= MAX_EXAMPLES, f"{len(rows)} examples"
+    assert 1 <= settings["epochs"] <= MAX_EPOCHS, f"{settings['epochs']} epochs"
+    method = settings["method"]
+    assert validation, "a training needs at least one validation example"
+
+    report.send("phase", name="Loading the tools")
+    import torch
+    from datasets import Dataset
+    from transformers import AutoTokenizer, TrainerCallback
+    from trl import SFTConfig
+
+    if torch.cuda.is_available():
+        device, name = "cuda", torch.cuda.get_device_name(0)
+    elif torch.backends.mps.is_available():
+        device, name = "mps", platform.processor() + " GPU"
+    else:
+        raise RuntimeError("This machine has no GPU that PyTorch can use")
+    bf16 = device == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
+    if device == "cuda" and not bf16:
+        raise RuntimeError(f"{name} has no 16-bit brain float support, which this recipe needs")
+
+    report.send("phase", name="Loading the model")
+    folder = fetch(spec, report)
+    tokenizer = AutoTokenizer.from_pretrained(folder)
+    model = methods.load(method, folder, device=device, bf16=bf16)
+    report.send("log", line=f"{name}, {'16' if bf16 else '32'}-bit, PyTorch {torch.__version__}")
+
+    batch, epochs = settings["batch_size"], settings["epochs"]
+    per_epoch = -(-len(rows) // batch)
+    total = per_epoch * epochs
+    log_every = max(1, total // MAX_METRICS)
+    validate_every = max(1, total // VALIDATIONS_PER_RUN // log_every) * log_every
+    sample_at = sample_steps(total)
+
+    def answers() -> list[dict]:
+        found = []
+        for question in spec["probes"]:
+            switch = {"enable_thinking": False} if spec["thinking_switch"] else {}
+            inputs = tokenizer.apply_chat_template(
+                conversation(spec, {"question": question, "answer": ""})["prompt"],
+                add_generation_prompt=True,
+                return_dict=True,
+                return_tensors="pt",
+                **switch,
+            ).to(device)
+            with torch.no_grad():
+                made = trainer.model.generate(**inputs, max_new_tokens=SAMPLE_MAX_TOKENS, do_sample=False)
+            text = tokenizer.decode(made[0][inputs["input_ids"].shape[1] :], skip_special_tokens=True)
+            found.append({"question": question, "answer": text.strip()})
+        return found
+
+    class Live(TrainerCallback):
+        """Sends one metric per logged step. Time spent on validation and samples is not training time."""
+
+        def __init__(self) -> None:
+            self.gpu = GpuReader(torch, device)
+            self.training = 0.0
+            self.resumed_at = 0.0
+            self.loss = self.validation = 0.0
+            self.kept_step, self.kept_loss = 0, math.inf
+            self.kept_weights: dict = {}
+            self.peak_gb = 0.0
+            self.sampled: set[int] = set()
+            self.waiting: dict | None = None
+
+        def pause(self) -> None:
+            self.training += time.monotonic() - self.resumed_at
+
+        def resume(self) -> None:
+            self.resumed_at = time.monotonic()
+
+        def seconds(self) -> float:
+            return self.training + time.monotonic() - self.resumed_at
+
+        def learned(self) -> dict:
+            return {name: value for name, value in trainer.model.named_parameters() if value.requires_grad}
+
+        def keep(self, step: int) -> None:
+            """Copies what is trained to the computer's memory, in 16 bits when that is everything."""
+            kind = torch.bfloat16 if method == methods.FULL else None
+            self.kept_step, self.kept_loss = step, self.validation
+            self.kept_weights = {
+                name: value.detach().to("cpu", dtype=kind, copy=True)
+                for name, value in self.learned().items()
+            }
+
+        def put_back(self) -> None:
+            learned = self.learned()
+            assert learned.keys() == self.kept_weights.keys(), (
+                "the kept version covers everything that was trained"
+            )
+            with torch.no_grad():
+                for name, value in learned.items():
+                    value.copy_(self.kept_weights[name])
+
+        def sample(self, step: int) -> None:
+            self.sampled.add(step)
+            trainer.model.eval()
+            report.send("sample", step=step, items=answers())
+            trainer.model.train()
+
+        def on_train_begin(self, args, state, control, **_):
+            assert state.max_steps == total, f"{state.max_steps} steps instead of {total}"
+            self.sample(0)
+            report.send("phase", name="Training")
+            self.resume()
+
+        def on_log(self, args, state, control, logs=None, **_):
+            if "loss" not in (logs or {}):
+                return
+            self.loss = float(logs["loss"])
+            assert math.isfinite(self.loss), f"the loss is {self.loss} at step {state.global_step}"
+            memory = self.gpu.memory_gb()
+            self.peak_gb = max(self.peak_gb, memory)
+            metric = {
+                "step": state.global_step,
+                "total": total,
+                "loss": round(self.loss, 4),
+                "tokens_per_second": round(state.global_step * tokens_per_step / self.seconds()),
+                "gpu_percent": self.gpu.percent(),
+                "memory_gb": memory,
+                "memory_total_gb": self.gpu.total_gb,
+            }
+            if control.should_evaluate:
+                self.waiting = metric
+                self.pause()
+            else:
+                report.send("metric", **metric)
+
+        def on_evaluate(self, args, state, control, metrics=None, **_):
+            assert self.waiting is not None, "a validation always follows a logged step"
+            self.validation = float(metrics["eval_loss"])
+            assert math.isfinite(self.validation), f"the validation loss is {self.validation}"
+            report.send("metric", **self.waiting, validation_loss=round(self.validation, 4))
+            self.waiting = None
+            lowest, last = self.validation < self.kept_loss, state.global_step == total
+            if (settings["keep"] == LOWEST and lowest) or (settings["keep"] != LOWEST and last):
+                self.keep(state.global_step)
+            self.resume()
+
+        def on_step_end(self, args, state, control, **_):
+            if state.global_step == total:
+                control.should_log = control.should_evaluate = True
+
+        def on_step_begin(self, args, state, control, **_):
+            if state.global_step in sample_at and state.global_step > 0:
+                self.pause()
+                self.sample(state.global_step)
+                self.resume()
+
+        def on_train_end(self, args, state, control, **_):
+            self.pause()
+            self.sample(total)
+
+    left = methods.untouched(method, model)
+    if left:
+        report.send("log", line=f"Layers left as they are, because they have rows of zeros: {len(left)}")
+    live = Live()
+    trainer = methods.trainer_class(method, learning_rate=settings["learning_rate"], device=device)(
+        model=model,
+        train_dataset=Dataset.from_list([conversation(spec, row) for row in rows]),
+        eval_dataset=Dataset.from_list([conversation(spec, row) for row in validation]),
+        processing_class=tokenizer,
+        peft_config=methods.adapter(
+            method, rank=settings["lora_rank"], modules=tuple(spec["lora_modules"]), untouched=left
+        ),
+        callbacks=[live],
+        args=SFTConfig(
+            output_dir=str(out / "trainer"),
+            num_train_epochs=epochs,
+            per_device_train_batch_size=batch,
+            per_device_eval_batch_size=batch,
+            learning_rate=settings["learning_rate"],
+            lr_scheduler_type="cosine",
+            warmup_steps=WARMUP_SHARE,
+            max_length=MAX_LENGTH,
+            logging_steps=log_every,
+            logging_nan_inf_filter=False,
+            eval_strategy="steps",
+            eval_steps=validate_every,
+            save_strategy="no",
+            bf16=bf16,
+            fp16=False,
+            dataloader_pin_memory=device == "cuda",
+            disable_tqdm=True,
+            report_to="none",
+            neftune_noise_alpha=settings["noise"] or None,
+            seed=settings["seed"],
+        ),
+    )
+    lengths = [len(entry["input_ids"]) for entry in trainer.train_dataset]
+    if max(lengths) >= MAX_LENGTH:
+        raise RuntimeError(f"An example has {max(lengths)} tokens or more. The limit is {MAX_LENGTH - 1}.")
+    tokens_per_step = sum(lengths) / per_epoch
+    trained = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
+    report.send("log", line=f"{len(rows)} examples, {total} steps, {trained / 1e6:.1f} M trained parameters")
+    trainer.train()
+
+    report.send("phase", name="Saving")
+    assert 0 < live.kept_step <= total, "every training ends with a validation, so a version was kept"
+    if live.kept_step != total:
+        live.put_back()
+        if live.kept_step not in live.sampled:
+            live.sample(live.kept_step)
+    report.send("log", line=f"Kept step {live.kept_step}, with a validation loss of {live.kept_loss:.4f}")
+    methods.save(method, trainer.model, out)
+    seconds_per_step = live.training / total
+    speed = len(rows) * epochs / live.training
+    report.send("log", line=f"Trained in {live.training:.0f} s, {speed:.1f} examples per second")
+    return {
+        "loss": round(live.loss, 4),
+        "validation_loss": round(live.kept_loss, 4),
+        "last_validation_loss": round(live.validation, 4),
+        "kept_step": live.kept_step,
+        "steps": total,
+        "seconds_per_step": round(seconds_per_step, 4),
+        "examples_per_second": round(speed, 2),
+        "training_seconds": round(live.training, 1),
+        "tokens_per_step": round(tokens_per_step),
+        "peak_memory_gb": live.peak_gb,
+        "trained_parameters": trained,
+        "files": list(methods.files(method)),
+    }

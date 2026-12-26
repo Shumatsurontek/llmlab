@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from studio.settings import BEFORE_METHODS
+
+BUSY_TIMEOUT_SECONDS = 10
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, pipeline_id TEXT, loop INTEGER,
+    writer TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+    calls INTEGER NOT NULL, received INTEGER NOT NULL, cost_usd REAL NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS examples (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, batch_id TEXT NOT NULL,
+    source TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL,
+    language TEXT NOT NULL, topic TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+    approved_by TEXT NOT NULL CHECK (approved_by IN ('', 'person', 'checks')),
+    problems TEXT NOT NULL, copy_of TEXT NOT NULL, wrong TEXT NOT NULL, reviewed INTEGER NOT NULL,
+    meaning TEXT NOT NULL, meaning_state TEXT NOT NULL
+        CHECK (meaning_state IN ('unread', 'clear', 'unclear')),
+    edited INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS examples_by_project ON examples (project, status);
+
+CREATE TABLE IF NOT EXISTS datasets (
+    project TEXT NOT NULL, version INTEGER NOT NULL, sha TEXT NOT NULL,
+    train INTEGER NOT NULL, validation INTEGER NOT NULL, approved_by_person INTEGER NOT NULL,
+    summary TEXT NOT NULL, rows TEXT NOT NULL, created_at TEXT NOT NULL,
+    PRIMARY KEY (project, version), UNIQUE (project, sha)
+);
+
+CREATE TABLE IF NOT EXISTS measurements (
+    key TEXT PRIMARY KEY, project TEXT NOT NULL, model TEXT NOT NULL, variant TEXT NOT NULL,
+    test TEXT NOT NULL, pipeline_id TEXT, loop INTEGER, judge TEXT NOT NULL,
+    metrics TEXT NOT NULL, answers TEXT NOT NULL, seconds REAL NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS pipelines (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, trainer TEXT NOT NULL, writer TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('running', 'waiting', 'stopped', 'failed', 'done')),
+    reason TEXT NOT NULL, config TEXT NOT NULL, loop INTEGER NOT NULL, max_loops INTEGER NOT NULL,
+    stop_requested INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS steps (
+    pipeline_id TEXT NOT NULL REFERENCES pipelines (id), loop INTEGER NOT NULL, name TEXT NOT NULL,
+    status TEXT NOT NULL
+        CHECK (status IN ('todo', 'running', 'waiting', 'done', 'skipped', 'failed', 'stopped')),
+    attempts INTEGER NOT NULL, inputs TEXT NOT NULL, outputs TEXT NOT NULL, decision TEXT,
+    error TEXT NOT NULL, job TEXT, started_at TEXT, ended_at TEXT, seconds REAL NOT NULL,
+    PRIMARY KEY (pipeline_id, loop, name)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, pipeline_id TEXT NOT NULL, loop INTEGER NOT NULL,
+    step TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_by_pipeline ON events (pipeline_id, seq);
+
+CREATE TABLE IF NOT EXISTS questions (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, pipeline_id TEXT NOT NULL, loop INTEGER NOT NULL,
+    question TEXT NOT NULL, answer TEXT NOT NULL, button TEXT NOT NULL, refused TEXT NOT NULL,
+    read TEXT NOT NULL, model TEXT NOT NULL, cost_usd REAL NOT NULL, created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ledger (
+    id TEXT PRIMARY KEY,
+    account TEXT NOT NULL CHECK (account IN ('modal', 'mac', 'fake', 'claude', 'stand-in')),
+    pipeline_id TEXT NOT NULL, loop INTEGER NOT NULL, step TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('open', 'unconfirmed', 'settled')),
+    reserved_usd REAL NOT NULL, spent_usd REAL NOT NULL, note TEXT NOT NULL,
+    created_at TEXT NOT NULL, settled_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_gpu_job_at_a_time
+    ON ledger (account) WHERE account IN ('modal', 'mac', 'fake') AND state != 'settled';
+"""
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    connection = sqlite3.connect(
+        path, timeout=BUSY_TIMEOUT_SECONDS, isolation_level=None, check_same_thread=False
+    )
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA journal_mode = WAL")
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def _with_what_was_used(value: object) -> object:
+    """Runs made before a choice existed all made the same one. This writes it where it was not said."""
+    if isinstance(value, list):
+        return [_with_what_was_used(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    found = {key: _with_what_was_used(item) for key, item in value.items()}
+    if "lora_rank" in found:
+        found = {**BEFORE_METHODS, "keep": "last_step", **found}
+    if "steps" in found and "validation_loss" in found and "kept_step" not in found:
+        found |= {"kept_step": found["steps"], "last_validation_loss": found["validation_loss"]}
+    return found
+
+
+def _complete_old_memory(connection: sqlite3.Connection) -> None:
+    """The first runs sent the memory they used and did not keep its highest value."""
+    rows = connection.execute(
+        """SELECT s.rowid, s.outputs, (SELECT MAX(json_extract(e.payload, '$.memory_gb')) FROM events e
+                  WHERE e.pipeline_id = s.pipeline_id AND e.loop = s.loop AND e.type = 'metric') AS peak
+           FROM steps s WHERE s.name = 'train' AND s.status = 'done'
+           AND json_extract(s.outputs, '$.peak_memory_gb') IS NULL"""
+    ).fetchall()
+    for row in rows:
+        if row["peak"] is not None:
+            outputs = {**json.loads(row["outputs"]), "peak_memory_gb": row["peak"]}
+            connection.execute("UPDATE steps SET outputs = ? WHERE rowid = ?", (dumps(outputs), row["rowid"]))
+
+
+def _complete_old_runs(connection: sqlite3.Connection) -> None:
+    columns = (("pipelines", "config"), ("steps", "inputs"), ("steps", "outputs"), ("steps", "decision"))
+    with transaction(connection):
+        connection.execute(
+            """UPDATE pipelines SET config = json_set(config, '$.score_tests', json('true'))
+               WHERE json_extract(config, '$.score_tests') IS NULL"""
+        )
+        _complete_old_memory(connection)
+        for table, column in columns:
+            rows = connection.execute(
+                f"""SELECT rowid, {column} AS value FROM {table}
+                    WHERE {column} LIKE '%"lora_rank"%' OR {column} LIKE '%"validation_loss"%'"""
+            ).fetchall()
+            for row in rows:
+                old = json.loads(row["value"])
+                new = _with_what_was_used(old)
+                if new != old:
+                    connection.execute(
+                        f"UPDATE {table} SET {column} = ? WHERE rowid = ?", (dumps(new), row["rowid"])
+                    )
+
+
+def _complete_old_measurements(connection: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(measurements)").fetchall()}
+    if "rule" not in columns:
+        connection.execute("ALTER TABLE measurements ADD COLUMN rule INTEGER NOT NULL DEFAULT 1")
+
+
+def initialise(path: Path) -> None:
+    connection = connect(path)
+    try:
+        connection.executescript(SCHEMA)
+        _complete_old_measurements(connection)
+        _complete_old_runs(connection)
+    finally:
+        connection.close()
+    path.chmod(0o600)
+
+
+@contextmanager
+def session(path: Path) -> Iterator[sqlite3.Connection]:
+    connection = connect(path)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@contextmanager
+def transaction(connection: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        yield connection
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+    connection.execute("COMMIT")
+
+
+def dumps(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def get_setting(connection: sqlite3.Connection, key: str) -> str | None:
+    row = connection.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+    return None if row is None else row["value"]
+
+
+def set_setting(connection: sqlite3.Connection, key: str, value: str) -> None:
+    connection.execute(
+        "INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+
+
+def add_event(
+    connection: sqlite3.Connection, pipeline_id: str, loop: int, step: str, kind: str, payload: dict
+) -> int:
+    cursor = connection.execute(
+        "INSERT INTO events (pipeline_id, loop, step, type, payload, at) VALUES (?, ?, ?, ?, ?, ?)",
+        (pipeline_id, loop, step, kind, dumps(payload), now()),
+    )
+    assert cursor.lastrowid is not None
+    return cursor.lastrowid
