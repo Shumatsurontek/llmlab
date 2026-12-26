@@ -1,0 +1,60 @@
+"use client";
+
+import { useState } from "react";
+import { Answer, Button, ButtonLink, Fold, Note, Paragraph, Refusal, Section } from "@/components/kit";
+import { StepPage } from "@/components/page";
+import type { StepProps } from "@/components/steps";
+import { Changes } from "@/components/steps/price";
+import { messageOf, post } from "@/lib/api";
+import { count, day, ended, firstSentence, usd } from "@/lib/format";
+import { useStudio } from "@/lib/studio-context";
+import type { Proposal } from "@/lib/types";
+
+export function ProposeStep({ step, run, follow }: StepProps) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { off } = useStudio();
+  if (step.status !== "done")
+    return <StepPage><Answer title={step.status === "running" ? "Claude is reading the results" : step.status === "skipped" ? "No proposal for this version" : "No proposal yet"}>It reads the settings, the curves, the scores by type and the failed validation answers. It never sees the test messages, and it can&apos;t start anything.</Answer></StepPage>;
+  const { id, loop, next_version } = run.pipeline!;
+  const proposal = step.outputs as unknown as Proposal & { at?: string };
+  const stops = proposal.action === "stop";
+  const price = proposal.settings.gpu === "mac" ? "Free, on this Mac" : `The GPU costs about ${usd(proposal.expected_usd)}, ${usd(proposal.worst_usd)} at most`;
+  const last = step.loop >= loop;
+  const offer = last ? next_version : null;
+  const accept = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await post(`/pipelines/${id}/accept`, { claude_usd: offer!.claude_usd });
+      follow();
+    } catch (problem) {
+      setError(messageOf(problem));
+      setBusy(false);
+    }
+  };
+  const next = proposal.new_examples > 0 ? `If you prepare it, Claude first writes the ${count(proposal.new_examples)} examples. You then approve them, and the price.` : "If you prepare it, you see its price, then approve it.";
+  const plan = offer && offer.claude_usd > 0 ? ` Claude can use up to ${usd(offer.claude_usd)} of your plan.` : "";
+  const [reason, more] = firstSentence(proposal.reason);
+  const [gain, doubts] = firstSentence(proposal.expected_gain);
+  const corrections = step.corrections ?? [];
+  const written = [proposal.diagnosis, more, doubts, !stops && proposal.new_examples > 0 && proposal.focus ? `The new examples would cover: ${ended(proposal.focus)}` : ""].filter(Boolean);
+  const text = (
+    <Fold title={corrections.length > 0 ? "What Claude wrote before these corrections" : "What Claude read in the results"}>
+      {written.map((part) => <Paragraph key={part}>{part}</Paragraph>)}
+      <Note>Written by {proposal.model}{proposal.at && `, ${day(proposal.at)}`}.</Note>
+    </Fold>
+  );
+  const actions = offer
+    ? <><ButtonLink href="/new/">Choose my own</ButtonLink><Button kind="main" disabled={busy || off || Boolean(offer.refusal)} onClick={() => void accept()}>Prepare this version</Button></>
+    : last && <ButtonLink kind="main" href="/new/">Train a new version</ButtonLink>;
+  return (
+    <StepPage actions={actions}>
+      {(error || offer?.refusal) && <Refusal>{error || offer?.refusal}</Refusal>}
+      <Answer title={stops ? "Claude advises to stop here" : proposal.new_examples > 0 ? `Claude proposes a version with ${count(proposal.new_examples)} new examples` : "Claude proposes another version"}>{reason}</Answer>
+      {!stops && <Section title="What changes"><Changes proposal={proposal} gain={`${ended(gain)} ${price}.${plan}`} /></Section>}
+      {corrections.length > 0 ? <Section title="What Claude read in the results">{corrections.map((part) => <Paragraph key={part}>{part}</Paragraph>)}{text}</Section> : text}
+      <Note>{offer && `${next} `}Nothing starts without your approval.</Note>
+    </StepPage>
+  );
+}

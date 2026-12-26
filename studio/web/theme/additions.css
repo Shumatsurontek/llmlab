@@ -1,0 +1,21 @@
+/* Small parts that the design files do not cover. Everything else is in studio.css. */
+@layer components {
+  .button[data-kind="main"]:disabled { background: var(--surface-active); }
+  .plain { display: inline-flex; align-items: center; }
+  .claude-foot .claude-price { margin-left: auto; padding-right: 6px; color: var(--ink-quiet); white-space: nowrap; }
+  .claude-foot .claude-price + .button { margin-left: 0; }
+  .claude-answer { display: grid; justify-items: start; gap: 8px; }
+  .claude-answer .said-by-claude { color: var(--ink); text-wrap: pretty; white-space: pre-line; }
+  .claude-reply .refusal { margin: 0; }
+  @media (min-width: 801px) { .side .budget { display: block; border-radius: var(--round); } }
+  .settings + .reading { margin-top: 16px; }
+  .chart[data-free="true"] { height: 320px; }
+  .answer + .fold { margin-top: 10px; }
+  .table td[data-picks] { cursor: pointer; }
+  @media (max-width: 800px) {
+    .table .wrap { height: auto; padding-block: 7px; white-space: normal; }
+    .side nav { justify-content: space-between; }
+    .side .place { padding: 0 6px; gap: 6px; font-size: var(--size-small); }
+  }
+  @media (min-width: 1360px) { .section > .bar + .split { --kinds: 184px; margin-top: 8px; } }
+}

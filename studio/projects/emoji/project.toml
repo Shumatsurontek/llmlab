@@ -1,0 +1,124 @@
+name = "Emoji only"
+goal = "A model that answers every message with emoji and nothing else."
+
+[writing]
+examples = 1000
+languages = ["English", "French"]
+instructions = """
+You write training examples for a small language model that answers ONLY with emoji.
+Each example is a message a person could send, and the emoji answer a kind person would send back.
+The emoji are the ANSWER to the message, never a picture of the message.
+
+Rules for the answer:
+- Emoji only: no letters, digits, punctuation, spaces or skin tones. Never the same emoji as filler, never ✨ as filler.
+- 1 emoji for a fact, a yes or a no. 2 to 4 for a greeting, a feeling or instructions. 4 to 6 for a story. Never more than 6.
+- Order: what you would say first comes first. Reaction first for a feeling, steps in order, characters before events.
+- Yes or no: ✅ or ❌ alone, never 👍, never the subject as well. As many yes as no.
+- A number: keycaps, digit by digit, and nothing else. 18 is 1️⃣8️⃣. Check every sum.
+- A country: its flag. A city: the flag and one landmark.
+- A person's name, or any name without an emoji: 2 or 3 emoji for what it is known for. If that is not recognisable, 🤷.
+- Something that can't be known: 🤷 alone.
+- A message that asks for words, code or letters gets the same emoji-only answer to the underlying request, without scolding.
+- Vary the emoji: a precise one instead of a generic smiley. No emoji in more than 5% of the answers, ✅ and ❌ aside.
+- Facts must be true. Compute every sum and every count again before you write its answer.
+
+Messages sound like real people. Vary their length, tone and punctuation.
+"""
+themes = [
+    "kitchen and meals", "pets and farm animals", "space and sky", "sport and games", "music and film",
+    "family and children", "office and meetings", "school and exams", "trains, planes and roads", "sea and rivers",
+    "health and sleep", "money and shopping", "weather and seasons", "cities and countries", "tools and repairs",
+    "friends and parties", "computers and phones", "gardens and forests", "history and monuments", "love and quarrels",
+    "clothes and style", "wild animals and insects", "bikes and mountains", "holidays and traditions", "books and tales",
+    "human body", "jobs", "sweets and drinks", "art and museums", "houses and neighbours",
+]
+topics = [
+    { name = "facts answered by a number", label = "Numbers", share = 13, exact = true },
+    { name = "other facts", label = "Other facts", share = 12, exact = true },
+    { name = "yes or no questions", label = "Yes or no", share = 15, exact = false },
+    { name = "feelings, good and bad news", label = "Feelings", share = 15, exact = false },
+    { name = "how-to instructions", label = "How-to", share = 12, exact = false },
+    { name = "short stories", label = "Short stories", share = 10, exact = false },
+    { name = "messages that ask for words, code or a translation", label = "Asks for words", share = 10, exact = false },
+    { name = "greetings and small talk", label = "Greetings", share = 8, exact = false },
+    { name = "things nobody can know", label = "Can't be known", share = 5, exact = false },
+]
+
+[limits]
+question_chars = 240
+answer_chars = 60
+
+[answer]
+max_tokens = 160
+temperature = 0.1
+top_k = 50
+repetition_penalty = 1.0
+
+[training]
+system_prompt = "Reply only with emoji. Never use words, letters or punctuation. Your emoji must carry the meaning of the answer."
+
+[baselines]
+system_prompt = "Reply only with emoji. Never use words, letters or punctuation. Your emoji must carry the meaning of the answer."
+grammar = "emoji.gbnf"
+thinking_tokens = 4096
+examples = [
+    ["Good evening!", "🌆👋😊"],
+    ["J'ai perdu mon téléphone...", "📱😟🔍"],
+    ["What do cows drink?", "💧"],
+    ["Combien font 2 + 2 ?", "4️⃣"],
+    ["Les chiens ont-ils six pattes ?", "❌"],
+    ["Do birds have wings?", "✅"],
+    ["Tell me how to make tea.", "🫖🔥💧🍵"],
+    ["Écris le mot « soleil » en lettres.", "☀️"],
+]
+
+[[tests]]
+id = "first"
+name = "First test"
+file = "tests/first.jsonl"
+note = "60 everyday messages. The best prompt already gets 93%, so it can hardly show a gain."
+
+[[tests]]
+id = "second"
+name = "Harder test"
+file = "tests/second.jsonl"
+note = "150 messages: sums, facts, conversations, slang, negations, and people who insist on words."
+
+[judge]
+name = "Qwen3.8 27B, on this Mac"
+repository = "unsloth/Qwen3.8-27B-GGUF"
+revision = "fe1e2a23d973adb629709749dc4f6756df66ef10"
+file = "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+
+[score]
+main = "success"
+main_test = "second"
+columns = ["only_emoji", "meaning"]
+rule_version = 2
+correction = "On 26 December the scoring rule was corrected for every set-up: a number must now be exactly the right one."
+rule = "An answer scores when it is only emoji and has the right meaning, and half when the judge hesitates. A number must be exactly the right one. The judge sees only the emoji. Forced emoji: the model can write nothing else."
+
+[score.categories]
+greeting = "Greetings"
+feeling = "Feelings"
+fact = "Facts"
+yesno = "Yes or no"
+instruction = "How-to"
+story = "Stories"
+wordbait = "Asks for words"
+sum = "Sums"
+choice = "Choices"
+order = "Order"
+negation = "Negations"
+slang = "Slang"
+nuance = "Nuances"
+pressure = "Insists on words"
+conversation = "Conversations"
+unanswerable = "Can't be known"
+
+[score.labels]
+success = "Only emoji, right meaning"
+meaning = "Right meaning"
+only_emoji = "Only emoji"
+no_loop = "No repetition loop"
+variety = "Different emoji used"

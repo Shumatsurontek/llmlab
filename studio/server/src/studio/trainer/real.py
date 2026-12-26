@@ -1,0 +1,44 @@
+"""Sends each job to the machine the person chose: this Mac or Modal."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from studio import catalogue
+from studio.trainer import Job, Update
+from studio.trainer.mac import MacTrainer
+from studio.trainer.modal_gpu import ModalTrainer
+
+
+class RealTrainer:
+    name = "real"
+
+    def __init__(self, home: Path) -> None:
+        self._machines = {"mac": MacTrainer(home), "modal": ModalTrainer()}
+
+    def _machine(self, gpu: str) -> MacTrainer | ModalTrainer:
+        return self._machines[catalogue.gpu(gpu).place]
+
+    def account(self, job: Job) -> str:
+        return catalogue.gpu(job.gpu).place
+
+    def unavailable(self, gpu: str) -> str:
+        return self._machine(gpu).unavailable()
+
+    def interruption(self, job: Job) -> str:
+        return self._machine(job.gpu).interruption(job)
+
+    def submit(self, job: Job) -> str:
+        return self._machine(job.gpu).submit(job)
+
+    def poll(self, job: Job, call_id: str, cursor: int) -> Update:
+        return self._machine(job.gpu).poll(job, call_id, cursor)
+
+    def cancel(self, job: Job, call_id: str | None) -> bool:
+        return self._machine(job.gpu).cancel(job, call_id)
+
+    def download(self, job: Job, call_id: str, name: str, target: Path) -> None:
+        self._machine(job.gpu).download(job, call_id, name, target)
+
+    def release(self, job: Job) -> None:
+        self._machine(job.gpu).release(job)

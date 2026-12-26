@@ -1,0 +1,33 @@
+#!/bin/sh
+# usage: studio/start [--simulate] [--port 4600]
+set -eu
+cd "$(dirname "$0")"
+
+for tool in uv pnpm; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "studio: '$tool' is missing. Install it, then start again." >&2
+        exit 1
+    fi
+done
+
+simulate=
+port=4600
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --simulate) simulate=--simulate; shift ;;
+        --port) port="$2"; shift 2 ;;
+        *) echo "usage: studio/start [--simulate] [--port 4600]" >&2; exit 2 ;;
+    esac
+done
+
+(cd server && uv sync --frozen --quiet)
+if [ -z "$simulate" ]; then
+    [ -x gpu/.venv/bin/python ] || echo "Installing the training tools (about 1 GB, once)..."
+    (cd gpu && uv sync --frozen --quiet --extra train)
+fi
+sources="web/app web/components web/lib web/theme web/package.json web/pnpm-lock.yaml web/next.config.ts"
+if [ ! -f web/out/index.html ] || [ -n "$(find $sources -newer web/out/index.html -type f | head -1)" ]; then
+    echo "Building the page..."
+    (cd web && pnpm install --frozen-lockfile --silent && NEXT_TELEMETRY_DISABLED=1 pnpm exec next build >/dev/null && rm -rf .next)
+fi
+exec server/.venv/bin/studio $simulate open --port "$port" --web web/out

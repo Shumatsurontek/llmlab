@@ -1,0 +1,8 @@
+#!/bin/sh
+# usage: studio/stop [--simulate]
+set -eu
+cd "$(dirname "$0")"
+case "${1:-}" in
+    ""|--simulate) exec server/.venv/bin/studio ${1:-} close ;;
+    *) echo "usage: studio/stop [--simulate]" >&2; exit 2 ;;
+esac

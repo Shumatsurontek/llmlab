@@ -1,0 +1,21 @@
+const PATHS = {
+  home: <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z" />,
+  data: <path d="M4 6h16M4 12h16M4 18h10" />,
+  training: <path d="m3 19 6-11 4 6 3-4 5 9z" />,
+  answers: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z" />,
+  benchmark: <path d="M5 20v-6M12 20V5M19 20v-9" />,
+  models: <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
+  settings: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  check: <path d="m5 12 5 5 9-10" />,
+  down: <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />,
+  eye: <><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  dots: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
+  cross: <path d="M6 6l12 12M18 6 6 18" />,
+};
+export type GlyphName = keyof typeof PATHS;
+
+export const Glyph = ({ name, size = 14 }: { name: GlyphName; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{PATHS[name]}</svg>
+);
+export const Tile = ({ name }: { name: GlyphName }) => <span className="tile" style={{ "--tile": `var(--tile-${name})` } as React.CSSProperties}><Glyph name={name} /></span>;

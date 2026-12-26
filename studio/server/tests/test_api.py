@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+from studio.api import create_app
+from studio.settings import STARTING_SETTINGS
+
+from studio import claude_cli
+
+ORIGIN = "http://127.0.0.1:4600"
+
+
+@pytest.fixture
+def client(paths, trainer):
+    app = create_app(paths, trainer, None, with_worker=False)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
+        yield opened
+
+
+BODY = {
+    "project": "emoji",
+    "model": "LiquidAI/LFM3-1.7B",
+    "writer": "stand-in",
+    "new_examples": 75,
+    "max_loops": 1,
+    "writer_model": "claude-sonnet-5-6",
+    "pilot_model": "claude-sonnet-5-6",
+    "claude_ceiling_usd": 0.0,
+    "settings": {**STARTING_SETTINGS.model_dump(), "gpu": "L4", "batch_size": 16},
+    "score_tests": True,
+    "focus": "",
+}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"origin": "https://evil.example"}, {"origin": ""}, {"host": "evil.example"}, {"origin": "null"}],
+)
+def test_another_website_cannot_start_or_stop_anything(client, headers):
+    assert client.post("/api/pipelines", json=BODY, headers=headers).status_code == 403
+
+
+def test_a_form_post_is_refused(client):
+    assert (
+        client.post("/api/pipelines", content="x", headers={"content-type": "text/plain"}).status_code == 403
+    )
+
+
+def test_another_host_name_cannot_read(client):
+    assert client.get("/api/studio", headers={"host": "evil.example"}).status_code == 403
+
+
+def test_the_page_and_the_command_share_one_list_of_steps(client):
+    names = [step["name"] for step in client.get("/api/studio").json()["steps"]]
+    assert names == ["write", "check", "approve", "price", "train", "export", "score", "compare", "propose"]
+
+
+def test_a_reload_gets_the_whole_run_back(client, studio):
+    pipeline_id = client.post("/api/pipelines", json=BODY).json()["id"]
+    studio.advance(pipeline_id)
+    assert client.post(f"/api/pipelines/{pipeline_id}/approve", json={"by": "person"}).status_code == 200
+    studio.advance(pipeline_id)
+    plan = client.get(f"/api/pipelines/{pipeline_id}").json()["steps"][3]["outputs"]
+    decision = {"settings": plan["settings"], "approved_usd": plan["worst_usd"]}
+    assert client.post(f"/api/pipelines/{pipeline_id}/price", json=decision).status_code == 200
+    studio.advance(pipeline_id)
+    events = client.get(f"/api/pipelines/{pipeline_id}/events").json()["events"]
+    middle = events[len(events) // 2]["seq"]
+    rest = client.get(f"/api/pipelines/{pipeline_id}/events", params={"after": middle}).json()["events"]
+    assert rest == [event for event in events if event["seq"] > middle]
+    question = {"loop": 1, "variant": "trained", "question": "Do you like pizza?"}
+    answer = client.post(f"/api/pipelines/{pipeline_id}/chat", json=question).json()
+    assert set(answer) == {"answer", "problems", "seconds"}
+
+
+def test_the_page_can_ask_the_price_again_with_other_settings(client, studio):
+    pipeline_id = client.post("/api/pipelines", json=BODY).json()["id"]
+    studio.advance(pipeline_id)
+    client.post(f"/api/pipelines/{pipeline_id}/approve", json={"by": "person"})
+    studio.advance(pipeline_id)
+    plan = client.get(f"/api/pipelines/{pipeline_id}").json()["steps"][3]["outputs"]
+    address = f"/api/pipelines/{pipeline_id}/price"
+    changed = {**plan["settings"], "lora_rank": 32, "batch_size": 4, "method": "dora"}
+    answer = client.get(address, params=changed)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["settings"] == changed
+    assert client.get(address, params={**changed, "lora_rank": 5}).status_code == 422
+
+
+def test_the_stream_continues_after_the_last_event_the_page_saw(client, studio, monkeypatch):
+    monkeypatch.setattr("studio.limits.STREAM_MAX_SECONDS", 0.2)
+    pipeline_id = client.post("/api/pipelines", json=BODY).json()["id"]
+    studio.advance(pipeline_id)
+    events = client.get(f"/api/pipelines/{pipeline_id}/events").json()["events"]
+    text = client.get(
+        f"/api/pipelines/{pipeline_id}/stream", headers={"last-event-id": str(events[2]["seq"])}
+    ).text
+    seen = [json.loads(line[6:])["seq"] for line in text.splitlines() if line.startswith('data: {"seq')]
+    assert seen == [event["seq"] for event in events[3:]]
+
+
+def test_a_refusal_reaches_the_page_as_a_sentence(client):
+    response = client.post("/api/pipelines", json=BODY | {"claude_ceiling_usd": 9.0})
+    assert response.status_code == 409
+    assert "ceiling is now $0.00" in response.json()["error"]
+
+
+def test_the_account_is_shown_and_never_stored(client, paths, monkeypatch):
+    status = {"signed_in": True, "email": "someone@example.com", "plan": "max", "error": ""}
+    monkeypatch.setattr(claude_cli, "account", lambda _: status)
+    assert client.get("/api/claude").json()["email"] == "someone@example.com"
+    stored = b"".join(path.read_bytes() for path in paths.home.rglob("*") if path.is_file())
+    assert b"someone@example.com" not in stored

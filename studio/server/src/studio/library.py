@@ -1,0 +1,550 @@
+"""What the project has produced: its data versions, its trained models and their measured results."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from studio import catalogue, chat, examples, measure
+from studio.config import Paths
+from studio.db import dumps
+from studio.errors import Refused, StudioError
+from studio.projects import Project, Test, load_project
+from studio.settings import STARTING_SETTINGS
+
+ASIDE = "aside"
+
+
+def outputs(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> dict[str, dict]:
+    rows = connection.execute(
+        """SELECT name, outputs FROM steps WHERE pipeline_id = ? AND loop = ?
+           AND status IN ('done', 'skipped')""",
+        (pipeline_id, loop),
+    ).fetchall()
+    return {row["name"]: json.loads(row["outputs"]) for row in rows}
+
+
+def _scoring(connection: sqlite3.Connection) -> set[tuple[str, int]]:
+    """The versions whose model is still on its way to its scores."""
+    rows = connection.execute(
+        """SELECT DISTINCT s.pipeline_id, s.loop FROM steps s JOIN pipelines p ON p.id = s.pipeline_id
+           WHERE s.name IN ('export', 'score') AND s.status = 'running' AND p.status = 'running'"""
+    ).fetchall()
+    return {(row["pipeline_id"], row["loop"]) for row in rows}
+
+
+def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> list[dict]:
+    """Every trained model with where it comes from, newest first."""
+    rows = connection.execute(
+        """SELECT s.pipeline_id, s.loop, s.ended_at, s.seconds, p.config FROM steps s
+           JOIN pipelines p ON p.id = s.pipeline_id
+           WHERE s.name = 'train' AND s.status = 'done' AND p.project = ? ORDER BY s.ended_at DESC""",
+        (project.id,),
+    ).fetchall()
+    versions, scoring = len(rows), _scoring(connection)
+    found = []
+    for index, row in enumerate(rows):
+        steps = outputs(connection, row["pipeline_id"], row["loop"])
+        trained, data, exported = steps["train"], steps["approve"], steps.get("export", {})
+        path = exported.get("path")
+        settings = steps["price"]["settings"]
+        cost = connection.execute(
+            """SELECT COALESCE(SUM(CASE WHEN account IN ('modal', 'fake') THEN spent_usd END), 0) AS gpu,
+                      COALESCE(SUM(CASE WHEN account = 'claude' THEN spent_usd END), 0) AS claude
+               FROM ledger WHERE pipeline_id = ? AND loop = ?""",
+            (row["pipeline_id"], row["loop"]),
+        ).fetchone()
+        checked = steps.get("score", {}).get("validation")
+        if checked is not None and checked.get("rule") != measure.ASIDE_RULE:
+            checked = None
+        found.append(
+            {
+                "version": versions - index,
+                "pipeline_id": row["pipeline_id"],
+                "loop": row["loop"],
+                "trained_at": row["ended_at"],
+                "model": json.loads(row["config"])["model"],
+                "settings": settings,
+                "machine": catalogue.gpu(settings["gpu"]).name,
+                "data": {key: data[key] for key in ("version", "train", "validation", "approved_by_person")},
+                "train_job": trained["job"],
+                "training_seconds": row["seconds"],
+                "loss": trained["loss"],
+                "validation_loss": trained["validation_loss"],
+                "kept_step": trained["kept_step"],
+                "steps": trained["steps"],
+                "peak_memory_gb": trained.get("peak_memory_gb"),
+                "aside": None if checked is None else _on_aside(checked, project),
+                "bytes": exported.get("bytes"),
+                "on_this_mac": bool(path) and Path(path).is_file(),
+                "state": "scored"
+                if steps.get("score", {}).get("tests")
+                else "scored aside"
+                if "score" in steps
+                else "scoring"
+                if (row["pipeline_id"], row["loop"]) in scoring
+                else "not scored",
+                "gpu_usd": cost["gpu"],
+                "claude_usd": cost["claude"],
+            }
+        )
+    return found
+
+
+WEAK_TOPICS = 2
+LEAST_IN_A_TOPIC = 4
+
+
+def _weak_topics(answers: list[dict], project: Project) -> list[str]:
+    """The types of messages that a version misses most, on the messages kept aside and never on a test."""
+    groups: dict[str, list[float]] = {}
+    for answer in answers:
+        if answer["topic"] in project.topic_labels:
+            groups.setdefault(answer["topic"], []).append(answer["share"])
+    scores = {
+        topic: sum(shares) / len(shares)
+        for topic, shares in groups.items()
+        if len(shares) >= LEAST_IN_A_TOPIC and sum(shares) < len(shares)
+    }
+    return sorted(scores, key=scores.__getitem__)[:WEAK_TOPICS]
+
+
+def _on_aside(checked: dict, project: Project) -> dict:
+    """The score on the messages kept aside from training. It is never a score on a test."""
+    questions = len(checked["answers"])
+    share = checked["metrics"][project.main_metric]
+    low, high = measure.interval(share * questions, questions)
+    weak = _weak_topics(checked["answers"], project)
+    return {"score": share, "low": low, "high": high, "questions": questions, "weak": weak}
+
+
+def _aside_answers(connection: sqlite3.Connection, entry: dict) -> list[dict]:
+    return outputs(connection, entry["pipeline_id"], entry["loop"])["score"]["validation"]["answers"]
+
+
+def _methods(entries: list[dict], answers: dict[str, list[dict]]) -> list[dict]:
+    """The same settings trained with several seeds, averaged message by message and compared with the usual
+    method. One training alone says little about a method, so it is left out."""
+    groups: dict[tuple, list[dict]] = {}
+    for entry in entries:
+        tuned = {name: value for name, value in entry["settings"].items() if name not in ("seed", "gpu")}
+        groups.setdefault((entry["model"], dumps(tuned)), []).append(entry)
+    several = [group for group in groups.values() if len({entry["settings"]["seed"] for entry in group}) > 1]
+    means = [
+        [
+            {"share": sum(row["share"] for row in rows) / len(rows)}
+            for rows in zip(*(answers[entry["train_job"]] for entry in group), strict=True)
+        ]
+        for group in several
+    ]
+    usual = max(
+        (
+            index
+            for index, group in enumerate(several)
+            if group[0]["settings"]["method"] == STARTING_SETTINGS.method
+        ),
+        key=lambda index: len(several[index]),
+        default=None,
+    )
+    if usual is None or len(several) < 2:
+        return []
+    found = []
+    for index, (group, mean) in enumerate(zip(several, means, strict=True)):
+        score = sum(row["share"] for row in mean) / len(mean)
+        low, high = measure.interval(score * len(mean), len(mean))
+        found.append(
+            {
+                "settings": group[0]["settings"],
+                "usual": index == usual,
+                "versions": sorted(entry["version"] for entry in group),
+                "score": score,
+                "low": low,
+                "high": high,
+                "training_seconds": sum(entry["training_seconds"] for entry in group) / len(group),
+                "peak_memory_gb": max((entry["peak_memory_gb"] or 0 for entry in group), default=0) or None,
+                "against": None if index == usual else measure.versus(mean, means[usual]),
+            }
+        )
+    return found
+
+
+def versions(
+    connection: sqlite3.Connection, paths: Paths, project: Project, *, on: str, data_version: int | None
+) -> dict:
+    """Trained versions measured on one set of messages, with the gap between any two of them.
+
+    `on` is a test, or the messages kept aside from training. The two are never shown together, and the
+    messages kept aside only compare versions made from the same set of examples.
+    """
+    entries, sets = models(connection, paths, project), []
+    if on == ASIDE:
+        entries = [entry for entry in entries if entry["aside"] is not None]
+        sets = sorted({entry["data"]["version"] for entry in entries}, reverse=True)
+        chosen = data_version or (entries[0]["data"]["version"] if entries else None)
+        entries = [entry for entry in entries if entry["data"]["version"] == chosen]
+        answers = {entry["train_job"]: _aside_answers(connection, entry) for entry in entries}
+        found = {entry["train_job"]: entry["aside"] for entry in entries}
+        about = {"name": "Messages kept aside", "questions": len(next(iter(answers.values()), []))}
+    else:
+        test = next((test for test in project.tests if test.id == on), None)
+        if test is None:
+            raise StudioError(f"There is no test {on!r}")
+        chosen, answers, found = None, {}, {}
+        for entry in entries:
+            key = measure.key(
+                project,
+                model=entry["model"],
+                test=test,
+                name=measure.TRAINED,
+                train_job=entry["train_job"],
+                rule=project.rule_version,
+            )
+            measured = measure.find(connection, key)
+            if measured is not None:
+                row = _row(measured, len(test.rows), project.main_metric)
+                answers[entry["train_job"]] = measured["answers"]
+                found[entry["train_job"]] = {
+                    "score": row["metrics"][project.main_metric],
+                    **{name: row[name] for name in ("low", "high", "key")},
+                }
+        about = {"name": test.name, "questions": len(test.rows)}
+    return {
+        "on": on,
+        **about,
+        "data_version": chosen,
+        "data_versions": sets,
+        "methods": _methods([entry for entry in entries if entry["train_job"] in found], answers)
+        if on == ASIDE
+        else [],
+        "waiting": [entry["version"] for entry in entries if entry["train_job"] not in found],
+        "versions": [
+            {
+                **entry,
+                **found[entry["train_job"]],
+                "gaps": {
+                    other: measure.versus(answers[entry["train_job"]], theirs)
+                    for other, theirs in answers.items()
+                    if other != entry["train_job"]
+                },
+            }
+            for entry in entries
+            if entry["train_job"] in found
+        ],
+    }
+
+
+def delete_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> dict:
+    """Deletes the model file. Its scores, data and settings stay, so the history remains readable."""
+    path = paths.run_dir(pipeline_id, loop) / "model.gguf"
+    busy = connection.execute(
+        "SELECT 1 FROM pipelines WHERE id = ? AND status = 'running' AND loop = ?", (pipeline_id, loop)
+    ).fetchone()
+    if busy is not None:
+        raise Refused("This run is still working. Stop it before deleting its model.")
+    if not path.is_file():
+        raise StudioError("This model is not on this Mac")
+    chat.POOL.close(path)
+    size = path.stat().st_size
+    path.unlink()
+    return {"freed_bytes": size}
+
+
+def _row(entry: dict, total: int, main: str) -> dict:
+    low, high = measure.interval(entry["metrics"][main] * total, total)
+    return {
+        "key": entry["key"],
+        "metrics": entry["metrics"],
+        "low": low,
+        "high": high,
+        "seconds": entry["seconds"],
+        "judge": entry["judge"],
+        "measured_at": entry["created_at"],
+        "wrong": sum(answer["share"] == 0 for answer in entry["answers"]),
+    }
+
+
+def _line_key(project: Project, line: dict, test: Test) -> str:
+    if line["kind"] == measure.REFERENCE:
+        return measure.reference_key(project, test, project.rule_version)
+    return measure.key(
+        project,
+        model=line["model"],
+        test=test,
+        name=line["kind"],
+        train_job=line["train_job"],
+        rule=project.rule_version,
+    )
+
+
+def _recipe(project: Project, name: str) -> dict:
+    used = measure.variant(project, name)
+    return {
+        "system": used["system"],
+        "examples": used["examples"],
+        "forced": bool(used["grammar"]),
+        "thinking_tokens": used["thinking_tokens"],
+    }
+
+
+def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) -> dict:
+    """One line per way to use each original model and per trained version, on every test."""
+    trained = {entry["train_job"]: entry for entry in models(connection, paths, project)}
+    used = list(dict.fromkeys(entry["model"] for entry in trained.values()))
+    general_total = len(measure.general_rows(paths.projects))
+    lines = []
+    for model in used:
+        base = paths.base_gguf(model, catalogue.model(model).revision)
+        for name in measure.BASELINES:
+            lines.append(
+                {
+                    "kind": name,
+                    "label": measure.LABELS[name],
+                    "model": model,
+                    "bytes": base.stat().st_size if base.is_file() else None,
+                    "train_job": "",
+                }
+            )
+    lines += [
+        {
+            "kind": measure.TRAINED,
+            "label": f"Version {entry['version']}",
+            "model": entry["model"],
+            "bytes": entry["bytes"],
+            "train_job": job,
+            "version": entry["version"],
+            "pipeline_id": entry["pipeline_id"],
+            "loop": entry["loop"],
+            "gpu_usd": entry["gpu_usd"],
+            "claude_usd": entry["claude_usd"],
+            "examples": entry["data"]["train"],
+            "data_version": entry["data"]["version"],
+            "machine": entry["machine"],
+            "training_seconds": entry["training_seconds"],
+            "kept_step": entry["kept_step"],
+            "steps": entry["steps"],
+            "state": entry["state"],
+            "settings": entry["settings"],
+            "peak_memory_gb": entry["peak_memory_gb"],
+            "aside": entry["aside"],
+        }
+        for job, entry in trained.items()
+    ]
+    reference = {"kind": measure.REFERENCE, "label": measure.REFERENCE_LABEL}
+    lines.append({**reference, "model": "", "bytes": None, "train_job": ""})
+    for line in lines:
+        line["tests"], line["verdicts"] = {}, {}
+        for test in project.tests:
+            entry = measure.find(connection, _line_key(project, line, test))
+            if entry is not None:
+                line["tests"][test.id] = _row(entry, len(test.rows), project.main_metric)
+                if line["kind"] == measure.TRAINED:
+                    others = {
+                        name: measure.find(
+                            connection,
+                            _line_key(project, {**line, "kind": name, "train_job": ""}, test),
+                        )
+                        for name in measure.BASELINES
+                    }
+                    if all(others.values()):
+                        found = {**others, measure.TRAINED: entry}
+                        line["verdicts"][test.id] = measure.against_original(project, found)
+        alone = line["kind"] in ("original", measure.TRAINED)
+        checked = {"model": line["model"], "train_job": line["train_job"]}
+        general = measure.find(connection, measure.general_key(paths.projects, **checked)) if alone else None
+        share = None if general is None else general["metrics"]["general"]
+        line["general"] = share
+        line["general_range"] = (
+            None if share is None else measure.interval(share * general_total, general_total)
+        )
+    judges = [found["judge"] for line in lines for found in line["tests"].values()]
+    before = {line["model"]: line["general"] for line in lines if line["kind"] == "original"}
+    for line in lines:
+        known = line["kind"] == measure.TRAINED and None not in (line["general"], before.get(line["model"]))
+        line["general_gap"] = (
+            measure.apart(line["general"], before[line["model"]], general_total) if known else None
+        )
+    return {
+        "main_metric": project.main_metric,
+        "main_test": project.main_test,
+        "metrics": project.metric_labels,
+        "columns": project.metric_columns,
+        "rule": project.score_rule,
+        "correction": project.correction,
+        "judge": next(iter(judges), project.judge.name),
+        "prompts": {name: _recipe(project, name) for name in measure.BASELINES},
+        "tests": [
+            {
+                "id": test.id,
+                "name": test.name,
+                "note": test.note,
+                "questions": len(test.rows),
+            }
+            for test in project.tests
+        ],
+        "general": {"name": measure.GENERAL_NAME, "note": measure.GENERAL_NOTE, "questions": general_total},
+        "lines": [line for line in lines if line["tests"] or line["kind"] == measure.TRAINED],
+    }
+
+
+def measurement(connection: sqlite3.Connection, paths: Paths, key: str) -> dict:
+    """Every answer of one measurement, with what it should have meant."""
+    entry = measure.find(connection, key)
+    if entry is None:
+        raise StudioError("There is no such measurement")
+    project = load_project(paths.projects, entry["project"])
+    test = next((test for test in project.tests if test.id == entry["test"]), None)
+    if test is None:
+        raise StudioError("This measurement has no answers to read")
+    return {
+        **{name: entry[name] for name in ("key", "model", "variant", "test", "judge", "metrics", "seconds")},
+        "label": measure.LABELS.get(entry["variant"], measure.REFERENCE_LABEL),
+        "pipeline_id": entry["pipeline_id"],
+        "loop": entry["loop"],
+        "old_rule": entry["rule"] != project.rule_version,
+        "answers": measure.with_reference(project, test, entry["answers"]),
+    }
+
+
+def against(connection: sqlite3.Connection, key: str, other: str) -> dict:
+    """Any two set-ups on the same test, message by message."""
+    ours, theirs = measure.find(connection, key), measure.find(connection, other)
+    if ours is None or theirs is None:
+        raise StudioError("There is no such measurement")
+    if (ours["project"], ours["test"]) != (theirs["project"], theirs["test"]):
+        raise StudioError("These two measurements are not on the same test")
+    if ours["rule"] != theirs["rule"]:
+        raise StudioError("These two measurements were not scored by the same rule")
+    return measure.versus(ours["answers"], theirs["answers"])
+
+
+def corrections(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> list[str]:
+    """What a stored proposal was told and the studio now measures or judges differently."""
+    steps = outputs(connection, pipeline_id, loop)
+    if not {"train", "compare", "propose"} <= steps.keys():
+        return []
+    aside, main = steps["score"]["validation"], steps["score"]["main_metric"]
+    pipeline = connection.execute("SELECT config FROM pipelines WHERE id = ?", (pipeline_id,)).fetchone()
+    model, compared, found = json.loads(pipeline["config"])["model"], steps["compare"], []
+    told = compared["general"]
+    today = [
+        measure.find(connection, measure.general_key(paths.projects, model=model, train_job=job))
+        for job in ("", steps["train"]["job"])
+    ]
+    if all(today):
+        before = [told["original"], told["trained"]]
+        after = [entry["metrics"]["general"] for entry in today]
+        if before != after:
+            found.append(
+                f"The general check was unfair to the original model and was corrected since. It said "
+                f"{before[0]:.0%}, then {before[1]:.0%} after training. It now says "
+                f"{after[0]:.0%}, then {after[1]:.0%}."
+            )
+    if "before" in aside:
+        found.append(
+            f"The score on the messages kept aside was too generous and was corrected since: it said "
+            f"{aside['before'][main]:.0%} and now says {aside['metrics'][main]:.0%}."
+        )
+    told = compared.get("before", compared)
+    test = next(test for test in told["tests"] if test["id"] == told["main_test"])
+    now = next(test for test in compared["tests"] if test["id"] == compared["main_test"])
+    scores = [
+        next(row["metrics"][main] for row in version["rows"] if row["name"] == measure.TRAINED)
+        for version in (test, now)
+    ]
+    if scores[0] != scores[1]:
+        found.append(
+            f"Numbers are now compared exactly. The score on the {test['name'].lower()} was "
+            f"{scores[0]:.1%} and is now {scores[1]:.1%}."
+        )
+    keys = {row["name"]: row["key"] for row in now["rows"]}
+    rivals = {test["best"]: ("versus", "the best prompt")}
+    if test["fast"] != test["best"]:
+        rivals[test["fast"]] = ("versus_fast", "the best prompt without thinking")
+    for name, (field, label) in rivals.items():
+        if measure.find(connection, keys[measure.TRAINED]) is None:
+            continue
+        gap = against(connection, keys[measure.TRAINED], keys[name])
+        if gap["certain"] != test[field]["certain"]:
+            points = f"{abs(gap['gain']) * 100:.0f} points between this version and {label}"
+            found.append(
+                f"The gap of {points} was called a tie. By today's rule it is real."
+                if gap["certain"]
+                else f"The gap of {points} was called real. By today's rule it could be chance."
+            )
+    return found
+
+
+def _runs_of_each_set(connection: sqlite3.Connection, project: Project) -> dict[int, dict]:
+    """The run that first used each set, with the examples its checks kept out."""
+    rows = connection.execute(
+        """SELECT s.pipeline_id, s.loop, s.outputs FROM steps s JOIN pipelines p ON p.id = s.pipeline_id
+           WHERE s.name = 'approve' AND s.status = 'done' AND p.project = ?
+           ORDER BY p.created_at DESC, s.loop DESC""",
+        (project.id,),
+    ).fetchall()
+    found = {}
+    for row in rows:
+        outputs = json.loads(row["outputs"])
+        found[outputs["version"]] = {
+            "pipeline_id": row["pipeline_id"],
+            "loop": row["loop"],
+            "left_out": outputs["left_out"],
+        }
+    return found
+
+
+def data(connection: sqlite3.Connection, project: Project) -> dict:
+    rows = connection.execute(
+        """SELECT version, sha, train, validation, approved_by_person, summary, created_at FROM datasets
+           WHERE project = ? ORDER BY version DESC""",
+        (project.id,),
+    ).fetchall()
+    made_by = _runs_of_each_set(connection, project)
+    return {
+        "versions": [
+            {
+                **dict(row),
+                "summary": json.loads(row["summary"]),
+                "made_by": made_by.get(row["version"], {"pipeline_id": None, "loop": None, "left_out": 0}),
+            }
+            for row in rows
+        ],
+        "tests": [
+            {
+                "id": test.id,
+                "name": test.name,
+                "note": test.note,
+                "main": test.id == project.main_test,
+                "rows": [
+                    {
+                        "prompt": row["prompt"],
+                        "history": row.get("history", []),
+                        "kind": project.categories[row["cat"]],
+                        "meaning": row["meaning"],
+                        "reference": row.get("reference", ""),
+                    }
+                    for row in test.rows
+                ],
+            }
+            for test in project.tests
+        ],
+        "topics": project.topic_labels,
+    }
+
+
+def data_version(connection: sqlite3.Connection, project: Project, version: int) -> dict:
+    row = connection.execute(
+        "SELECT * FROM datasets WHERE project = ? AND version = ?", (project.id, version)
+    ).fetchone()
+    if row is None:
+        raise StudioError(f"There is no version {version} of these examples")
+    kept = json.loads(row["rows"])
+    return {
+        **{
+            name: row[name]
+            for name in ("version", "sha", "train", "validation", "approved_by_person", "created_at")
+        },
+        "summary": json.loads(row["summary"]),
+        "rows": [{**entry, "validation": examples.is_validation(entry["question"])} for entry in kept],
+    }
