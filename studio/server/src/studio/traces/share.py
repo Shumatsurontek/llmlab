@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from studio.asked import PERSON, TOOL, before
-from studio.checks import Asked
+from studio.checks import Asked, normalise
 from studio.examples import is_validation
 from studio.limits import (
     LEAST_TEST,
@@ -77,6 +77,31 @@ def tokens_to(record: dict, place: int, system_tokens: int) -> int:
 
 def fits(record: dict, place: int, system_tokens: int) -> bool:
     return tokens_to(record, place, system_tokens) < LONG_TOKENS
+
+
+def that_fit(said: list[list[dict]], system_tokens: int) -> list[bool]:
+    """The same test for messages that were never counted, each list ending with the answer to learn. A text
+    has at most one token for each byte, so a short one needs no count."""
+    counted = [
+        {"messages": [{**m, "tokens": len(m["text"].encode())} for m in messages]} for messages in said
+    ]
+    places = [len(messages) - 1 for messages in said]
+    found = [fits(record, place, system_tokens) for record, place in zip(counted, places, strict=True)]
+    unsure = [
+        message
+        for record, sure in zip(counted, found, strict=True)
+        if not sure
+        for message in record["messages"]
+    ]
+    if unsure:
+        for message, tokens in zip(
+            unsure, lengths.most([message["text"] for message in unsure]), strict=True
+        ):
+            message["tokens"] = tokens
+    return [
+        sure or fits(record, place, system_tokens)
+        for record, place, sure in zip(counted, places, found, strict=True)
+    ]
 
 
 def group_of(record: dict, seen: set[str], system_tokens: int) -> str:
@@ -189,6 +214,27 @@ def split(
         published=bool(published),
         people_known=any(record["person"] for record in chosen),
         left_out=dict(left_out),
+    )
+
+
+def evened(shares: Shares) -> Shares:
+    """At most as many answers of each label to learn as the second most common one has. What is kept aside
+    and the test stay as they are: a score on another balance would say nothing about real messages."""
+    held = Counter(normalise(item.answer) for item in shares.learn).most_common(2)
+    if len(held) < 2:
+        return shares
+    most, seen, kept = held[1][1], Counter(), []
+    for item in shares.learn:
+        label = normalise(item.answer)
+        if seen[label] < most:
+            seen[label] += 1
+            kept.append(item)
+    learned = len({item.conversation for item in kept})
+    return replace(
+        shares,
+        learn=kept,
+        conversations={**shares.conversations, "learn": learned},
+        left_out={**shares.left_out, "evened": shares.conversations["learn"] - learned},
     )
 
 

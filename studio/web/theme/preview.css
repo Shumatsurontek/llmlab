@@ -4,6 +4,7 @@
   .preview strong { font-weight: 600; }
   .frame[data-preview] .side { top: var(--band); height: calc(100vh - var(--band)); }
   .frame[data-preview] .head[data-stuck="true"] { top: var(--band); }
+  .frame[data-preview] .agents .top { top: var(--band); }
   .frame[data-preview] .panel { top: calc(var(--band) + 8px); height: calc(100vh - var(--band) - 16px); }
   .frame[data-preview] .talk { min-height: calc(100vh - var(--band) - 16px); }
   .frame[data-preview] .drop { top: calc(var(--band) + 8px); }

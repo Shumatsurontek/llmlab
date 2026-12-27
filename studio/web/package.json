@@ -6,7 +6,7 @@
     "dev": "next dev --hostname 127.0.0.1 --port 4601",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/latest.test.mjs tests/lost.test.mjs tests/path.test.mjs tests/replay.test.mjs"
+    "test": "node --test tests/bringing.test.mjs tests/conversation.test.mjs tests/hills.test.mjs tests/latest.test.mjs tests/lost.test.mjs tests/path.test.mjs tests/replay.test.mjs tests/run.test.mjs tests/runs.test.mjs tests/side.test.mjs tests/top.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.1",

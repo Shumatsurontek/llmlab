@@ -79,11 +79,12 @@ export function DeleteImport({ onDelete }: { onDelete: () => void }) {
 }
 
 const textOf = (message: Message) => message.pieces.map((piece) => piece.text).join("");
-/** A tool call as the studio writes it, whichever format it came from. */
+const isOneCall = (found: unknown) => typeof found === "object" && found !== null && "tool" in found && "arguments" in found && Object.keys(found).length === 2;
+/** One or more tool calls as the studio writes them, whichever format they came from. */
 export function isCall(message: Message): boolean {
   try {
     const found: unknown = JSON.parse(textOf(message));
-    return typeof found === "object" && found !== null && "tool" in found && "arguments" in found && Object.keys(found).length === 2;
+    return Array.isArray(found) ? found.length > 0 && found.every(isOneCall) : isOneCall(found);
   } catch {
     return false;
   }

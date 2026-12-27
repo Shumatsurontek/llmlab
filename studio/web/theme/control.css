@@ -17,7 +17,6 @@
   .group-body > .settings:has(> :only-child) { max-width: 200px; }
   .usual { margin-left: 8px; color: var(--ink-quiet); }
   .total { display: flex; gap: 6px; margin-right: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .note-side .plain { margin-right: -10px; }
   .note + button { margin-top: 12px; }
   .total b { font-weight: 500; }
   .total span { color: var(--ink-quiet); }
@@ -113,6 +112,7 @@
 }
 
 @layer components {
+  @container rows (max-width: 940px) { .table.scores :is(col, th, td):nth-child(n+4):not(:last-child) { display: none; } }
   @container rows (max-width: 640px) {
     .table.scores { min-width: 0; }
     .table.scores :is(col, th, td):nth-child(n+3):not(:last-child) { display: none; }
@@ -121,6 +121,16 @@
     .table.scores tbody td { height: auto; padding-block: 8px; }
     .table.scores tbody td:first-child, .table.scores tbody td:first-child button { white-space: normal; overflow: visible; }
     .table.scores tbody .side-note { display: block; margin: 0; white-space: normal; }
+  }
+  @container rows (max-width: 640px) {
+    .table:is(.prices, .cards) { min-width: 0; }
+    .prices :is(col, th, td):is(:nth-child(2), :nth-child(4)), .cards :is(col, th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
+    .prices col:nth-child(3) { width: 112px !important; }
+    .prices col:nth-child(5) { width: 72px !important; }
+    .cards col:nth-child(4) { width: 112px !important; }
+    .cards col:nth-child(5) { width: 72px !important; }
+    .prices.pick td, .prices td:first-child { height: auto; padding-block: 10px; white-space: normal; }
+    .prices .side-note { display: block; margin: 2px 0 0 26px; }
   }
   @container rows (max-width: 800px) {
     .table.saved { display: block; min-width: 0; }

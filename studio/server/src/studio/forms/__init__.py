@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from studio.errors import StudioError
-from studio.forms import emoji, number, text, tool_call
+from studio.forms import emoji, number, text, tool_call, tool_calls
 from studio.forms.looks import Looks
 
 
@@ -39,6 +39,7 @@ def _emoji(options: dict) -> dict:
 BUILDERS: dict[str, tuple[Callable[[dict], dict], frozenset[str]]] = {
     "emoji": (_emoji, frozenset({"success", "meaning", "only_emoji", "no_loop", "variety"})),
     "tool_call": (tool_call.build, tool_call.METRICS),
+    "tool_calls": (tool_calls.build, tool_calls.METRICS),
     "text": (text.build, text.METRICS),
     "number": (number.build, number.METRICS),
 }

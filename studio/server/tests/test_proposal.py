@@ -6,7 +6,7 @@ from studio.errors import Refused
 from studio.limits import CLAUDE_LIMIT_USD
 from studio.steps import affordable
 
-from studio import engine, measure, pilot
+from studio import advice, engine, measure, pilot
 
 SONNET = "claude-sonnet-5-6"
 
@@ -44,6 +44,19 @@ def test_a_text_that_contradicts_a_verdict_is_corrected(text, gaps, said):
 def test_a_gap_is_worded_by_the_rule_and_not_by_its_size():
     assert measure.verdict(-0.05, certain=False) == "The gap of 5 points could be chance"
     assert "behind by 9 points, and the gap is real" in measure.verdict(-0.09, certain=True)
+
+
+def test_the_limit_of_a_real_gap_never_reads_as_zero():
+    said = {
+        -0.0025: "0.3 points",
+        0.0042: "0.4 points",
+        0.0004: "0.04 points",
+        0.01: "1 point",
+        0.0: "0 points",
+    }
+    assert {share: measure.points(share) for share in said} == said
+    assert advice._likely(-0.162, -0.0025) == "The true gap is likely between 0.3 and 16 points."
+    assert advice._likely(-0.162, 0.0042).endswith("between 16 points behind and 0.4 points ahead.")
 
 
 def proposed(studio, *, asked: int, spent: float, same: bool = True) -> str:

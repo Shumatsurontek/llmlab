@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from collections.abc import Callable
 
 from studio import hub
+from studio.checks import normalise
 from studio.config import Paths
 from studio.errors import Refused, StudioError
 from studio.forms.number import last_line
@@ -70,6 +72,12 @@ def _learned(shape: usecase.Shape, choices: bool) -> tuple[str, str]:
     return "It would learn to write an answer", FREE_TEXT
 
 
+def _with(labels: list[str], rows: list[Conversation]) -> list[Conversation]:
+    """The rows with one of these labels. Those that can't be read are not of any."""
+    kept = {normalise(label) for label in labels}
+    return [row for row in rows if not row.problem and normalise(row.messages[-1].text) in kept]
+
+
 class _Source:
     """One part of a dataset, with the columns that the person chose."""
 
@@ -91,18 +99,45 @@ class _Source:
             _as_conversation(f"{split}-{place}", row, known, self.chosen, part) for place, row in drawn.rows
         ]
 
-    def test(self) -> tuple[str, list[Conversation]]:
+    def test(self, labels: list[str] | None = None) -> tuple[str, list[Conversation]]:
         """The first part kept for tests whose answers are not hidden."""
         for name in hub.test_splits(self.splits, self.split):
             rows = self.read(name, HUB_TEST_ROWS, share.TEST)
+            rows = _with(labels, rows) if labels else rows
             if len(_answers(rows)) >= LEAST_TEST:
                 return name, rows
         return "", []
 
 
+def _without_long(rows: list[Conversation]) -> list[Conversation]:
+    """The rows whose first answer is short enough to be learned, and those without any answer."""
+    said = [[vars(message) for message in row.messages] for row in rows]
+    places = [share.answers_in(messages)[:1] for messages in said]
+    held = [messages[: place[0] + 1] if place else [] for messages, place in zip(said, places, strict=True)]
+    fit = iter(share.that_fit([messages for messages in held if messages], drops.SYSTEM_TOKENS_GUESSED))
+    return [row for row, messages in zip(rows, held, strict=True) if not messages or next(fit)]
+
+
+def _enough(source: _Source, rows: int, labels: list[str] | None) -> list[Conversation]:
+    """As many rows as asked. More are drawn in place of those too long to learn, unless none is left."""
+    first = [] if labels else source.read(source.split, rows, "")
+    if first and len(_without_long(first)) == len(first):
+        return first
+    drawn = source.read(source.split, hub.MOST_DRAWN, "")
+    if labels:
+        drawn = _with(labels, drawn)
+    elif len(drawn) == len(first):
+        return first
+    return _without_long(drawn)[:rows]
+
+
+def _said(row: Conversation, place: int) -> str:
+    return " ".join(message.text for message in row.messages[:place] if message.role != "system")
+
+
 def _shown(row: Conversation, place: int, numbers: bool) -> dict:
     """`end` is the line that holds the number, which a long answer would hide."""
-    said = " ".join(message.text for message in row.messages[:place] if message.role != "system")
+    said = _said(row, place)
     answer = row.messages[place].text.strip()
     end = last_line(answer) if numbers else answer
     return {
@@ -130,7 +165,10 @@ def look(dataset: str, config: str, split: str, chosen: dict | None, rows: int) 
         stop = f"No row can be used. {problems[0]}." if problems else "No row holds an answer."
         title, score = "These columns hold nothing to learn", ""
     else:
-        shape = usecase.shape_of([row.messages[place].text for row, place in answers])
+        shape = usecase.shape_of(
+            [row.messages[place].text for row, place in answers],
+            [_said(row, place) for row, place in answers],
+        )
         numbers = shape.kind == usecase.NUMBERS
         title, score = _learned(shape, bool(source.chosen[columns.CHOICES]))
         stop = shape.problem
@@ -156,8 +194,11 @@ def bring(
     split: str,
     chosen: dict,
     rows: int,
+    labels: list[str] | None = None,
+    before_keeping: Callable[[], None] = lambda: None,
 ) -> dict:
-    """Draws rows to learn from, and a test from the part that the authors kept for one."""
+    """Draws rows to learn from, and a test from the part that the authors kept for one. `labels` keeps only
+    the rows that have one of them, in both: more are drawn then, to have as many as asked."""
     if not 1 <= rows <= HUB_ROWS:
         raise Refused(f"One import takes at most {HUB_ROWS:,} rows to learn from")
     about = hub.about(dataset)
@@ -167,8 +208,8 @@ def bring(
     source = _Source(about, config, split, chosen)
     if source.refusal:
         raise Refused(source.refusal)
-    found = source.read(split, rows, "")
-    test_from, tests = source.test()
+    found = _enough(source, rows, labels)
+    test_from, tests = source.test(labels)
     fields = {ROLE_NAMES[role]: chosen[role] for role in ROLE_NAMES if chosen[role]}
     if chosen[columns.MORE]:
         fields["Added to the message"] = ", ".join(chosen[columns.MORE])
@@ -185,4 +226,5 @@ def bring(
             "test_split": test_from,
         },
         read_seconds=time.monotonic() - began,
+        before_keeping=before_keeping,
     )

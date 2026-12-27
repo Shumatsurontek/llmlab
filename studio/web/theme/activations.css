@@ -70,7 +70,7 @@
   .reads .scale { display: flex; gap: 16px; margin-top: 6px; }
   .reads .scale span { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); }
   .empty rect { fill: var(--line-control); }
-  .empty { animation: breathe 1.6s var(--ease) infinite alternate; }
+  g.empty { animation: breathe 1.6s var(--ease) infinite alternate; }
   @keyframes breathe { to { opacity: 0.35; } }
   .moved { max-width: 420px; margin-top: 8px; }
   .activations > .fold { margin-top: 12px; }
@@ -78,7 +78,7 @@
   .frame[data-panel="open"] .field-of { gap: 14px; }
   .frame[data-panel="open"] .reads dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
   .frame[data-panel="open"] .ends { flex-wrap: wrap; }
-  @media (prefers-reduced-motion: reduce) { .empty { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { g.empty { animation: none; } }
   @media (max-width: 1360px) {
     .reads dl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 20px; }
     .reads dl > :last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; }

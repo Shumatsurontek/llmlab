@@ -9,7 +9,7 @@ from studio.config import Paths
 from studio.db import initialise
 from studio.errors import StudioError
 
-from studio import background
+from studio import background, cli
 
 
 @pytest.fixture
@@ -56,3 +56,14 @@ def test_a_port_used_by_another_program_is_refused(paths):
         other.listen()
         with pytest.raises(StudioError, match="another program"):
             background.start(paths, port=other.getsockname()[1], web=".", simulate=True)
+
+
+def test_the_browser_opens_on_the_studio_that_already_runs_not_on_the_port_asked(paths, monkeypatch):
+    shown = []
+    monkeypatch.setattr(background, "start", lambda *_, **__: "Already running")
+    monkeypatch.setattr(background, "running", lambda _: {"pid": 1, "port": 4600})
+    monkeypatch.setattr(cli.webbrowser, "open", shown.append)
+    opening = ["--simulate", "open", "--port", "4999", "--web", "."]
+    for asked in (opening, [*opening, "--browser"]):
+        cli._execute(cli._parser().parse_args(asked))
+    assert shown == ["http://127.0.0.1:4600"], "and never without --browser: workers start studios too"

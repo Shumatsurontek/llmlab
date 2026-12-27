@@ -13,7 +13,7 @@ import { type Curve, curveOf, loadMetrics } from "@/lib/curves";
 import { count, date, day, errorOf, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingOf, size, usd } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
-import type { Benchmark, Scoring, Settings, Version } from "@/lib/types";
+import type { Benchmark, Scoring, Setting, Settings, Version } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 
 const EMPTY: Curve = curveOf([]);
@@ -49,7 +49,7 @@ function Curves({ versions }: { versions: Version[] }) {
 
 function Trained({ version, rival, versions, onRival }: { version: Version; rival: Version | undefined; versions: Version[]; onRival: (value: string) => void }) {
   const shown = rival ? [version, rival] : [version];
-  const settings = (Object.keys(SETTING_LABELS) as (keyof Settings)[]).filter((key) => key !== "gpu");
+  const settings = (Object.keys(SETTING_LABELS) as Setting[]).filter((key) => key !== "gpu");
   const lines: [string, (entry: Version) => string][] = [
     ["Examples", (entry) => `${count(entry.data.train)}, and ${count(entry.data.validation)} kept aside`],
     ["Approved by a person", (entry) => (entry.data.approved_by_person === 0 ? "None, checked automatically" : count(entry.data.approved_by_person))],

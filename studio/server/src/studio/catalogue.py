@@ -70,6 +70,7 @@ MEMORY_CEILING = 2
 REGION_FACTOR = {"any": 1.0, "us": 1.15, "eu": 1.15}
 GUARD_CORES = 0.125
 GUARD_MEMORY_MIB = (128, 512)
+USUAL_CARD = "L4"
 USUAL_MACHINE = {"region": "any", "cores": 4, "memory_gb": 16}
 
 LFM_MODULES = ("q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj", "w1", "w2", "w3")
@@ -107,7 +108,7 @@ MODELS = (
         thinking_switch=False,
         after_thinking="",
         lora_modules=LFM2_MODULES,
-        tried=False,
+        tried=True,
         checked_on="2026-12-26",
         sources=("https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct",),
     ),
@@ -141,7 +142,7 @@ MODELS = (
         thinking_switch=True,
         after_thinking="\n\n",
         lora_modules=QWEN_MODULES,
-        tried=False,
+        tried=True,
         checked_on="2026-12-26",
         sources=("https://huggingface.co/Qwen/Qwen3-1.7B", "https://huggingface.co/docs/trl/sft_trainer"),
     ),
@@ -237,6 +238,7 @@ GPUS = (
         tried=False,
     ),
 )
+CARDS = tuple(machine for machine in GPUS if machine.place == "modal")
 METHODS = (
     Method(
         id="lora",

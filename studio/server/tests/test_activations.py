@@ -112,12 +112,11 @@ def test_a_run_goes_before_it(studio, trained):
     assert look(studio, trained)["status"] == "done"
 
 
-def test_after_a_restart_the_measure_that_holds_the_mac_goes_first(studio, trained, monkeypatch):
+def test_after_a_restart_the_measure_that_holds_the_mac_goes_first(studio, trained, monkeypatch, closes):
     monkeypatch.setattr("studio.gpu_job.POLL_ERROR_BACKOFF_SECONDS", 0)
     inside.ask(studio.connection, studio.paths, studio.trainer, studio.project, trained, 1)
-    version, _ = inside._version(studio.connection, studio.paths, studio.project, trained, 1)
-    job = inside._make_job(studio.paths, studio.project, version, None)
-    assert inside._start(studio.connection, studio.trainer, job)["call_id"]
+    with closes():
+        work(studio)
     ask(studio, trained)
     assert activations.next_asked(studio.connection) is None, "it can't start while the other holds the Mac"
     work(studio)
@@ -126,12 +125,10 @@ def test_after_a_restart_the_measure_that_holds_the_mac_goes_first(studio, train
     assert look(studio, trained)["status"] == "done"
 
 
-def test_a_studio_that_was_closed_takes_its_measure_back(studio, trained):
+def test_a_studio_that_was_closed_takes_its_measure_back(studio, trained, closes):
     ask(studio, trained, "My cat sleeps")
-    version, _ = inside._version(studio.connection, studio.paths, studio.project, trained, 1)
-    messages = [{"question": "My cat sleeps", "history": []}]
-    job = activations._make_job(studio.paths, studio.project, version, messages)
-    assert activations._start(studio.connection, studio.trainer, version, job)["call_id"]
+    with closes():
+        work(studio)
     assert look(studio, trained)["status"] == "running"
     work(studio)
     found = look(studio, trained)

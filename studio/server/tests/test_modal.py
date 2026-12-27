@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -30,7 +31,7 @@ JOB = Job(
 
 
 def test_a_test_can_never_reach_the_real_account():
-    trainer = ModalTrainer()
+    trainer = ModalTrainer(Path("studio.db"))
     assert "not connected" in trainer.unavailable()
     with pytest.raises(StepFailed, match="not connected"):
         trainer.submit(JOB)
@@ -58,12 +59,12 @@ def asked_of_modal(monkeypatch):
 
 
 def test_modal_never_swaps_the_machine_for_a_dearer_one(asked_of_modal):
-    ModalTrainer().definition(replace(JOB, gpu="H100"))
+    ModalTrainer(Path("studio.db")).definition(replace(JOB, gpu="H100"))
     assert asked_of_modal["train"]["gpu"] == "H100!"
 
 
 def test_modal_itself_enforces_every_limit(asked_of_modal):
-    ModalTrainer().definition(JOB)
+    ModalTrainer(Path("studio.db")).definition(JOB)
     seen = asked_of_modal["train"]
     assert seen["gpu"] == "L4"
     assert seen["cpu"] == (4, 4), "Modal bills the cores used above the request, unless there is a limit"
@@ -75,7 +76,7 @@ def test_modal_itself_enforces_every_limit(asked_of_modal):
 
 
 def test_the_guard_is_small_and_lives_longer_than_the_job_it_ends(asked_of_modal):
-    ModalTrainer().definition(JOB)
+    ModalTrainer(Path("studio.db")).definition(JOB)
     guard = asked_of_modal["guard"]
     assert "gpu" not in guard
     assert (guard["cpu"], guard["memory"]) == ((0.125, 0.125), (128, 512)), "this is what its price counts"
@@ -85,7 +86,7 @@ def test_the_guard_is_small_and_lives_longer_than_the_job_it_ends(asked_of_modal
 
 def test_the_rented_machine_is_the_one_that_was_priced(asked_of_modal):
     chosen = replace(JOB, gpu="A100-80GB", region="eu", cores=8, memory_gb=64)
-    ModalTrainer().definition(chosen)
+    ModalTrainer(Path("studio.db")).definition(chosen)
     seen = asked_of_modal["train"]
     assert (seen["gpu"], seen["region"]) == ("A100-80GB", "eu")
     assert (seen["cpu"], seen["memory"]) == ((8, 8), (64 * 1024, 128 * 1024))

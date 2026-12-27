@@ -171,6 +171,11 @@
   .frame[data-panel="open"] .head:has(> .steps) { flex-wrap: wrap; padding: 12px 0 8px; }
   .frame[data-panel="open"] .head:has(> .steps) h1 { margin-right: auto; }
   .frame[data-panel="open"] .head > .steps { order: 1; width: 100%; margin: 0 -12px; }
+  @media (min-width: 801px) and (max-width: 1100px) {
+    .head:has(> .steps) { flex-wrap: wrap; padding: 12px 0 8px; }
+    .head:has(> .steps) h1 { margin-right: auto; }
+    .head > .steps { order: 1; width: 100%; margin: 0 -12px; }
+  }
   @media (min-width: 1280px) and (max-width: 1439px) {
     .frame[data-panel="open"] .head:has(> .bar) { flex-wrap: wrap; padding-block: 12px; }
     .frame[data-panel="open"] .head > .bar { margin-left: auto; }

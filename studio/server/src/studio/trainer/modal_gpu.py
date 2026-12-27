@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,13 +12,17 @@ from studio_gpu import guard, modal_job
 
 from studio.catalogue import GUARD_CORES, GUARD_MEMORY_MIB, MEMORY_CEILING
 from studio.config import PREVIEW_OFF, previewing
+from studio.db import session
 from studio.errors import Refused, StepFailed
+from studio.ledger import jobs_at_modal
 from studio.limits import (
     GUARD_SEEN_SECONDS,
     GUARD_SPARE_SECONDS,
     GUARD_STARTS,
     MAX_EVENTS_PER_PAGE,
+    MAX_OTHER_APPS,
     SCALEDOWN_SECONDS,
+    SENDER_KEPT_SECONDS,
     STARTUP_MAX_SECONDS,
     STARTUP_ONCE_SECONDS,
     STOP_CONFIRM_SECONDS,
@@ -27,13 +32,13 @@ from studio.limits import (
 from studio.trainer import FINAL_STATES, AnswerLost, ConnectionLost, Ended, Job, Update
 from studio.trainer.mac import GPU_PROJECT
 
-APP_NAME = VOLUME_NAME = STORE_NAME = "llmlab-studio"
+SHARED_APP = VOLUME_NAME = STORE_NAME = "llmlab-studio"
 FUNCTION_NAME = "train"
 GUARD_NAME = "guard"
 BUILDER_VERSION = "2025.06"
 PYTHON_VERSION = "3.12"
 SIGN_IN = "Modal is not connected on this Mac. Run: uvx modal token new"
-BUSY = f"Another training of the app {APP_NAME} is active at Modal. Stop it first: https://modal.com/apps"
+BUSY = "This training is already active at Modal. Stop it first: https://modal.com/apps"
 TOO_LONG = "The training passed its time limit. Its machine is off."
 NEVER_BEGAN = (
     f"The training had not begun after {STARTUP_MAX_SECONDS // 60} minutes, so it was stopped. "
@@ -47,10 +52,40 @@ NOT_STOPPED = (
 NO_ANSWER = "Modal does not answer"
 LOGIN_REFUSED = "Modal refuses this Mac's login. If that lasts, run: uvx modal token new"
 FORGOTTEN = "Modal no longer knows this job."
+ELSEWHERE = (
+    "Another copy of the studio has a training at Modal, {app}. Neither copy counts what the other spends, "
+    "so nothing was sent. Wait until it ends, or stop it at https://modal.com/apps"
+)
+SENDS_ELSEWHERE = (
+    "Another copy of the studio is sending a training to Modal. Neither copy counts what the other spends, "
+    f"so nothing was sent. Try again in {SENDER_KEPT_SECONDS // 60} minutes"
+)
+STILL_THERE = (
+    "An earlier training of this studio still has a machine at Modal, {app}, so nothing was sent. "
+    "Stop it at https://modal.com/apps"
+)
+TOO_MANY_APPS = (
+    f"More than {MAX_OTHER_APPS} other apps of the studio are still at Modal, too many to check, so nothing "
+    "was sent. Stop the old ones at https://modal.com/apps"
+)
+NOT_CHECKED = (
+    "Modal did not say whether another copy of the studio has a training there ({error}), so nothing was sent"
+)
+SENDER_KEY = "sender"
 CONFIRM_POLL_SECONDS = 0.5
 ERROR_CHARS = 400
 CLOCK_MARK = "@"
 EXACTLY = {"H100": "H100!"}
+DEPLOYING, SENDING = threading.Lock(), threading.Lock()
+
+
+def own_app(job_id: str) -> str:
+    """Each training has its app, so nothing that ends one can reach another."""
+    return f"{SHARED_APP}-{job_id}"
+
+
+def _app(job: Job) -> str:
+    return job.app or SHARED_APP
 
 
 def _modal():
@@ -98,6 +133,10 @@ def signed_in() -> bool:
 
 
 class ModalTrainer:
+    def __init__(self, database: Path) -> None:
+        """`database` holds the ledger of this copy of the studio."""
+        self._database = database
+
     def unavailable(self) -> str:
         if previewing():
             return PREVIEW_OFF
@@ -113,7 +152,7 @@ class ModalTrainer:
         image = plain.uv_sync(str(GPU_PROJECT), extras=["train"], frozen=True).add_local_python_source(
             "studio_gpu"
         )
-        app = modal.App(APP_NAME)
+        app = modal.App(_app(job))
         function = app.function(
             name=FUNCTION_NAME,
             image=image,
@@ -147,10 +186,10 @@ class ModalTrainer:
         )(guard.run)
         return app, function
 
-    def _busy(self, modal) -> bool:
-        """The ledger knows this studio's jobs only. Modal also knows those of another copy of it."""
+    def _busy(self, modal, app: str, function: str = FUNCTION_NAME) -> bool:
+        """Whether this function still has a machine, or a call that waits for one."""
         try:
-            stats = modal.Function.from_name(APP_NAME, FUNCTION_NAME).get_current_stats()
+            stats = modal.Function.from_name(app, function).get_current_stats()
         except modal.exception.NotFoundError:
             return False
         return stats.num_total_runners > 0 or stats.backlog > 0
@@ -163,24 +202,99 @@ class ModalTrainer:
         if not signed_in():
             raise StepFailed(SIGN_IN)
         modal = _modal()
-        if self._busy(modal):
+        if self._busy(modal, _app(job)):
             raise StepFailed(BUSY)
-        self._store(modal).put(guard.CURRENT_KEY, job.id)
-        app, _ = self.definition(job)
-        app.deploy(environment_name=None)
-        started = time.time()
-        try:
-            call = modal.Function.from_name(APP_NAME, GUARD_NAME).spawn(self._watch(job))
-        except _lost(modal) as problem:
-            raise AnswerLost from problem
+        with DEPLOYING:
+            app, _ = self.definition(job)
+            app.deploy(environment_name=None)
+        with SENDING:
+            self._refuse_two_copies(modal, job)
+            started = time.time()
+            try:
+                call = modal.Function.from_name(_app(job), GUARD_NAME).spawn(self._watch(job))
+            except _lost(modal) as problem:
+                raise AnswerLost from problem
         return f"{call.object_id}{CLOCK_MARK}{started:.0f}"
+
+    def _refuse_two_copies(self, modal, job: Job) -> None:
+        """Each copy counts its own spending only, so two of them never train at once on one account.
+
+        The copies take turns to look and send: without that, both could look before either has sent. The turn
+        is kept for a while after the send, until Modal's own list surely shows it."""
+        try:
+            store = self._store(modal)
+            self._take_turn(store, job)
+            try:
+                self._refuse_what_runs_elsewhere(modal)
+                if store.get(SENDER_KEY)["job"] != job.id:
+                    raise StepFailed(SENDS_ELSEWHERE)
+            except Exception:
+                self._leave_turn(store, job)
+                raise
+        except StepFailed:
+            raise
+        except Exception as problem:
+            raise StepFailed(NOT_CHECKED.format(error=type(problem).__name__)) from problem
+
+    def _take_turn(self, store, job: Job) -> None:
+        mine = {"job": job.id, "at": time.time()}
+        store.put(SENDER_KEY, mine, skip_if_exists=True)
+        held = store.get(SENDER_KEY)
+        if held is not None and held["job"] == job.id:
+            return
+        recent = held is not None and abs(time.time() - held["at"]) < SENDER_KEPT_SECONDS
+        with session(self._database) as connection:
+            running, settled, _ = jobs_at_modal(connection)
+        if recent and held["job"] not in running | settled:
+            raise StepFailed(SENDS_ELSEWHERE)
+        store.put(SENDER_KEY, mine)
+
+    def _leave_turn(self, store, job: Job) -> None:
+        """Nothing was sent. A turn that can't be given back ends by itself."""
+        try:
+            if (store.get(SENDER_KEY) or {}).get("job") == job.id:
+                store.pop(SENDER_KEY, None)
+        except Exception as error:
+            print(f"The turn of {job.id} ends by itself: {type(error).__name__}")
+
+    def _refuse_what_runs_elsewhere(self, modal) -> None:
+        """The ledger is read after Modal's list: a job is written there before its app exists.
+
+        A listed app may have no machine, so each one is asked."""
+        listed = [app.name or "" for app in modal.Environment.from_context().apps.list()]
+        with session(self._database) as connection:
+            running, settled, shared = jobs_at_modal(connection)
+        here = {own_app(one) for one in running} | ({SHARED_APP} if shared else set())
+        before = {own_app(one) for one in settled}
+        others = [
+            name
+            for name in listed
+            if (name == SHARED_APP or name.startswith(f"{SHARED_APP}-")) and name not in here
+        ]
+        for name in others[:MAX_OTHER_APPS]:
+            if self._busy(modal, name):
+                raise StepFailed((STILL_THERE if name in before else ELSEWHERE).format(app=name))
+            if self._busy(modal, name, GUARD_NAME):
+                if name not in before:
+                    raise StepFailed(ELSEWHERE.format(app=name))
+            elif name in before:
+                self._take_down(modal, name)
+        if len(others) > MAX_OTHER_APPS:
+            raise StepFailed(TOO_MANY_APPS)
+
+    def _take_down(self, modal, name: str) -> None:
+        """An app of ours that could not be closed when its job was settled. It costs nothing meanwhile."""
+        try:
+            modal.App.lookup(name).stop()
+        except Exception as error:
+            print(f"Could not take down {name}: {type(error).__name__}: {error}")
 
     def _watch(self, job: Job) -> dict:
         """The guard is all that this Mac sends. It sends the training."""
         return {
             "id": job.id,
             "store": STORE_NAME,
-            "app": APP_NAME,
+            "app": _app(job),
             "function": FUNCTION_NAME,
             "begin_seconds": STARTUP_MAX_SECONDS,
             "life_seconds": life_seconds(job.max_seconds),
@@ -247,7 +361,7 @@ class ModalTrainer:
     def _without_training(self, modal, store, job: Job, watcher: str) -> tuple[str, str, float | None]:
         """state, error, end, while no training is known. The guard sends it, or says that it never will."""
         told = store.get(guard.guard_key(job.id))
-        if told is not None and not self._busy(modal):
+        if told is not None and not self._busy(modal, _app(job)):
             return "failed", NEVER_BEGAN, told["at"]
         if store.get(guard.sending_key(job.id)) is None and told is None:
             error = self._over_because(modal, watcher)
@@ -357,7 +471,7 @@ class ModalTrainer:
                 return None
         elif told is None:
             return None
-        if self._busy(modal):
+        if self._busy(modal, _app(job)):
             return None
         ended = ended or (told["at"] if told else None)
         return Ended(seconds=None if ended is None or sending is None else max(0.0, ended - sending["at"]))
@@ -393,6 +507,16 @@ class ModalTrainer:
         except modal.exception.NotFoundError as problem:
             raise StepFailed(f"{name} is no longer at Modal") from problem
         partial.replace(target)
+
+    def close(self, job: Job) -> None:
+        """An app without a machine costs nothing, but Modal lists it and limits how many there are."""
+        if not job.app:
+            return
+        modal = _modal()
+        try:
+            modal.App.lookup(job.app).stop()
+        except modal.exception.NotFoundError:
+            return
 
     def release(self, job: Job) -> None:
         """Deletes what the job left at Modal, where storage is billed by the month. What says that its

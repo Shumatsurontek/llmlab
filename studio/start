@@ -1,30 +1,42 @@
 #!/bin/sh
-# usage: studio/start [--simulate] [--preview] [--port 4600]
+# usage: studio/start [--simulate] [--preview] [--port 4600] [--browser] [--install-only]
 set -eu
 cd "$(dirname "$0")"
 
-for tool in uv pnpm; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "studio: '$tool' is missing. Install it, then start again." >&2
-        exit 1
+missing=
+need() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "studio: '$1' is missing. To install it:  $2" >&2
+        missing=1
     fi
-done
+}
+need uv "curl -LsSf https://astral.sh/uv/install.sh | sh"
+need pnpm "curl -fsSL https://get.pnpm.io/install.sh | sh -"
+need node "pnpm runtime set node 24 -g"
+if [ -n "$missing" ]; then
+    echo "Open a new terminal after each one, then run the same command again." >&2
+    exit 1
+fi
 
 simulate=
 preview=
 port=4600
+browser=
+install_only=
 while [ $# -gt 0 ]; do
     case "$1" in
         --simulate) simulate=--simulate; shift ;;
         --preview) preview=--preview; shift ;;
         --port) port="$2"; shift 2 ;;
-        *) echo "usage: studio/start [--simulate] [--preview] [--port 4600]" >&2; exit 2 ;;
+        --browser) browser=--browser; shift ;;
+        --install-only) install_only=1; shift ;;
+        *) sed -n 's/^# usage/usage/p' start >&2; exit 2 ;;
     esac
 done
 
 (cd server && uv sync --frozen --quiet)
 if [ -z "$simulate" ]; then
-    [ -x gpu/.venv/bin/python ] || echo "Installing the training tools (about 1 GB, once)..."
+    [ -x gpu/.venv/bin/python ] || echo "Installing the training tools (about 200 MB to download, once)..."
     (cd gpu && uv sync --frozen --quiet --extra train)
 fi
 sources="web/app web/components web/lib web/theme web/package.json web/pnpm-lock.yaml web/next.config.ts"
@@ -37,4 +49,5 @@ if [ ! -f "$pages/index.html" ] || [ -n "$(find $sources -newer "$pages/index.ht
     echo "Building the page..."
     (cd web && pnpm install --frozen-lockfile --silent && NEXT_TELEMETRY_DISABLED=1 pnpm exec next build >/dev/null && rm -rf .next)
 fi
-exec server/.venv/bin/studio $simulate $preview open --port "$port" --web "$pages"
+[ -z "$install_only" ] || exit 0
+exec server/.venv/bin/studio $simulate $preview open --port "$port" --web "$pages" $browser

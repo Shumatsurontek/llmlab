@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import itertools
 import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 from studio import model_file
 from studio.asked import PERSON
-from studio.errors import StepFailed
+from studio.errors import StepFailed, StudioError
 from studio.limits import ANSWER_SECONDS, MODEL_START_SECONDS
 
 SERVER_VARIABLE = "STUDIO_LLAMA_SERVER"
@@ -29,6 +34,7 @@ LETTER = {"tokens": 2, "temperature": 0, "thinking": False}
 THINKING_END = "</think>"
 POLL_SECONDS = 0.1
 STOP_SECONDS = 5
+MARK_OPTION = "--alias"
 
 
 def binary() -> str:
@@ -51,15 +57,73 @@ def _free_port() -> int:
         return probe.getsockname()[1]
 
 
-class LlamaServer:
-    """One model in memory. macOS ends the process after `life_seconds`, even if the studio has crashed."""
+def mark_of(home: Path) -> str:
+    """The name that the studio of this folder gives to the models it opens itself, readable by `ps`."""
+    return f"studio-{hashlib.sha256(str(home.resolve()).encode()).hexdigest()[:16]}"
 
-    def __init__(self, server: str, model: Path, *, life_seconds: int, log: Path) -> None:
+
+def commands() -> dict[int, str]:
+    """Every process of this Mac, with its command."""
+    listed = subprocess.run(
+        ["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, check=True, timeout=5
+    )
+    pairs = (line.split(maxsplit=1) for line in listed.stdout.splitlines())
+    return {int(pair[0]): pair[1] for pair in pairs if len(pair) == 2}
+
+
+def mark_in(command: str) -> str:
+    """The mark that a model was opened with, or nothing."""
+    pairs = itertools.pairwise(command.split())
+    return next((value for option, value in pairs if option == MARK_OPTION), "")
+
+
+def _marked(mark: str) -> list[int]:
+    return [pid for pid, command in commands().items() if mark_in(command) == mark]
+
+
+def end_all(find: Callable[[], list[int]]) -> int:
+    """Ends the models that `find` returns, and makes sure of it. Returns how many there were."""
+    left = find()
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        for pid in find():
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, number)
+        deadline = time.monotonic() + STOP_SECONDS
+        while find() and time.monotonic() < deadline:
+            time.sleep(POLL_SECONDS)
+    still = find()
+    if still:
+        raise StudioError(f"A model is still in memory after {2 * STOP_SECONDS} s (process {still[0]})")
+    return len(left)
+
+
+def end_left(home: Path) -> int:
+    """Ends the models that a closed or killed studio of this folder left in memory. Returns how many."""
+    mark = mark_of(home)
+    return end_all(lambda: _marked(mark))
+
+
+class LlamaServer:
+    """One model in memory. macOS ends the process after `life_seconds`, even if the studio has crashed.
+    `mark` names the studio that opened it, when no job of its own does."""
+
+    def __init__(
+        self,
+        server: str,
+        model: Path,
+        *,
+        life_seconds: int,
+        log: Path,
+        mark: str = "",
+        talks: int = PARALLEL,
+        context: int = CONTEXT_TOKENS,
+    ) -> None:
         self.model, self._url = model, ""
         port = _free_port()
         bounded = ["/usr/bin/perl", "-e", "alarm shift @ARGV; exec @ARGV", str(life_seconds)]
         command = [server, "-m", str(model), "--host", "127.0.0.1", "--port", str(port)]
-        command += ["-ngl", "99", "-c", str(CONTEXT_TOKENS), "-np", str(PARALLEL), "--jinja", "--no-webui"]
+        command += ["-ngl", "99", "-c", str(context), "-np", str(talks), "--jinja", "--no-webui"]
+        command += [MARK_OPTION, mark] if mark else []
         own = model_file.own_template(model)
         if own is not None:
             template = log.with_name(f"{log.stem}-template.jinja")
@@ -113,6 +177,31 @@ class LlamaServer:
     def warm_up(self) -> None:
         """The first answer also compiles the GPU programs. It must not count in anyone's speed."""
         self._post("/completion", {"prompt": "Hello", "n_predict": 1})
+
+    def write(
+        self, messages: list[dict], opening: str, sampling: dict, go_on: Callable[[str], bool]
+    ) -> tuple[str, bool]:
+        """Writes after `opening`, piece by piece, for as long as `go_on` accepts the text so far. Closing the
+        connection ends the writing in llama.cpp too. The second value says that the model ended by itself."""
+        prompt = self._prompt(messages, thinking=False) + opening
+        body = json.dumps({**sampling, "prompt": prompt, "stream": True}).encode()
+        request = urllib.request.Request(
+            f"{self._url}/completion", body, {"Content-Type": "application/json"}
+        )
+        text = ""
+        with urllib.request.urlopen(request, timeout=ANSWER_SECONDS) as reply:
+            for line in reply:
+                if not line.startswith(b"data: "):
+                    continue
+                piece = json.loads(line[len(b"data: ") :])
+                if "error" in piece:
+                    raise StepFailed(f"llama.cpp stopped writing: {str(piece['error'])[:300]}")
+                text += piece["content"]
+                if not go_on(text):
+                    return text, False
+                if piece["stop"]:
+                    return text, piece["stop_type"] != "limit"
+        raise StepFailed("llama.cpp ended a message before its last word")
 
     def pick(
         self, question: str, grammar: str, tokens: int = PICK_TOKENS, shown: tuple[tuple[str, str], ...] = ()

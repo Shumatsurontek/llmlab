@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from studio import llama
 from studio.config import Paths
 from studio.db import session
 from studio.errors import StudioError
@@ -73,7 +74,8 @@ def start(paths: Paths, *, port: int, web: str, simulate: bool) -> str:
     if known is not None:
         return f"Already running: http://{HOST}:{known['port']}"
     if _taken(port):
-        raise StudioError(f"Port {port} is used by another program. Choose one with --port.")
+        another = 'make start ARGS="--port 4610"'
+        raise StudioError(f"Port {port} is used by another program. Choose another one: {another}")
     log = log_file(paths)
     if log.is_file() and log.stat().st_size > LOG_MAX_BYTES:
         log.replace(log.with_suffix(".old.log"))
@@ -94,7 +96,8 @@ def start(paths: Paths, *, port: int, web: str, simulate: bool) -> str:
         if process.poll() is not None:
             raise StudioError(f"The studio did not start. The end of {log}:\n{_tail(log)}")
         if _answers(port):
-            return f"Studio: http://{HOST}:{port}\nIt keeps running. Stop it with studio/stop. Log: {log}"
+            stopping = "make stop ARGS=--simulate" if simulate else "make stop"
+            return f"Studio: http://{HOST}:{port}\nIt keeps running. Stop it with: {stopping}\nLog: {log}"
         time.sleep(POLL_SECONDS)
     os.kill(process.pid, signal.SIGTERM)
     raise StudioError(
@@ -107,6 +110,7 @@ def stop(paths: Paths) -> str:
     known = running(paths)
     if known is None:
         _state_file(paths).unlink(missing_ok=True)
+        llama.end_left(paths.home)
         return "The studio is not running."
     os.kill(known["pid"], signal.SIGTERM)
     limit = time.monotonic() + STOP_MAX_SECONDS
@@ -117,7 +121,10 @@ def stop(paths: Paths) -> str:
             )
         time.sleep(POLL_SECONDS)
     _state_file(paths).unlink(missing_ok=True)
+    llama.end_left(paths.home)
     with session(paths.database) as connection:
         busy = connection.execute("SELECT 1 FROM pipelines WHERE status = 'running'").fetchone()
-    left = " A run is in progress: its job goes on, up to its time limit. studio/start takes it back."
-    return "Stopped." + (left if busy else "")
+        talking = connection.execute("SELECT 1 FROM conversations WHERE status = 'running'").fetchone()
+    left = " A run is in progress: its job goes on, up to its time limit. make start takes it back."
+    models = " A conversation goes on, with its models in memory, up to its limit. make start shows it again."
+    return "Stopped." + (left if busy else "") + (models if talking else "")

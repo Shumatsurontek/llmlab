@@ -42,6 +42,7 @@ CHANCE = 0.05
 IMAGINED = 2
 ASIDE_RULE = 2
 FIRST_RULE = 1
+LIMIT_DECIMALS = (0, 1, 2)
 HUB = Path.home() / ".cache" / "huggingface" / "hub"
 
 
@@ -436,9 +437,15 @@ def whole(share: float) -> int:
     return math.floor(abs(share) * 100 + 0.5)
 
 
+def in_points(share: float) -> str:
+    """A gap in points, without its sign. One that would read as zero keeps the decimals to show it isn't."""
+    tries = (math.floor(abs(share) * 100 * 10**digits + 0.5) / 10**digits for digits in LIMIT_DECIMALS)
+    return next((f"{size:g}" for size in tries if size), "0")
+
+
 def points(share: float) -> str:
-    said = whole(share)
-    return f"{said} point{'' if said == 1 else 's'}"
+    said = in_points(share)
+    return f"{said} point{'' if said == '1' else 's'}"
 
 
 def general_gap(general: dict) -> dict:

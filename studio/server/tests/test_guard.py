@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import modal.exception as errors
@@ -158,14 +159,6 @@ class TestTheGuardSendsTheTrainingOnce:
         assert told(seen) == (guard.NEVER_BEGAN, guard.STOPPING)
         assert modal_gpu.NEVER_BEGAN in seen.error, "the studio asked Modal that nothing runs"
         assert seen.paid_seconds <= STARTUP_MAX_SECONDS + GUARD_LATE_SECONDS
-
-    def test_a_guard_that_comes_back_late_leaves_the_app_to_the_next_job(self, monkeypatch, tmp_path):
-        lost = once("sent train", OFFLINE, host="modal")
-        away = Watcher(moved_at=(30,), again_after=HOUR)
-        scene = Scene(training=CRASHES, guard=away, faults=lost, next_job_at=0.75 * HOUR, horizon=3 * HOUR)
-        assert not play(scene, monkeypatch, tmp_path).app_stopped
-        alone = replace(scene, next_job_at=FOREVER)
-        assert play(alone, monkeypatch, tmp_path).app_stopped
 
     @pytest.mark.parametrize("moved_at", [3, 5.25, 5.3, 5.35, 5.4, 5.45, 5.5, 5.6])
     def test_a_guard_that_is_moved_while_it_sends_never_sends_twice(self, played, moved_at):
@@ -399,6 +392,17 @@ def test_the_estimated_part_of_what_was_spent_is_told_apart(studio):
     assert ledger.estimated(studio.connection, "modal") == 0.2
 
 
+def test_a_guard_cut_off_until_the_time_to_begin_has_passed_still_says_that_it_sent_nothing(played):
+    """Without this word the studio could never settle the job, and its highest price stayed set aside."""
+
+    def later(world, connection, trainer) -> None:
+        world.clock.wait(2 * HOUR)
+        gpu_job.clear_unconfirmed(connection, trainer)
+
+    seen = played(Scene(faults=down("modal", 5.12, 900), stops_at=950), after=later)
+    assert (seen.sent, seen.entry["state"], seen.entry["spent_usd"]) == (0, "settled", 0)
+
+
 def drawn(seed: int) -> tuple[Scene, bool]:
     """A scene from its number, and whether its training has a reason to be stopped."""
     draw = random.Random(seed)
@@ -450,7 +454,7 @@ def test_a_scene_drawn_at_random_holds_the_rules(seed, monkeypatch, tmp_path):
 
 
 def test_the_guard_is_given_the_limits_that_were_priced():
-    watch = modal_gpu.ModalTrainer()._watch(JOB)
+    watch = modal_gpu.ModalTrainer(Path("studio.db"))._watch(JOB)
     assert watch["begin_seconds"] == STARTUP_MAX_SECONDS
     assert watch["life_seconds"] == life_seconds(JOB.max_seconds)
     assert watch["life_seconds"] + GUARD_LATE_SECONDS == most_paid_seconds(JOB.max_seconds)

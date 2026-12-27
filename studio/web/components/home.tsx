@@ -1,9 +1,7 @@
-import { Reply } from "@/components/kit";
 import { Glyph, type GlyphName } from "@/components/glyph";
 import { Squirrel } from "@/components/squirrel";
 import { Painting, useCurve } from "@/components/painting";
 import { percent } from "@/lib/format";
-import { useCase } from "@/lib/use-case";
 import type { BenchmarkLine } from "@/lib/types";
 
 type Children = { children?: React.ReactNode };
@@ -35,19 +33,6 @@ export const Work = ({ title, items }: { title: string; items: Done[] }) => (
     </ol>
   </>
 );
-
-type Line = { id: number; answer: string; question: string; kind: string };
-export function Samples({ title, lines }: { title: string; lines: Line[] }) {
-  const { short } = useCase();
-  return (
-    <>
-      <h2 className="doubts-title">{title}</h2>
-      <ul className="doubts">
-        {lines.map((line) => <li key={line.id} data-long={!short}><Reply>{line.answer}</Reply><span data-tip={line.question}>{line.question}</span><span className="quiet">{line.kind}</span></li>)}
-      </ul>
-    </>
-  );
-}
 
 export const Big = ({ value, children }: Children & { value: string }) => <p className="big num"><b>{value}</b><span className="quiet">{children}</span></p>;
 type Racer = { name: string; own: boolean; score: number; low: number; high: number; each: string };

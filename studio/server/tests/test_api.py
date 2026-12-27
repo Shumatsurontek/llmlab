@@ -154,3 +154,24 @@ def test_every_page_counts_the_examples_without_reading_them(client, connection,
     told = {(writer, "pending"): count for writer, count in emoji["waiting"].items()}
     assert told | {(writer, "approved"): count for writer, count in emoji["approved"].items()} == held
     assert sum(held.values()) == 6 + 9
+
+
+def test_a_page_opened_before_the_automatic_card_still_works(client, studio):
+    """Its requests don't name `auto_card`. They mean what they meant then: the card that they name."""
+    older = {name: value for name, value in BODY["settings"].items() if name != "auto_card"}
+    pipeline_id = client.post("/api/pipelines", json={**BODY, "settings": older}).json()["id"]
+    studio.advance(pipeline_id)
+    studio.approve_examples(pipeline_id)
+    studio.advance(pipeline_id)
+    address = f"/api/pipelines/{pipeline_id}/price"
+    answer = client.get(address, params=older)
+    assert answer.status_code == 200, answer.text
+    plan = answer.json()
+    assert (plan["settings"]["gpu"], plan["settings"]["auto_card"]) == ("L4", False)
+    decision = {"settings": older, "approved_usd": plan["worst_usd"]}
+    assert client.post(address, json=decision).status_code == 200
+
+
+def test_the_other_settings_stay_required_from_any_page(client):
+    broken = {name: value for name, value in BODY["settings"].items() if name != "most_minutes"}
+    assert client.post("/api/pipelines", json={**BODY, "settings": broken}).status_code == 422

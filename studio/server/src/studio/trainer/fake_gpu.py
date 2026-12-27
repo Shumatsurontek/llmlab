@@ -17,7 +17,7 @@ from studio_gpu.train import ALL_STEPS, ENDING_SECONDS, NO_PROGRESS, OUT_OF_TIME
 
 from studio import model_file
 from studio.trainer import fake_activations
-from studio.trainer.swarm_job import orders
+from studio.trainer.swarm_job import converse
 
 BOOT_SECONDS = 25
 MODEL_LOAD_SECONDS = 20
@@ -49,6 +49,14 @@ SWARM_LOAD_SECONDS = 2
 INSIDE_BLOCKS = 16
 INSIDE_ANSWER_SECONDS = 0.02
 WORDS = ("Sure! Here is", "I think that", "Bien sûr, voici", "Of course,", "It depends on")
+SMALL_WORDS = """
+river basket bridge lantern whistle maple harbour ticket window garden violin pepper blanket kettle
+ladder market orchard pocket ribbon saddle teapot tunnel velvet wagon willow anchor bakery candle desert
+engine feather glacier hammer island jungle kitchen lemon marble needle oyster parade quarry rocket
+sandwich thunder umbrella valley walnut yellow zebra acorn bucket cactus dolphin ember falcon
+"""
+SMALL_TALK = tuple(SMALL_WORDS.split())
+PICTURES = tuple("🧺🍓🌞🎈🎁🍕🚲🌳🎵🐝🏀🎨📚🧀🍉🚀🌙🔥💧🍪🐢🌵🎯")
 FALLBACK = ("👍", "✨", "🤔", "🙂", "🌍", "💡", "📌")
 
 
@@ -390,30 +398,28 @@ def benchmark(machine: Machine) -> dict:
 
 
 def swarm(machine: Machine) -> dict:
-    """Made-up messages. The first model repeats itself a little and an original writes words now and then."""
-    spec, count = machine.spec, 0
-    for seat in spec["seats"]:
-        machine.send("phase", name=f"Loading {seat['label']}")
+    """The real rules of a conversation, with made-up messages in place of the models."""
+    spec, rng, count = machine.spec, machine.random, 0
+    for agent in spec["agents"]:
+        machine.send("phase", name=f"Waking up {agent['name']}")
         machine.spend(SWARM_LOAD_SECONDS)
     machine.send("phase", name="Talking")
-    for thread in range(spec["times"]):
-        order = orders(len(spec["seats"]), spec["rounds"], mixed=spec["order"] == "mixed", seed=thread)
-        last: dict[int, str] = {}
-        for turn, seat in enumerate(order):
-            rng = random.Random(f"{spec['seeds'][thread]}{turn}{seat}")
-            skill = 0.75 if spec["seats"][seat]["label"].startswith("Original") else 0.98
-            text = attempt(rng, spec["form"], "", rng.choice(spec["right"]), skill)
-            if seat == 0 and rng.random() < 0.3:
-                text = last.get(seat, text)
-            last[seat] = text
-            machine.spend(ANSWER_SECONDS * 4)
-            machine.send(
-                "message", thread=thread, turn=turn, seat=seat, text=text, finished=True, seconds=0.3
-            )
-            count += 1
-            if machine.fault == "crash" and count > len(spec["seats"]) * 2:
-                raise RuntimeError("out of memory (simulated)")
-    return {"messages": count}
+    ready = machine.elapsed
+
+    def write(seat, messages, opening, sampling, go_on) -> tuple[str, bool]:
+        nonlocal count
+        count += 1
+        if machine.fault == "crash" and count > len(spec["agents"]) * 2:
+            raise RuntimeError("out of memory (simulated)")
+        way = spec["agents"][seat]["way"]
+        if way == "emoji":
+            return "".join(rng.sample(PICTURES, k=3)), True
+        if way == "tool_call":
+            minutes = {"tool": "set_timer", "arguments": {"minutes": rng.randrange(1, 600)}}
+            return json.dumps(minutes), True
+        return f" {' '.join(rng.sample(SMALL_TALK, k=9)).capitalize()}.", True
+
+    return converse(spec, write, machine.send, machine.spend, lambda: None, lambda: machine.elapsed - ready)
 
 
 def activations(machine: Machine) -> dict:

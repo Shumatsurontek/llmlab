@@ -57,6 +57,9 @@ When you choose "stop", repeat the current settings and ask for 0 new examples.
 """.strip()
 
 
+STAND_IN_STOPS_AT = 97
+
+
 class Proposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -117,7 +120,7 @@ class StandInPilot:
         current = TunableSettings.model_validate(evidence["settings"])
         test = next(test for test in evidence["tests"] if test["is_main"])
         main = test["variants"][TRAINED_LABEL][evidence["main_metric"]]
-        if main >= 97:
+        if main >= STAND_IN_STOPS_AT:
             changes, action, count = {}, "stop", 0
         else:
             changes, action, count = {"epochs": min(10, current.epochs + 1)}, "run", 25

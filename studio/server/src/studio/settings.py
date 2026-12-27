@@ -5,11 +5,16 @@ from __future__ import annotations
 import json
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from studio.catalogue import USUAL_MACHINE
+from studio.limits import TRAIN_MAX_SECONDS
 
 MAX_SEED = 9999
+HERE_MOST_MINUTES = TRAIN_MAX_SECONDS // 60
+TOO_LONG_HERE = (
+    f"This Mac trains for {HERE_MOST_MINUTES} minutes at most. Choose a shorter time limit, or Modal."
+)
 
 
 class TunableSettings(BaseModel):
@@ -27,7 +32,9 @@ class TrainSettings(TunableSettings):
 
     `patience` counts the checks without progress before the training stops. 0 trains to the end.
     `most_minutes` ends the training in time and keeps its best step. 0 leaves the limit to the studio.
-    `region`, `cores` and `memory_gb` describe the machine rented at Modal. This Mac ignores them.
+    More than `HERE_MOST_MINUTES` is for Modal only.
+    `region`, `cores` and `memory_gb` describe the machine rented at Modal. With `auto_card` the studio takes
+    the card, and `gpu` names the one it took. This Mac ignores them all.
     """
 
     method: Literal["lora", "loraplus", "dora", "qlora", "full"]
@@ -36,15 +43,33 @@ class TrainSettings(TunableSettings):
     keep: Literal["lowest_validation_loss", "last_step"]
     patience: Literal[0, 1, 2, 3, 4, 5]
     checks: Literal[4, 8, 16, 32]
-    most_minutes: Literal[0, 10, 20, 30, 60, 90]
+    most_minutes: Literal[0, 10, 20, 30, 60, 90, 120, 180]
+    auto_card: bool
     region: Literal["any", "us", "eu"]
     cores: Literal[2, 4, 8, 16]
     memory_gb: Literal[16, 32, 64]
 
 
+class Version(BaseModel):
+    """One of the versions that train side by side. Every other setting is the same for all of them."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    method: Literal["lora", "loraplus", "dora", "qlora", "full"]
+    learning_rate: Annotated[float, Field(ge=1e-5, le=1e-3)]
+
+
 BEFORE_METHODS = {"method": "lora", "noise": 0, "seed": 42}
+BEFORE_THE_AUTOMATIC_CARD = {"auto_card": False}
 BEFORE_STOPPING_EARLY = {"patience": 0, "checks": 8, "most_minutes": 0}
-MACHINE_ONLY = ("gpu", "region", "cores", "memory_gb")
+MACHINE_ONLY = ("gpu", "auto_card", "region", "cores", "memory_gb")
+
+
+def _from_an_older_page(found: object) -> object:
+    return {**BEFORE_THE_AUTOMATIC_CARD, **found} if isinstance(found, dict) else found
+
+
+SentSettings = Annotated[TrainSettings, BeforeValidator(_from_an_older_page)]
 STARTING_SETTINGS = TrainSettings(
     epochs=3,
     learning_rate=2e-4,
@@ -55,14 +80,25 @@ STARTING_SETTINGS = TrainSettings(
     patience=3,
     checks=8,
     most_minutes=0,
+    auto_card=True,
     **BEFORE_METHODS,
     **USUAL_MACHINE,
 )
 
 
+def too_long_here(settings: TrainSettings) -> str:
+    """Why this Mac refuses the time limit, or nothing."""
+    return TOO_LONG_HERE if settings.gpu == "mac" and settings.most_minutes > HERE_MOST_MINUTES else ""
+
+
+def minutes_on(gpu: str, most_minutes: int) -> int:
+    """The time limit once a run moves to this machine."""
+    return min(most_minutes, HERE_MOST_MINUTES) if gpu == "mac" else most_minutes
+
+
 def _completed(found: dict) -> dict:
     return (
-        {**USUAL_MACHINE, **BEFORE_STOPPING_EARLY, **found}
+        {**USUAL_MACHINE, **BEFORE_STOPPING_EARLY, **BEFORE_THE_AUTOMATIC_CARD, **found}
         if "lora_rank" in found and "keep" in found
         else found
     )

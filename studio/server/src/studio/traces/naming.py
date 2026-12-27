@@ -7,6 +7,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
+from studio.bring import chosen
 from studio.traces.names import in_words
 
 MOST_CHARS = 60
@@ -51,9 +52,12 @@ def _sentence(words: list[str]) -> str:
 
 
 def suggested(origin: dict, file: str, calls: list[str]) -> dict:
-    """The dataset's own name, else the words that several tools share, else the file's name without the words
-    that say nothing. An empty name is better than "Conversations 4"."""
+    """The dataset's name on the first page or its own, else the words that several tools share, else the
+    file's name without the words that say nothing. An empty name is better than "Conversations 4"."""
     if origin:
+        known = chosen.name_of(origin["id"], origin.get("config", ""))
+        if known:
+            return {"name": known, "from": "It is the name of the dataset on the first page."}
         return {"name": origin["id"].split("/")[-1][:MOST_CHARS], "from": "It is the dataset's own name."}
     tools, written = Counter(), {}
     for tool in dict.fromkeys(tool for tool, _ in Counter(calls).most_common()):

@@ -21,6 +21,7 @@ STAND_IN = "stand-in"
 STARTER = "starter"
 TRACES = "traces"
 DATASET = "dataset"
+NOT_READ = "The messages kept aside from this training can't be read on this Mac"
 QUESTION_KEYS = ("question", "prompt", "instruction", "user", "input")
 ANSWER_KEYS = ("answer", "completion", "response", "assistant", "output")
 
@@ -400,3 +401,10 @@ def _version(
 
 def frozen(folder: Path, part: str) -> list[dict]:
     return list(read_lines(folder / f"{part}.jsonl"))
+
+
+def kept_aside(folder: Path) -> list[dict]:
+    try:
+        return frozen(folder, "validation")
+    except OSError as error:
+        raise StudioError(f"{NOT_READ}: {error.strerror}.") from error

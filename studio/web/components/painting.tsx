@@ -25,7 +25,7 @@ function lookNow(): Look | "" {
   return theme === "system" ? (matchMedia(DARK).matches ? "dark" : "light") : theme === "light" ? "light" : "dark";
 }
 /** Empty when the painting is switched off: nothing is drawn then. */
-const useLook = () => useSyncExternalStore(watch, lookNow, () => "" as const);
+export const useLook = () => useSyncExternalStore(watch, lookNow, () => "" as const);
 
 type Kind = "band" | "scene" | "thumb";
 const SCALES: Record<Kind, number> = { scene: 0.7, band: 0.55, thumb: 0.32 };

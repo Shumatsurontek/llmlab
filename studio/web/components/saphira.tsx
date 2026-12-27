@@ -263,7 +263,6 @@ const QUESTIONS: Record<string, (version: number | undefined) => string[]> = {
   "/benchmark/": (version) => (version ? [`What did version ${version} gain, and what did it lose?`, "Which gaps are real?"] : ["Is a good prompt enough here?"]),
   "/models/inside/": () => ["What does this tell me?"],
   [ACTIVATIONS]: () => ["What am I looking at?"],
-  "/models/swarm/": () => [],
   "/models/": (version) => (version ? ["Which version should I keep?"] : ["Which model should I start with?"]),
 };
 
@@ -271,7 +270,8 @@ const QUESTIONS: Record<string, (version: number | undefined) => string[]> = {
 export const usePanel = () => {
   const { panel, setPanel } = useTalk();
   const { game } = useStudio();
-  const allowed = !OWN_PAGES.includes(usePathname()) && !game;
+  const here = usePathname();
+  const allowed = !OWN_PAGES.includes(here) && !here.startsWith("/agents/") && !game;
   return { allowed, open: panel && allowed, setPanel };
 };
 

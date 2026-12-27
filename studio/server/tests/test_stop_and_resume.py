@@ -12,12 +12,13 @@ from contextlib import contextmanager
 import pytest
 from conftest import PROJECTS, wait_until
 from studio.db import session
-from studio.errors import Refused
+from studio.errors import Refused, StepFailed
+from studio.limits import MAX_FAILURES_PER_STEP, MAX_RESUMES_PER_STEP
 from studio.process import signal_group
 from studio.trainer import Job
 from studio.trainer.local import KILLED, alive
 
-from studio import catalogue, engine, gpu_job
+from studio import catalogue, engine, gpu_job, ledger
 
 
 def gpu_process(studio, pipeline_id: str, step: str = "train") -> int | None:
@@ -419,3 +420,33 @@ def test_a_full_disk_pauses_the_worker_and_does_not_end_it(studio, monkeypatch):
     worker.join(5)
     assert "can't save its work" in seen[1], "the page says what is wrong while it lasts"
     assert health.trouble == ""
+
+
+def test_a_job_turned_away_before_it_was_sent_never_locks_the_run(studio, monkeypatch):
+    pipeline_id = studio.to_training()
+
+    def turned_away(_):
+        raise StepFailed("Another copy of the studio has a training at Modal")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(studio.trainer, "submit", turned_away)
+        for _ in range(MAX_FAILURES_PER_STEP + 1):
+            assert studio.advance(pipeline_id) == "failed"
+            engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
+    assert ledger.loop_spent(studio.connection, pipeline_id, 1, ledger.GPU_ACCOUNTS) == 0
+    assert studio.advance(pipeline_id) == "done"
+
+
+def test_a_job_that_is_turned_away_for_ever_still_ends(studio, monkeypatch):
+    pipeline_id = studio.to_training()
+
+    def turned_away(_):
+        raise StepFailed("Another copy of the studio has a training at Modal")
+
+    monkeypatch.setattr(studio.trainer, "submit", turned_away)
+    for _ in range(MAX_RESUMES_PER_STEP):
+        assert studio.advance(pipeline_id) == "failed"
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
+    studio.advance(pipeline_id)
+    with pytest.raises(Refused, match=f"resumed {MAX_RESUMES_PER_STEP} times"):
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)

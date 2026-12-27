@@ -13,6 +13,10 @@ class StepFailed(StudioError):
     """The step could not finish. Earlier steps keep their results."""
 
 
+class NotSent(StepFailed):
+    """The job was turned away before it was sent. It cost nothing, and trying again later is the answer."""
+
+
 class Stopped(StudioError):
     """The person asked to stop, or this Mac had to. The step itself did not fail."""
 

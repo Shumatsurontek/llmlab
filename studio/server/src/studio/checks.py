@@ -46,7 +46,8 @@ def everything_asked(question: str, history: Iterable[dict]) -> str:
 
 
 class Asked:
-    """The messages of a test, to find those that say almost the same."""
+    """The messages of a test, to find those that say almost the same. Each piece of three letters in the test
+    is one bit of a number, so that comparing two long texts takes one operation."""
 
     def __init__(self, rows: Iterable[dict]) -> None:
         self._alone, self._whole = [], []
@@ -56,14 +57,32 @@ class Asked:
             if row.get("history"):
                 whole = everything_asked(row["prompt"], row["history"])
                 self._whole.append((whole, normalise(whole)))
-        self._grams = [[(asked, grams(text)) for asked, text in part] for part in (self._alone, self._whole)]
+        self._places: dict[str, int] = {}
+        self._grams = [
+            [(asked, *self._bits(text)) for asked, text in part] for part in (self._alone, self._whole)
+        ]
         self.exact = {text for _, text in self._alone}
+
+    def _bits(self, text: str) -> tuple[int, int]:
+        """For a text of the test: its pieces as a number, and how many there are."""
+        held = grams(text)
+        return self._number(self._places.setdefault(gram, len(self._places)) for gram in held), len(held)
+
+    @staticmethod
+    def _number(places: Iterable[int]) -> int:
+        places = list(places)
+        bits = bytearray(max(places, default=0) // 8 + 1)
+        for place in places:
+            bits[place >> 3] |= 1 << (place & 7)
+        return int.from_bytes(bits, "little")
 
     def closest(self, question: str, history: Iterable[dict] = ()) -> str | None:
         text = normalise(everything_asked(question, history))
-        own = grams(text)
-        for asked, other in [*self._grams[0], *self._grams[1]] if history else self._grams[0]:
-            if text in self.exact or nearly_the_same(own, other):
+        held = grams(text)
+        size, own = len(held), self._number(self._places[gram] for gram in held if gram in self._places)
+        for asked, other, others in [*self._grams[0], *self._grams[1]] if history else self._grams[0]:
+            shared = (own & other).bit_count()
+            if text in self.exact or shared / (size + others - shared) >= NEAR_DUPLICATE_SIMILARITY:
                 return asked
         return None
 

@@ -168,11 +168,10 @@ def test_a_job_that_breaks_says_why_and_keeps_its_places(studio, trained, monkey
     assert found["points_done"] > 0
 
 
-def test_a_studio_that_was_closed_takes_its_measure_back(studio, trained):
+def test_a_studio_that_was_closed_takes_its_measure_back(studio, trained, closes):
     ask(studio, trained)
-    version, _ = inside._version(studio.connection, studio.paths, studio.project, trained, 1)
-    job = inside._make_job(studio.paths, studio.project, version, None)
-    assert inside._start(studio.connection, studio.trainer, job)["call_id"]
+    with closes():
+        work(studio)
     assert look(studio, trained)["status"] == "running"
     work(studio)
     assert look(studio, trained)["status"] == "done"

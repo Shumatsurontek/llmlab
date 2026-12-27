@@ -72,6 +72,10 @@ class NotWhole(StudioError):
         self.whole = whole
 
 
+class ColumnsUnsure(StudioError):
+    """A table whose names don't say which column is the message or the answer. The person can."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class Reading:
     """`fields` says where each thing was found, and `not_used` counts what was seen and left out."""
@@ -166,6 +170,37 @@ def _parquet(path: Path, name: str) -> list[dict]:
     return _objects(table.to_pylist(), name)
 
 
+def _too_many(count: int, name: str) -> Refused:
+    return Refused(
+        f"{name} holds {count:,} conversations. The studio reads {MAX_CONVERSATIONS:,} at a time. "
+        "Export fewer days, or keep fewer rows."
+    )
+
+
+def _unsure(rows: list[dict], held: list[columns.Column], name: str) -> StudioError:
+    """Why this table can't be read by itself, and whether the person can say what its columns are."""
+    alike = name.casefold().endswith(CSV) or all(row.keys() == rows[0].keys() for row in rows)
+    texts = [column for column in held if column.kind == columns.TEXT]
+    if alike and texts and sum(column.kind in columns.READABLE for column in held) > 1:
+        if len(rows) > MAX_CONVERSATIONS and not {column.name for column in held} & set(THREAD_NAMES):
+            return _too_many(len(rows), name)
+        return ColumnsUnsure(
+            f"Choose which columns of {name} the model reads, and which one it answers with."
+        )
+    if alike and len(held) == len(texts) == 1:
+        blank = [column for column in rows[0] if column != held[0].name]
+        named = ", ".join(f'"{column}"' for column in blank[:FIELDS_SHOWN])
+        said = f"{named} {'is' if len(blank) == 1 else 'are'} empty in every row. " if blank else ""
+        return StudioError(
+            f'Only the column "{held[0].name}" of {name} holds something. {said}'
+            "A model learns from messages with their answers."
+        )
+    seen = ", ".join(list(rows[0])[:FIELDS_SHOWN]) or "no field"
+    return StudioError(
+        f"I don't know the format of {name}. Its first line has: {seen}. I can read {CAN_READ}."
+    )
+
+
 def _kind(rows: list[dict], name: str) -> str:
     """The one source whose marks are on every line that should have them."""
     first = rows[0]
@@ -183,15 +218,7 @@ def _kind(rows: list[dict], name: str) -> str:
     held = columns.seen_in(rows)
     if not columns.refusal(held, columns.guess(held)):
         return "table"
-    seen = ", ".join(list(first)[:FIELDS_SHOWN]) or "no field"
-    if name.casefold().endswith(CSV):
-        raise StudioError(
-            f"I can't tell which column of {name} is the message and which is the answer. It has: {seen}. "
-            "Name them question and answer, then drop it again."
-        )
-    raise StudioError(
-        f"I don't know the format of {name}. Its first line has: {seen}. I can read {CAN_READ}."
-    )
+    raise _unsure(rows, held, name)
 
 
 def _made(messages: Callable[[], tuple[Message, ...]], **about: str) -> Conversation:
@@ -226,11 +253,11 @@ def _chat(rows: list[dict], name: str) -> Reading:
     return Reading(format="Chat messages", conversations=tuple(found), fields=fields, not_used=dict(extra))
 
 
-def _table(rows: list[dict], name: str) -> Reading:
+def _table(rows: list[dict], name: str, chosen: dict | None = None) -> Reading:
     """One question and its answer per row. Rows of the same conversation are put back together, in order, so
     that it can't be on both sides of the test."""
     held = columns.seen_in(rows)
-    chosen = columns.guess(held)
+    chosen = chosen or columns.guess(held)
     known, taken = columns.checked(held, chosen), set(columns.used(chosen))
     thread = next((key for key in THREAD_NAMES if key in known and key not in taken), "")
     together: dict[str, list[tuple[int, dict]]] = {}
@@ -523,16 +550,18 @@ def _numbered(conversations: Iterator[Conversation]) -> tuple[Conversation, ...]
     return tuple(found)
 
 
-def read_file(path: Path, name: str, *, only_whole: bool = False) -> Reading:
+def rows_of(path: Path, name: str, *, only_whole: bool = False) -> list[dict]:
     if path.suffix not in SUFFIXES:
         raise StudioError(f"I can't learn from {name}. I can read {CAN_READ}.")
     if path.stat().st_size > MAX_TRACE_FILE_BYTES:
         raise Refused(f"{name} is over {MAX_TRACE_FILE_BYTES // 1_000_000} MB. Export fewer days at a time.")
-    rows = _rows(path, name, only_whole=only_whole)
-    reading = READERS[_kind(rows, name)](rows, name)
+    return _rows(path, name, only_whole=only_whole)
+
+
+def read_file(path: Path, name: str, *, only_whole: bool = False, chosen: dict | None = None) -> Reading:
+    """`chosen` says what each column is for, when the person had to say it."""
+    rows = rows_of(path, name, only_whole=only_whole)
+    reading = _table(rows, name, chosen) if chosen else READERS[_kind(rows, name)](rows, name)
     if len(reading.conversations) > MAX_CONVERSATIONS:
-        raise Refused(
-            f"{name} holds {len(reading.conversations):,} conversations. The studio reads "
-            f"{MAX_CONVERSATIONS:,} at a time. Export fewer days, or keep fewer rows."
-        )
+        raise _too_many(len(reading.conversations), name)
     return replace(reading, conversations=_numbered(iter(reading.conversations)))

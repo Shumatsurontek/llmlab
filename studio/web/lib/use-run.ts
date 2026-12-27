@@ -12,6 +12,8 @@ const MAX_PAGES = 50;
 export type Run = {
   pipeline: Pipeline | null;
   events: RunEvent[];
+  /** False until the past events are all here: before that, nothing can be said about what is missing. */
+  loaded: boolean;
   online: boolean;
   error: string;
   refresh: () => Promise<void>;
@@ -21,6 +23,7 @@ export type Run = {
 export function useRun(id: string): Run {
   const [pipeline, setPipeline] = useState<Pipeline | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [online, setOnline] = useState(true);
   const [error, setError] = useState("");
   const last = useRef(0);
@@ -43,6 +46,7 @@ export function useRun(id: string): Run {
     let frame = 0;
     last.current = 0;
     setEvents([]);
+    setLoaded(false);
     setPipeline(null);
 
     const flush = () => {
@@ -89,6 +93,11 @@ export function useRun(id: string): Run {
           answer.events.forEach(add);
           if (!answer.more) break;
         }
+        if (!closed) {
+          window.clearTimeout(frame);
+          flush();
+          setLoaded(true);
+        }
       } catch {
         lostAt = Date.now();
       }
@@ -110,5 +119,5 @@ export function useRun(id: string): Run {
     };
   }, [id, refresh]);
 
-  return { pipeline, events, online, error, refresh };
+  return { pipeline, events, loaded, online, error, refresh };
 }

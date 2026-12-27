@@ -2,12 +2,12 @@ import type { Curve, Point } from "./curves";
 import { PALETTES, type Look } from "@/theme/palettes";
 
 export const SCENE_TOP = 2.35;
-const STROKE_AREA = 46;
+export const STROKE_AREA = 46;
 const GROUND = 0.94;
 const PRIME = 7919;
 const FEWEST_STEPS = 2;
 
-function random(from: number): () => number {
+export function random(from: number): () => number {
   let seed = from;
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -17,13 +17,13 @@ function random(from: number): () => number {
   };
 }
 const cell = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
-function noise(x: number, y: number): number {
+export function noise(x: number, y: number): number {
   const [i, j] = [Math.floor(x), Math.floor(y)];
   const [u, v] = [x - i, y - j];
   const [s, t] = [u * u * (3 - 2 * u), v * v * (3 - 2 * v)];
   return (cell(i, j) * (1 - s) + cell(i + 1, j) * s) * (1 - t) + (cell(i, j + 1) * (1 - s) + cell(i + 1, j + 1) * s) * t;
 }
-const cloud = (x: number, y: number) => noise(x, y) * 0.6 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.12;
+export const cloud = (x: number, y: number) => noise(x, y) * 0.6 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.12;
 
 /** The height of a line at each pixel. Past its last point the line stays level. */
 function heights(line: Point[], total: number, width: number, height: number, top: number): (x: number) => number {

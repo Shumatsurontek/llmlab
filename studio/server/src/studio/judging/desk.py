@@ -10,21 +10,19 @@ import math
 import random
 import shutil
 import sqlite3
-import time
 import uuid
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 
-from studio import catalogue, examples, gpu_job, ledger, library, llama, measure
+from studio import catalogue, examples, library, llama, local_job, measure
 from studio.asked import before
 from studio.checks import normalise
 from studio.config import Paths
 from studio.db import dumps, now, transaction
-from studio.errors import Refused, StepFailed, StudioError
+from studio.errors import Refused, StudioError
 from studio.judging import again
 from studio.judging import rules as judging
 from studio.limits import (
-    BATTERY_CHECK_SECONDS,
     JUDGE_AGAIN_MAX_SECONDS,
     JUDGE_CARDS,
     JUDGE_CHECK_MAX_SECONDS,
@@ -40,7 +38,7 @@ from studio.limits import (
     JUDGE_SWAPPED_ANSWERS,
 )
 from studio.projects import Project, load_project, read_project
-from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer
+from studio.trainer import Job, Trainer
 from studio.writer import writer_of
 
 STEP = "judge"
@@ -591,97 +589,51 @@ def _make_job(paths: Paths, trainer: Trainer, project: Project, row: dict, tasks
     )
 
 
-def _start(
-    connection: sqlite3.Connection, trainer: Trainer, row: dict, job: Job, entries: list[dict]
-) -> dict | None:
-    """Nothing when another job still holds the Mac. The check then keeps its place."""
-    try:
-        ledger.reserve_gpu(
-            connection,
-            account=trainer.account(job),
-            job_id=job.id,
-            pipeline_id=row["id"],
-            loop=0,
-            step=STEP,
-            worst_usd=0.0,
-        )
-    except Refused:
-        return None
-    held = {"job": {**asdict(job), "spec": {}}, "call_id": None, "entries": entries}
-    _set(connection, row["id"], state="running", job=held, reason="")
-    held["call_id"] = trainer.submit(job)
-    _set(connection, row["id"], job=held)
-    return held
-
-
 def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project, asked) -> None:
     """Runs one reading to its end, or takes back the one that a closed studio left running."""
     row = _row(connection, project)
     assert row is not None and row["id"] == asked[0], "a use case has one check at a time"
-    if row["state"] == "running":
-        held = json.loads(row["job"]) if row["job"] else None
-    else:
-        refusal = _not_now(trainer, project)
-        if refusal:
-            return _ended(connection, row, refusal)
-        if row["work"] == SCORE:
-            tasks, entries = again.tasks(connection, paths, _target(paths, row, project)), []
-        else:
-            tasks, entries = _reading_tasks(connection, trainer, row, project)
-        job = None
-        try:
-            job = _make_job(paths, trainer, project, row, tasks)
-            held = _start(connection, trainer, row, job, entries)
-        except (OSError, StudioError, StepFailed, ConnectionLost) as error:
-            if job is not None:
-                gpu_job.stop(connection, trainer, job, None)
-            return _ended(connection, row, f"It could not start: {error}")
-        if held is None:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            return None
-    if held is None or held["call_id"] is None:
-        if held is not None:
-            gpu_job.stop(connection, trainer, gpu_job.stored(held["job"]), None)
-        return _ended(connection, row, "The studio closed while it was starting.")
-    result, reason = _follow(connection, trainer, row, held)
-    if result is None:
-        return _ended(connection, row, reason)
-    return _finish(connection, paths, trainer, project, row, held["entries"], result)
 
-
-def _follow(connection, trainer: Trainer, row: dict, held: dict) -> tuple[dict | None, str]:
-    """The job ends itself at its time limit, so this wait ends too."""
-    job, call_id = gpu_job.stored(held["job"]), held["call_id"]
-    cursor, checked = 0, time.monotonic()
-    while True:
-        why = ""
-        asked = connection.execute(
-            "SELECT stop_requested FROM judge_checks WHERE id = ?", (row["id"],)
-        ).fetchone()
-        if asked["stop_requested"]:
-            why = "You stopped it."
-        elif time.monotonic() - checked > BATTERY_CHECK_SECONDS:
-            checked, why = time.monotonic(), trainer.interruption(job)
-        if why:
-            confirmed = gpu_job.stop(connection, trainer, job, call_id)
-            return None, why if confirmed else f"{why} {gpu_job.not_confirmed(job)}"
-        try:
-            update = trainer.poll(job, call_id, cursor)
-        except ConnectionLost:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            continue
-        cursor = update.cursor
-        phases = [event["name"] for event in update.events if event["type"] == "phase"]
-        if phases:
+    def read(events: list[dict]) -> None:
+        if phases := [event["name"] for event in events if event["type"] == "phase"]:
             _set(connection, row["id"], phase=phases[-1])
-        if update.state in FINAL_STATES:
-            ledger.settle(connection, job.id, spent_usd=0.0, note=update.state)
-            if update.state == "succeeded":
-                return update.result, ""
-            if update.state == "cancelled":
-                return None, update.reason or "You stopped it."
-            return None, f"The job failed: {update.error}"
-        time.sleep(gpu_job.POLL_SECONDS)
+
+    try:
+        if row["state"] == "running":
+            held = local_job.take_back(connection, trainer, row["job"])
+        else:
+            if refusal := _not_now(trainer, project):
+                raise local_job.Ended(refusal)
+            with local_job.preparing():
+                if row["work"] == SCORE:
+                    tasks, entries = again.tasks(connection, paths, _target(paths, row, project)), []
+                else:
+                    tasks, entries = _reading_tasks(connection, trainer, row, project)
+                job = _make_job(paths, trainer, project, row, tasks)
+            held = local_job.start(
+                connection,
+                trainer,
+                job,
+                owner=row["id"],
+                loop=0,
+                step=STEP,
+                keep=lambda held: _set(connection, row["id"], state="running", job=held, reason=""),
+                entries=entries,
+            )
+        if held is None:
+            return
+        update = local_job.follow(
+            connection,
+            trainer,
+            held,
+            stopped=lambda: connection.execute(
+                "SELECT stop_requested FROM judge_checks WHERE id = ?", (row["id"],)
+            ).fetchone()["stop_requested"],
+            read=read,
+        )
+    except local_job.Ended as error:
+        return _ended(connection, row, str(error))
+    _finish(connection, paths, trainer, project, row, held["entries"], update.result)
 
 
 def _finish(

@@ -108,7 +108,7 @@ def always(projects: Path, project: Project) -> list[dict]:
     general = {
         "id": measure.GENERAL_TEST,
         "name": measure.GENERAL_NAME,
-        "measures": "School science, four choices. Shows what training made it forget.",
+        "measures": "School science, four choices. Shows if it scores lower after training.",
         "questions": len(measure.general_rows(projects)),
         "smallest_gap": smallest_gap(len(measure.general_rows(projects)), differing=GENERAL_DIFFER),
         "seconds": times.GENERAL_SECONDS,

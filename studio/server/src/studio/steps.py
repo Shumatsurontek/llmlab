@@ -48,8 +48,17 @@ from studio.measure import TRAINED
 from studio.pilot import MAX_NEW_EXAMPLES, PILOTS
 from studio.projects import Project, Test
 from studio.reader import READERS, riddles
-from studio.settings import TrainSettings, TunableSettings, ending, saved
+from studio.settings import (
+    TrainSettings,
+    TunableSettings,
+    Version,
+    ending,
+    minutes_on,
+    saved,
+    too_long_here,
+)
 from studio.trainer import Job, Trainer
+from studio.trainer.modal_gpu import own_app
 from studio.writer import WRITERS, calls_needed
 
 PROBES = 4
@@ -59,9 +68,12 @@ VALIDATION = "validation"
 VALIDATION_NAME = "Validation"
 CONVERSION_GB = 8
 WHOLE_MODEL_GB = 4
+MODEL_FILE_GB = 2
+ASKED_TOGETHER = "side_by_side"
 KEPT_ASIDE = "kept_aside"
 MAKE_A_VERSION = "make_a_version"
 TOO_FEW = "No type is surely weaker than the others: {count} messages kept aside are too few to name one."
+NOT_TOGETHER_HERE = "This Mac trains one version at a time. Choose Modal to train several together."
 ON_VALIDATION = "This version is only scored on the messages kept aside"
 STAYS_HERE = (
     "These examples come from your traces, and masking can miss a name. They are only used on this Mac."
@@ -344,6 +356,7 @@ def _review(context: Context) -> None:
             context.project,
             [row["question"] for row in rows],
             folder=context.folder,
+            mark=llama.mark_of(context.paths.home),
             send=context.emit,
             progress=lambda done: context.emit("progress", done=done, total=len(rows)),
             should_stop=context.should_stop,
@@ -497,18 +510,24 @@ def _scoring_seconds(context: Context) -> float:
     return estimate.score_seconds(asked, judged=judged, each=estimate.JUDGE_SECONDS)
 
 
-def no_room(paths: Paths, *, trainer: str, method: str) -> str:
-    """Why this Mac can't hold a new model file. Asked before Claude writes and before a training."""
+def no_room(paths: Paths, *, trainer: str, method: str, others: tuple[str, ...] = ()) -> str:
+    """Why this Mac can't hold the new model files. Asked before Claude writes and before a training.
+    `others` are the methods trained side by side with this one."""
     if trainer == "fake":
         return ""
-    needed = CONVERSION_GB + (WHOLE_MODEL_GB if catalogue.method(method).whole_model else 0)
+    methods = (method, *others)
+    whole = any(catalogue.method(method).whole_model for method in methods)
+    needed = CONVERSION_GB + WHOLE_MODEL_GB * whole + MODEL_FILE_GB * (len(methods) - 1)
     free = shutil.disk_usage(paths.home).free / 1e9
+    files = "file" if len(methods) == 1 else "files"
     return (
-        f"This Mac has {free:.0f} GB free. Making the model file needs {needed} GB." if free < needed else ""
+        f"This Mac has {free:.0f} GB free. Making the model {files} needs {needed} GB."
+        if free < needed
+        else ""
     )
 
 
-def _not_ready(context: Context, settings: TrainSettings) -> str:
+def _not_ready(context: Context, settings: TrainSettings, *, others: tuple[str, ...] = ()) -> str:
     """What this Mac lacks for the steps after training. Better said before the training is paid."""
     off = training_off(context.trainer.name)
     problem = off or context.project.judge_refusal or context.trainer.unavailable(settings.gpu)
@@ -520,7 +539,7 @@ def _not_ready(context: Context, settings: TrainSettings) -> str:
             measure.require_judge(context.project.judge)
     except StudioError as error:
         return str(error)
-    return no_room(context.paths, trainer=context.trainer.name, method=settings.method)
+    return no_room(context.paths, trainer=context.trainer.name, method=settings.method, others=others)
 
 
 def _goes_on_from(context: Context, settings: TrainSettings) -> int:
@@ -559,19 +578,36 @@ def last_checkpoint(connection: sqlite3.Connection, pipeline_id: str, loop: int)
     return last
 
 
-def make_plan(context: Context, settings: TrainSettings) -> dict:
+SAME_USD = 0.00005
+
+
+@dataclass(frozen=True, kw_only=True)
+class Budget:
+    limit: float
+    spent: float
+    left: float
+
+    @property
+    def said(self) -> str:
+        return f"{self.limit:.0f}" if self.limit == int(self.limit) else f"{self.limit:.2f}"
+
+
+def _budget(context: Context) -> Budget:
+    limit = gpu_budget_usd()
+    spent, held = ledger.committed(context.connection, "fake" if context.trainer.name == "fake" else "modal")
+    return Budget(limit=limit, spent=spent, left=max(0.0, limit - spent - held))
+
+
+def guesser(context: Context) -> Callable[[TrainSettings], dict]:
+    """The time and price of this run with any settings. What they share is read once."""
     rows = examples.frozen(context.folder, "train")
     scoring = _scoring_seconds(context)
     model = context.config["model"]
     checks = results.run_seconds(context.connection, context.paths, model, context.config["benchmarks"])
-    budget = gpu_budget_usd()
-    account = "fake" if context.trainer.name == "fake" else "modal"
-    spent, held = ledger.committed(context.connection, account)
-    left = max(0.0, budget - spent - held)
     earlier = estimate.past(context.connection)
 
-    def on(chosen: TrainSettings) -> dict:
-        plan = estimate.plan(
+    def guess(chosen: TrainSettings) -> dict:
+        return estimate.plan(
             earlier,
             model=model,
             settings=chosen,
@@ -580,27 +616,46 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
             checks_seconds=checks,
             done=_goes_on_from(context, chosen),
         )
+
+    return guess
+
+
+def make_plan(context: Context, settings: TrainSettings, *, approved: bool = False) -> dict:
+    """With the automatic card, the plan names the one it takes. Once approved, a plan never changes it."""
+    guess, budget = guesser(context), _budget(context)
+
+    def on(chosen: TrainSettings) -> dict:
+        plan = guess(chosen)
         refusal = _not_ready(context, chosen)
         if not refusal and context.project.stays_here and catalogue.gpu(chosen.gpu).place != "mac":
             refusal = STAYS_HERE
+        refusal = refusal or too_long_here(chosen)
         if not refusal and not plan["fits"]:
             refusal = "This would not fit in its time limit. Use fewer passes or fewer examples."
         if not refusal and plan["lacks_memory"]:
             refusal = plan["lacks_memory"]
-        if not refusal and plan["worst_usd"] > left:
-            limit = f"{budget:.0f}" if budget == int(budget) else f"{budget:.2f}"
+        if not refusal and plan["worst_usd"] > budget.left:
             refusal = (
-                f"This version could cost ${plan['worst_usd']:.2f} and only ${left:.2f} is left of your "
-                f"${limit} limit. Train on this Mac instead, which is free."
+                f"This version could cost ${plan['worst_usd']:.2f} and only ${budget.left:.2f} is left of "
+                f"your ${budget.said} limit. Train on this Mac instead, which is free."
             )
         return {**plan, "settings": chosen.model_dump(), "refusal": refusal, "allowed": not refusal}
 
+    if settings.auto_card and not approved and catalogue.gpu(settings.gpu).place == "modal":
+        cards = {card.id: guess(settings.model_copy(update={"gpu": card.id})) for card in catalogue.CARDS}
+        settings = settings.model_copy(update={"gpu": estimate.automatic(cards)})
     places = []
     for machine in catalogue.GPUS:
         if context.project.stays_here and machine.place != "mac":
             continue
         same = machine.id == settings.gpu
-        changes = {} if same else {"gpu": machine.id, "batch_size": machine.batch_size}
+        picked = {
+            "gpu": machine.id,
+            "auto_card": False,
+            "batch_size": machine.batch_size,
+            "most_minutes": minutes_on(machine.id, settings.most_minutes),
+        }
+        changes = {} if same else picked
         there = on(settings.model_copy(update=changes))
         shown = (
             "settings",
@@ -615,26 +670,115 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
             "lacks_memory",
         )
         places.append({"gpu": machine.id, "name": machine.name, **{key: there[key] for key in shown}})
-    return {**on(settings), "places": places, "budget_usd": budget, "spent_usd": round(spent, 4)}
+    return {
+        **on(settings),
+        "places": places,
+        "budget_usd": budget.limit,
+        "spent_usd": round(budget.spent, 4),
+    }
+
+
+def _hardest(plans: list[dict]) -> dict:
+    """What a card must do for every version. One that is too small or too slow for a single method is out."""
+    return {
+        "expected_usd": sum(plan["expected_usd"] for plan in plans),
+        "reaches_step": min(plan["reaches_step"] for plan in plans),
+        "total_steps": plans[0]["total_steps"],
+        "measured": all(plan["measured"] for plan in plans),
+        "fits": all(plan["fits"] for plan in plans),
+        "lacks_memory": next((plan["lacks_memory"] for plan in plans if plan["lacks_memory"]), ""),
+    }
+
+
+def next_number(connection: sqlite3.Connection, project: str) -> int:
+    row = connection.execute(
+        "SELECT COALESCE(MAX(number), 0) + 1 AS n FROM versions WHERE project = ?", (project,)
+    ).fetchone()
+    return row["n"]
+
+
+def plan_together(context: Context, settings: TrainSettings, versions: list[Version]) -> dict:
+    """Several versions that train at the same time, on one card that can take them all. The amount is the sum
+    of their highest prices."""
+    assert len(versions) > 1, "one version alone has its own plan"
+    guess, budget = guesser(context), _budget(context)
+    refusal = NOT_TOGETHER_HERE if catalogue.gpu(settings.gpu).place == "mac" else ""
+
+    def all_on(gpu: str) -> list[tuple[TrainSettings, dict]]:
+        chosen = [settings.model_copy(update={**version.model_dump(), "gpu": gpu}) for version in versions]
+        return [(one, guess(one)) for one in chosen]
+
+    if settings.auto_card and not refusal:
+        cards = {card.id: _hardest([plan for _, plan in all_on(card.id)]) for card in catalogue.CARDS}
+        settings = settings.model_copy(update={"gpu": estimate.automatic(cards)})
+    plans = all_on(settings.gpu)
+    worst = round(sum(plan["worst_usd"] for _, plan in plans), 4)
+    refusal = refusal or _not_ready(
+        context, plans[0][0], others=tuple(version.method for version in versions[1:])
+    )
+    if not refusal and context.project.stays_here:
+        refusal = STAYS_HERE
+    for chosen, plan in plans:
+        lack = plan["lacks_memory"] or ("" if plan["fits"] else "it would not fit in its time limit.")
+        if lack and not refusal:
+            refusal = f"{catalogue.method(chosen.method).name} can't train here: {lower_first(lack)}"
+    if not refusal and worst > budget.left:
+        refusal = (
+            f"Together these could cost ${worst:.2f} and only ${budget.left:.2f} is left of your "
+            f"${budget.said} limit. Take one out, or choose a shorter time limit."
+        )
+    longest = max(plan["train_seconds"] for _, plan in plans)
+    after = sum(job["expected_seconds"] for _, plan in plans for job in plan["jobs"][1:])
+    return {
+        "settings": settings.model_dump(),
+        "first_version": next_number(context.connection, context.project.id),
+        "versions": [{**plan, "settings": one.model_dump()} for one, plan in plans],
+        "train_seconds": longest,
+        "after_seconds": after,
+        "expected_seconds": longest + after,
+        "expected_usd": round(sum(plan["expected_usd"] for _, plan in plans), 4),
+        "worst_usd": worst,
+        "refusal": refusal,
+        "allowed": not refusal,
+        "budget_usd": budget.limit,
+        "spent_usd": round(budget.spent, 4),
+    }
+
+
+def lower_first(text: str) -> str:
+    return text[:1].lower() + text[1:]
 
 
 def price(context: Context) -> dict:
     wanted = requested(context)
     if context.decision is None:
-        plan = make_plan(context, TrainSettings.model_validate(wanted["settings"]))
-        raise Waiting({**plan, "proposal": wanted["proposal"]})
-    plan = make_plan(context, TrainSettings.model_validate(context.decision["settings"]))
+        settings = TrainSettings.model_validate(wanted["settings"])
+        plan = {**make_plan(context, settings), "proposal": wanted["proposal"]}
+        asked = [Version.model_validate(one) for one in context.config.get(ASKED_TOGETHER, [])]
+        if asked:
+            plan["together"] = plan_together(context, settings, asked)
+        raise Waiting(plan)
+    settings, approved = (
+        TrainSettings.model_validate(context.decision["settings"]),
+        context.decision["approved_usd"],
+    )
+    plan = make_plan(context, settings, approved=True)
+    if plan["worst_usd"] > approved + SAME_USD:
+        again = make_plan(context, settings)
+        raise Waiting({**again, "proposal": wanted["proposal"], "no_longer_usd": approved})
     if not plan["allowed"]:
         raise StepFailed(plan["refusal"])
-    return {**plan, "proposal": wanted["proposal"], "approved_usd": context.decision["approved_usd"]}
+    return {**plan, "proposal": wanted["proposal"], "approved_usd": approved}
 
 
 def _job(context: Context, kind: str, gpu: str, spec: dict) -> Job:
     chosen = context.outputs("price")["settings"] if kind == "train" else catalogue.USUAL_MACHINE
     agreed = next(job for job in context.outputs("price")["jobs"] if job["kind"] == kind)
     assert agreed["gpu"] == gpu, "the job must use the machine whose price was approved"
+    job_id = f"{context.id}-{context.loop}-{kind}-{uuid.uuid4().hex[:6]}"
     return Job(
-        id=f"{context.id}-{context.loop}-{kind}-{uuid.uuid4().hex[:6]}",
+        id=job_id,
+        app=own_app(job_id) if catalogue.gpu(gpu).place == "modal" else "",
         kind=kind,
         gpu=gpu,
         **{name: chosen[name] for name in catalogue.USUAL_MACHINE},
@@ -1210,7 +1354,7 @@ def propose(context: Context) -> dict:
     return {
         **reply.proposal.model_dump(),
         **({"new_examples": 0, "focus": ""} if fixed else {}),
-        "settings": settings.model_dump(),
+        "settings": plan["settings"],
         "model": reply.model,
         "previous": current,
         "expected_usd": plan["expected_usd"],

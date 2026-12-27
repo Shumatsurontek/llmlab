@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from studio.api import create_app
@@ -35,7 +37,7 @@ def test_no_program_is_started_for_claude_in_a_preview(preview, monkeypatch):
 
 
 def test_modal_has_one_door_and_a_preview_closes_it(preview):
-    assert modal_gpu.ModalTrainer().unavailable() == PREVIEW_OFF
+    assert modal_gpu.ModalTrainer(Path("studio.db")).unavailable() == PREVIEW_OFF
     with pytest.raises(Refused, match="off in this preview"):
         modal_gpu._modal()
 

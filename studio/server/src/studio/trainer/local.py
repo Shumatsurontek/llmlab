@@ -21,10 +21,10 @@ from studio.trainer import Ended, Job, Update
 CANCELLED = "cancelled"
 BOOT_NAME = "boot"
 BOOT_SECONDS = 5
-RESTARTED = "This Mac restarted before the job could finish. Resume when you are ready."
+RESTARTED = "This Mac restarted before the job could finish."
 ERROR_CHARS = 400
 TRACEBACK = "Traceback (most recent call last)"
-KILLED = "It was ended from outside before it could finish. Resume runs this step again."
+KILLED = "It was ended from outside before it could finish."
 LARGE_FILES = ("model.gguf", "model.safetensors", "adapter_model.safetensors")
 
 
@@ -170,6 +170,9 @@ class LocalTrainer:
         partial.unlink(missing_ok=True)
         os.link(source, partial)
         partial.replace(target)
+
+    def close(self, job: Job) -> None:
+        """Its process is over, and it used nothing else."""
 
     def release(self, job: Job) -> None:
         """Drops the job's own name of each large file, so that deleting a model frees its space, and the

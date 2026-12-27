@@ -4,6 +4,7 @@ import os
 import stat
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,12 @@ def fast(monkeypatch):
     monkeypatch.delenv(FAULT_VARIABLE, raising=False)
     monkeypatch.setattr("studio.gpu_job.POLL_SECONDS", 0.02)
     monkeypatch.setattr("studio.gpu_job.POLL_ERROR_BACKOFF_SECONDS", 0.05)
+
+
+@pytest.fixture(autouse=True)
+def every_simulated_version_gets_a_proposal(monkeypatch):
+    """The simulated scores are drawn at random, and a high one would end the run."""
+    monkeypatch.setattr("studio.pilot.STAND_IN_STOPS_AT", 101)
 
 
 @pytest.fixture
@@ -80,6 +87,7 @@ class Studio:
         project: str = "emoji",
         model: str = MODEL,
         trainer: str = "fake",
+        versions: tuple = (),
         **settings,
     ) -> str:
         return engine.create(
@@ -99,6 +107,7 @@ class Studio:
             keep_weights=keep_weights,
             benchmarks=list(benchmarks),
             focus=focus,
+            versions=versions,
         )
 
     def advance(self, pipeline_id: str) -> str:
@@ -142,6 +151,22 @@ def wait_until(condition, seconds: float = 10.0) -> None:
     while not condition():
         assert time.monotonic() < deadline, "the condition never became true"
         time.sleep(0.02)
+
+
+@pytest.fixture
+def closes(monkeypatch):
+    """The studio closes just after a job of the queue has started."""
+
+    def closed(*_, **__):
+        raise KeyboardInterrupt
+
+    @contextmanager
+    def closing():
+        with monkeypatch.context() as patched, pytest.raises(KeyboardInterrupt):
+            patched.setattr("studio.local_job.follow", closed)
+            yield
+
+    return closing
 
 
 @pytest.fixture

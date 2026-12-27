@@ -6,6 +6,7 @@ import fcntl
 import json
 import shutil
 import sqlite3
+import subprocess
 import threading
 import time
 import traceback
@@ -14,31 +15,42 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from studio import activations, catalogue, claude_cli, gpu_job, inside, ledger, prompt_check
+from studio import (
+    activations,
+    catalogue,
+    claude_cli,
+    estimate,
+    gpu_job,
+    inside,
+    ledger,
+    prompt_check,
+    together,
+)
 from studio.benchmarks import desk as benchmark_desk
 from studio.benchmarks import offered
 from studio.checks import Checker
 from studio.config import Paths, previewing, training_off
 from studio.db import add_event, dumps, now, number_versions, session, transaction
-from studio.errors import Refused, Skipped, Stopped, StudioError, Waiting
+from studio.errors import NotSent, Refused, Skipped, Stopped, StudioError, Waiting
 from studio.examples import STAND_IN, unchecked
 from studio.judging import desk as judge_desk
 from studio.limits import (
     CLAUDE_EXAMPLES_PER_CALL,
     CLAUDE_MAX_CALLS_PER_BATCH,
     CLEAR_AGAIN_SECONDS,
-    MAX_ACTIVE_PIPELINES,
     MAX_FAILURES_PER_STEP,
     MAX_LOOPS,
     MAX_RESUMES_PER_STEP,
 )
 from studio.projects import load_project
-from studio.settings import TrainSettings, saved
+from studio.settings import TrainSettings, Version, saved, too_long_here
 from studio.steps import (
+    ASKED_TOGETHER,
     GPU_STEPS,
     KEPT_ASIDE,
     MAKE_A_VERSION,
     ON_VALIDATION,
+    SAME_USD,
     STEP_NAMES,
     STEPS,
     Context,
@@ -47,8 +59,11 @@ from studio.steps import (
     last_checkpoint,
     make_plan,
     no_room,
+    plan_together,
 )
 from studio.swarms import desk as swarm_desk
+from studio.swarms import models
+from studio.swarms import old as old_swarms
 from studio.trainer import Job, Trainer
 from studio.trainer.fake import FakeTrainer
 from studio.trainer.real import RealTrainer
@@ -125,6 +140,8 @@ def _set_pipeline(connection: sqlite3.Connection, pipeline_id: str, status: str,
         "UPDATE pipelines SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
         (status, reason, now(), pipeline_id),
     )
+    if status != "running":
+        ledger.release_held(connection, pipeline_id)
 
 
 def _add_loop(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> None:
@@ -158,9 +175,18 @@ def create(
     keep_weights: bool,
     benchmarks: list[str],
     focus: str,
+    versions: tuple[Version, ...] = (),
 ) -> str:
+    """`versions` are trained side by side from the same examples, once their price is approved."""
     _can_run(trainer)
     project = load_project(paths.holding(project_id), project_id)
+    if versions:
+        problem = together.refusal(
+            versions, settings=settings, project=project, score_tests=score_tests, max_loops=max_loops
+        )
+        if problem:
+            raise Refused(problem)
+        settings = settings.model_copy(update=versions[0].model_dump())
     if focus and Checker(project).quotes_a_test(focus):
         raise Refused("What the examples should cover repeats a test message. Say it in other words.")
     catalogue.model(model)
@@ -178,7 +204,10 @@ def create(
         raise Refused("A version kept away from the tests is made one at a time")
     if not 0 <= new_examples <= CLAUDE_MAX_CALLS_PER_BATCH * CLAUDE_EXAMPLES_PER_CALL:
         raise Refused(f"Ask for at most {CLAUDE_MAX_CALLS_PER_BATCH * CLAUDE_EXAMPLES_PER_CALL} examples")
-    full = no_room(paths, trainer=trainer, method=settings.method)
+    if too_long_here(settings):
+        raise Refused(too_long_here(settings))
+    others = tuple(version.method for version in versions[1:])
+    full = no_room(paths, trainer=trainer, method=settings.method, others=others)
     if full:
         raise Refused(full)
     ceiling = claude_ceiling(
@@ -205,9 +234,10 @@ def create(
         "writer_model": writer_model,
         "pilot_model": pilot_model,
         "claude_ceiling_usd": ceiling,
+        **({ASKED_TOGETHER: [version.model_dump() for version in versions]} if versions else {}),
     }
     with transaction(connection):
-        _check_room(connection)
+        together.check_room(connection, adding=max(1, len(versions)))
         beyond = ledger.claude_refusal(connection, account=_claude_account(writer), worst_usd=ceiling)
         if beyond:
             raise Refused(beyond)
@@ -247,9 +277,42 @@ def context_for(
 
 
 def preview(
-    connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipeline_id: str, settings: TrainSettings
+    connection: sqlite3.Connection,
+    paths: Paths,
+    trainer: Trainer,
+    pipeline_id: str,
+    settings: TrainSettings,
+    versions: tuple[Version, ...] = (),
 ) -> dict:
-    return make_plan(context_for(connection, paths, trainer, get(connection, pipeline_id), "price"), settings)
+    context = context_for(connection, paths, trainer, get(connection, pipeline_id), "price")
+    if len(versions) < 2:
+        return make_plan(context, settings)
+    _still_asked(context.pipeline, versions)
+    return {**make_plan(context, settings), "together": plan_together(context, settings, list(versions))}
+
+
+def _still_asked(pipeline: dict, versions: tuple[Version, ...]) -> None:
+    """On the price page a version can be taken out. None can come in."""
+    asked = [one["method"] for one in pipeline["config"].get(ASKED_TOGETHER, [])]
+    chosen = [version.method for version in versions]
+    if chosen != [method for method in asked if method in chosen]:
+        raise Refused("These are not the versions of this run. Reload the page.")
+
+
+def _approve_together(connection, paths: Paths, trainer: Trainer, pipeline: dict, decision: dict) -> bool:
+    """Whether several versions were approved at once. With a single one left, the run is an ordinary one."""
+    versions = tuple(Version.model_validate(one) for one in decision.get("versions", []))
+    if ASKED_TOGETHER not in pipeline["config"]:
+        if versions:
+            raise Refused("These are not the versions of this run. Reload the page.")
+        return False
+    if not versions:
+        raise Refused("Choose which versions to train.")
+    _still_asked(pipeline, versions)
+    if len(versions) == 1:
+        return False
+    together.approve(connection, context_for(connection, paths, trainer, pipeline, "price"), decision)
+    return True
 
 
 def decide(
@@ -263,13 +326,25 @@ def decide(
     """Records the person's click. For the price, the amount they saw must still be the amount."""
     pipeline = get(connection, pipeline_id)
     _judge_is_ready(paths, pipeline["project"])
+    alone = None
     if step == "price":
-        plan = preview(
-            connection, paths, trainer, pipeline_id, TrainSettings.model_validate(decision["settings"])
-        )
+        if _approve_together(connection, paths, trainer, pipeline, decision):
+            return
+        settings = TrainSettings.model_validate(decision["settings"])
+        if ASKED_TOGETHER in pipeline["config"]:
+            settings = settings.model_copy(update=decision["versions"][0])
+            decision = {**decision, "settings": settings.model_dump()}
+            kept = {key: value for key, value in pipeline["config"].items() if key != ASKED_TOGETHER}
+            alone = {**kept, "settings": settings.model_dump()}
+        together.refuse_other_settings(connection, pipeline, settings)
+        plan = preview(connection, paths, trainer, pipeline_id, settings)
+        shown, now_taken = decision["settings"]["gpu"], plan["settings"]["gpu"]
+        if shown != now_taken:
+            names = [catalogue.gpu(gpu).name.removeprefix("Modal, ") for gpu in (now_taken, shown)]
+            raise Refused(f"Automatic now takes the {names[0]}, not the {names[1]}. Check the price again.")
         if not plan["allowed"]:
             raise Refused(plan["refusal"])
-        if abs(plan["worst_usd"] - decision["approved_usd"]) > 0.00005:
+        if abs(plan["worst_usd"] - decision["approved_usd"]) > SAME_USD:
             raise Refused(f"The price changed to ${plan['worst_usd']:.2f} at most. Check it again.")
     with transaction(connection):
         changed = connection.execute(
@@ -279,6 +354,8 @@ def decide(
         ).rowcount
         if changed != 1:
             raise Refused("This step is not waiting for a decision")
+        if alone is not None:
+            connection.execute("UPDATE pipelines SET config = ? WHERE id = ?", (dumps(alone), pipeline_id))
         _set_pipeline(connection, pipeline_id, "running", "")
         add_event(connection, pipeline_id, pipeline["loop"], step, "step", {"status": "todo"})
 
@@ -294,14 +371,6 @@ def check_writer(writer: str, trainer: str) -> None:
 
 def _claude_account(writer: str) -> str:
     return "stand-in" if writer == STAND_IN else "claude"
-
-
-def _check_room(connection: sqlite3.Connection) -> None:
-    active = connection.execute(
-        "SELECT COUNT(*) AS n FROM pipelines WHERE status IN ('running', 'waiting')"
-    ).fetchone()["n"]
-    if active >= MAX_ACTIVE_PIPELINES:
-        raise Refused(f"{active} pipelines are already open. Finish or stop one first.")
 
 
 def next_version(connection: sqlite3.Connection, paths: Paths, pipeline: dict) -> dict | None:
@@ -374,7 +443,7 @@ def accept(
         "accepted_examples": accepted,
     }
     with transaction(connection):
-        _check_room(connection)
+        together.check_room(connection)
         connection.execute(
             "UPDATE pipelines SET max_loops = ?, config = ? WHERE id = ?",
             (pipeline["loop"] + 1, dumps(config), pipeline_id),
@@ -385,7 +454,7 @@ def accept(
 
 def _tries(connection: sqlite3.Connection, pipeline_id: str, loop: int, step: str) -> tuple[int, int]:
     """How often this step failed, and how often it was resumed, since it last ended well. A stop, a pause to
-    charge or a closed studio is no failure."""
+    charge, a closed studio or a job that was never sent is no failure."""
     failures = resumes = 0
     for row in connection.execute(
         """SELECT payload FROM events WHERE pipeline_id = ? AND loop = ? AND step = ? AND type = 'step'
@@ -395,7 +464,7 @@ def _tries(connection: sqlite3.Connection, pipeline_id: str, loop: int, step: st
         told = json.loads(row["payload"])
         if told["status"] in (*FINISHED, "waiting"):
             failures = resumes = 0
-        failures += told["status"] == "failed"
+        failures += told["status"] == "failed" and told.get("sent", True)
         resumes += told.get("resumed", False)
     return failures, resumes
 
@@ -408,7 +477,11 @@ def _refuse_endless_tries(connection: sqlite3.Connection, pipeline: dict, step: 
         said = f"This step was resumed {MAX_RESUMES_PER_STEP} times, the most allowed."
     else:
         return
-    if step == "train" and last_checkpoint(connection, pipeline["id"], pipeline["loop"]) is not None:
+    offers_a_version = together.group_of(connection, pipeline["id"]) is None or together.is_kept(
+        connection, pipeline["id"]
+    )
+    saved = last_checkpoint(connection, pipeline["id"], pipeline["loop"])
+    if step == "train" and offers_a_version and saved is not None:
         raise Refused(f"{said} Make a version from its best saved step, or start a new run.")
     raise Refused(f"{said} Start a new run.")
 
@@ -426,6 +499,7 @@ def resume(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipel
     _refuse_endless_tries(connection, pipeline, step["name"])
     loop = pipeline["loop"]
     with transaction(connection):
+        together.go_on(connection, pipeline_id)
         connection.execute(
             """UPDATE steps SET status = 'todo', error = '',
                decision = CASE WHEN name = 'train' THEN NULL ELSE decision END
@@ -456,6 +530,7 @@ def make_a_version(connection: sqlite3.Connection, paths: Paths, trainer: Traine
     _judge_is_ready(paths, pipeline["project"])
     _clear_unconfirmed(connection, trainer, pipeline_id)
     with transaction(connection):
+        together.go_on(connection, pipeline_id)
         connection.execute(
             """UPDATE steps SET status = 'todo', error = '', decision = ?
                WHERE pipeline_id = ? AND loop = ? AND name = 'train'""",
@@ -474,14 +549,18 @@ def score_on_tests(connection: sqlite3.Connection, paths: Paths, pipeline_id: st
         raise Refused("Only a finished version that has not seen the tests can be scored on them")
     _judge_is_ready(paths, pipeline["project"])
     check_writer(pipeline["writer"], pipeline["trainer"])
-    config = {**pipeline["config"], "score_tests": True}
+    group = together.group_of(connection, pipeline_id)
+    if group is not None:
+        together.verdict(connection, paths, group)
     folder, again = paths.run_dir(pipeline_id, pipeline["loop"]), ("score", "compare", "propose")
     if not (folder / "model.gguf").is_file():
         if not any((folder / "adapter").glob("*.safetensors")):
             raise Refused("The file of this version was deleted, and its trained weights are not on this Mac")
         again = ("export", *again)
     with transaction(connection):
-        _check_room(connection)
+        together.check_room(connection)
+        together.keep(connection, pipeline_id)
+        config = {**get(connection, pipeline_id)["config"], "score_tests": True}
         connection.execute("UPDATE pipelines SET config = ? WHERE id = ?", (dumps(config), pipeline_id))
         connection.executemany(
             """UPDATE steps SET status = 'todo', attempts = 0, job = NULL WHERE pipeline_id = ? AND loop = ?
@@ -503,7 +582,19 @@ def _needs_new_price(connection: sqlite3.Connection, pipeline: dict, step: str) 
         return False
     agreed = entries["price"]["outputs"]
     remaining = GPU_STEPS[GPU_STEPS.index(step) :]
-    ahead = sum(job["worst_usd"] for job in agreed["jobs"] if job["kind"] in remaining)
+    settings = TrainSettings.model_validate(agreed["settings"])
+    ahead = sum(
+        max(
+            job["worst_usd"],
+            estimate.highest(
+                settings.model_copy(update={"gpu": job["gpu"]}),
+                job["max_seconds"],
+                job.get("download_gb", 0.0),
+            ),
+        )
+        for job in agreed["jobs"]
+        if job["kind"] in remaining
+    )
     spent = ledger.loop_spent(connection, pipeline["id"], pipeline["loop"], ledger.GPU_ACCOUNTS)
     return spent + ahead > agreed["approved_usd"] + 1e-6
 
@@ -545,6 +636,18 @@ def stop(connection: sqlite3.Connection, trainer: Trainer, pipeline_id: str) -> 
     return {"gpu_off": confirmed, "detail": "" if confirmed else left[0]}
 
 
+def stop_together(connection: sqlite3.Connection, trainer: Trainer, group_id: str) -> dict:
+    """Every run is told first, so each training stops from its own thread while the others are confirmed."""
+    runs = [get(connection, one) for one in together.runs_of(connection, group_id)]
+    going = [
+        run["id"] for run in runs if run["status"] in together.ALIVE or _open_jobs(connection, run["id"])
+    ]
+    connection.executemany("UPDATE pipelines SET stop_requested = 1 WHERE id = ?", [(one,) for one in going])
+    answers = [stop(connection, trainer, one) for one in going]
+    left = [answer["detail"] for answer in answers if not answer["gpu_off"]]
+    return {"gpu_off": not left, "detail": left[0] if left else ""}
+
+
 def _end_step(
     connection: sqlite3.Connection,
     pipeline: dict,
@@ -554,6 +657,7 @@ def _end_step(
     seconds: float,
     outputs: dict | None = None,
     error: str = "",
+    sent: bool = True,
 ) -> None:
     connection.execute(
         """UPDATE steps SET status = ?, error = ?, ended_at = ?, seconds = seconds + ?,
@@ -571,7 +675,8 @@ def _end_step(
     )
     if (step, status) == ("train", "done"):
         number_versions(connection)
-    add_event(connection, pipeline["id"], pipeline["loop"], step, "step", {"status": status, "error": error})
+    told = {"status": status, "error": error} | ({} if sent else {"sent": False})
+    add_event(connection, pipeline["id"], pipeline["loop"], step, "step", told)
 
 
 def _finish_loop(connection: sqlite3.Connection, pipeline: dict) -> None:
@@ -620,9 +725,71 @@ def advance(
         if step is None:
             _finish_loop(connection, pipeline)
             continue
+        side_by_side = together.ready_to_train(connection, pipeline_id)
+        if side_by_side:
+            _train_together(connection, paths, trainer, side_by_side)
+            on_step(pipeline_id)
+            continue
         _run_step(connection, paths, trainer, pipeline, step["name"])
         on_step(pipeline_id)
     raise AssertionError(f"pipeline {pipeline_id} ran more than {MAX_STEP_RUNS} steps")
+
+
+def _asked_again(
+    connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipeline_ids: list[str]
+) -> bool:
+    """Whether the sum rose after the approval. Then nothing is sent, and a person sees both prices."""
+    going = [run for run in (get(connection, one) for one in pipeline_ids) if not run["stop_requested"]]
+    contexts = [context_for(connection, paths, trainer, run, "price") for run in going]
+    asked = together.dearer(connection, contexts) if contexts else {}
+    if not asked:
+        return False
+    copies: list[str] = []
+    with transaction(connection):
+        if any("together" in plan for plan in asked.values()):
+            copies = together.untie(connection, going[0]["id"])
+        for one, plan in asked.items():
+            _end_step(connection, get(connection, one), "price", "waiting", seconds=0, outputs=plan)
+            _set_pipeline(connection, one, "waiting", STEPS[STEP_NAMES.index("price")].title)
+    for copy in copies:
+        shutil.rmtree(paths.run_dir(copy, 1).parent, ignore_errors=True)
+    return True
+
+
+def _train_together(
+    connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipeline_ids: list[str]
+) -> None:
+    """Sets the sum aside, then follows each training from its own thread. One that fails or is stopped ends
+    alone. What the studio itself can't write is told once they are all over."""
+    if _asked_again(connection, paths, trainer, pipeline_ids):
+        return
+    refused, why = together.set_aside(connection, trainer, pipeline_ids)
+    for pipeline_id in refused:
+        with transaction(connection):
+            _end_step(
+                connection, get(connection, pipeline_id), "train", "failed", error=why, seconds=0, sent=False
+            )
+            _set_pipeline(connection, pipeline_id, "failed", why)
+    troubles: list[Exception] = []
+
+    def follow(pipeline_id: str) -> None:
+        try:
+            with session(paths.database) as own:
+                _run_step(own, paths, trainer, get(own, pipeline_id), "train")
+        except Exception as error:
+            troubles.append(error)
+
+    threads = [
+        threading.Thread(target=follow, args=(one,), daemon=True)
+        for one in pipeline_ids
+        if one not in refused
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    if troubles:
+        raise troubles[0]
 
 
 def _take_checks(context: Context) -> None:
@@ -676,6 +843,7 @@ def _run_step(connection, paths, trainer, pipeline: dict, name: str) -> None:
         status, outcome["error"], ending, reason = "stopped", str(stopped), "stopped", str(stopped)
     except StudioError as error:
         status, outcome["error"], ending, reason = "failed", str(error), "failed", str(error)
+        outcome["sent"] = not isinstance(error, NotSent | Refused)
     except Exception as error:
         traceback.print_exc()
         message = f"Unexpected error in the studio: {type(error).__name__}: {error}"
@@ -718,13 +886,31 @@ class Health:
     trouble: str = ""
 
 
+def _talk(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, name: str) -> None:
+    swarm_desk.work_one(connection, trainer, name)
+    try:
+        models.end_dead(paths.home)
+    except (StudioError, subprocess.SubprocessError) as error:
+        print(f"Could not end the models of a conversation: {error}")
+
+
 def _work_once(paths: Paths, trainer: Trainer) -> None:
+    """A conversation that a closed studio left running still holds this Mac, so it gives way before a run."""
     with session(paths.database) as connection:
+        left = swarm_desk.left_running(connection)
+        if left is not None:
+            _talk(connection, paths, trainer, left)
+            return
         pipeline_id = next_running(connection, trainer.name)
         if pipeline_id is not None:
             advance(connection, paths, trainer, pipeline_id, lambda _: None)
             return
-        for measure in (swarm_desk, prompt_check, activations, inside, judge_desk, benchmark_desk):
+        old_swarms.close_unfinished(connection, trainer)
+        talk = swarm_desk.next_asked(connection)
+        if talk is not None:
+            _talk(connection, paths, trainer, talk)
+            return
+        for measure in (prompt_check, activations, inside, judge_desk, benchmark_desk):
             asked = measure.next_asked(connection)
             if asked is not None:
                 project = load_project(paths.holding(asked[2]), asked[2])
@@ -746,6 +932,7 @@ def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: He
                         if time.monotonic() - cleared > CLEAR_AGAIN_SECONDS and not previewing():
                             with session(paths.database) as connection:
                                 gpu_job.clear_unconfirmed(connection, trainer)
+                                swarm_desk.clear_unconfirmed(connection, trainer)
                             cleared = time.monotonic()
                         _work_once(paths, trainer)
                         health.trouble = ""
@@ -760,5 +947,5 @@ def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: He
                 quit_event.wait(TROUBLE_SECONDS)
             quit_event.wait(LOCK_RETRY_SECONDS)
     except Exception as error:
-        health.trouble = f"The studio stopped working ({error}). Run studio/stop, then studio/start."
+        health.trouble = f"The studio stopped working ({error}). Run make stop, then make start."
         raise

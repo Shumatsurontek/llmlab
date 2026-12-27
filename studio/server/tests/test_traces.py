@@ -122,7 +122,7 @@ def test_a_codex_session_leaves_out_what_the_program_added(read):
     ("text", "name", "problem"),
     [
         ("a,b\n1,2\n", "a.txt", "can't learn from"),
-        ("a,b\n1,2\n", "a.csv", "It has: a, b. Name them question and answer"),
+        ("a,b\n1,2\n", "a.csv", "Choose which columns of a.csv the model reads"),
         ("question,answer\nHi,yes,no\n", "a.csv", "line 2 has more cells"),
         ("question,answer,answer\nHi,yes,no\n", "a.csv", "two columns named 'answer'"),
         ('question,answer\n"Hi,yes\n', "a.csv", "broken at line"),
