@@ -153,6 +153,20 @@ CREATE TABLE IF NOT EXISTS prompt_checks (
     seconds REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (project, model)
 );
 
+CREATE TABLE IF NOT EXISTS other_prompts (
+    project TEXT NOT NULL, model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '', way TEXT NOT NULL DEFAULT '',
+    stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, created_at TEXT NOT NULL,
+    PRIMARY KEY (project, model)
+);
+
+CREATE TABLE IF NOT EXISTS prompt_choices (
+    project TEXT NOT NULL, model TEXT NOT NULL, digest TEXT NOT NULL, prompts TEXT NOT NULL,
+    messages TEXT NOT NULL, read TEXT NOT NULL, lines TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL, PRIMARY KEY (project, model)
+);
+
 CREATE TABLE IF NOT EXISTS swarms (
     id TEXT PRIMARY KEY, project TEXT NOT NULL, subject TEXT NOT NULL, seats TEXT NOT NULL,
     settings TEXT NOT NULL,
@@ -190,6 +204,14 @@ CREATE TABLE IF NOT EXISTS conversation_messages (
     piece TEXT NOT NULL, times INTEGER NOT NULL, chosen TEXT NOT NULL,
     note TEXT NOT NULL, told TEXT NOT NULL, refused TEXT NOT NULL, seconds REAL NOT NULL,
     at REAL NOT NULL, PRIMARY KEY (conversation, place)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_changes (
+    conversation TEXT NOT NULL REFERENCES conversations (id), number INTEGER NOT NULL,
+    joins TEXT NOT NULL DEFAULT 'null', leaves TEXT, undoes INTEGER,
+    status TEXT NOT NULL CHECK (status IN ('asked', 'done', 'refused', 'withdrawn')),
+    before INTEGER, moved TEXT NOT NULL DEFAULT '[]', reason TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (conversation, number)
 );
 
 CREATE TABLE IF NOT EXISTS judge_checks (
@@ -305,7 +327,8 @@ def _complete_old_measurements(connection: sqlite3.Connection) -> None:
 
 def _complete_old_examples(connection: sqlite3.Connection) -> None:
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(examples)").fetchall()}
-    for name, usual in (("history", "'[]'"), ("conversation", "''"), ("speaker", "'user'")):
+    added = (("history", "'[]'"), ("conversation", "''"), ("speaker", "'user'"), ("learned", "'[]'"))
+    for name, usual in added:
         if name not in columns:
             connection.execute(f"ALTER TABLE examples ADD COLUMN {name} TEXT NOT NULL DEFAULT {usual}")
 

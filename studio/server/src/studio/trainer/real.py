@@ -37,6 +37,9 @@ class RealTrainer:
     def poll(self, job: Job, call_id: str, cursor: int) -> Update:
         return self._machine(job.gpu).poll(job, call_id, cursor)
 
+    def tell(self, job: Job, asked: list[dict]) -> None:
+        self._machines["mac"].tell(job, asked)
+
     def cancel(self, job: Job, call_id: str | None) -> Ended | None:
         return self._machine(job.gpu).cancel(job, call_id)
 

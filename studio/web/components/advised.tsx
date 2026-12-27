@@ -1,9 +1,11 @@
 "use client";
 
-import { Answer, Button, ButtonLink, Fold, Loading, LongField, Note, Picker, Refusal } from "@/components/kit";
+import { Answer, Button, ButtonLink, Fold, Groups, Loading, LongField, Note, Picker, Refusal } from "@/components/kit";
 import { ChecksTable } from "@/components/checks";
 import { CHOICES, REGIONS } from "@/components/method";
 import { JudgeNotice } from "@/components/judge-notice";
+import { NothingToLearn } from "@/components/nothing-to-learn";
+import { MadeOf } from "@/components/made-of";
 import { Page } from "@/components/page";
 import { nameOf as claudeName } from "@/components/saphira";
 import { PromptsFirst } from "@/components/prompts-first";
@@ -125,6 +127,7 @@ function usually(key: Key, form: RunForm, base: BenchmarkLine | undefined, same:
   }
   if (key === "batch_size") return `The usual value on ${studio.gpus.find((entry) => entry.id === settings.gpu)!.name.replace("This", "this")}.${same || !base ? "" : ` It also differs from ${theirs}, so the comparison isn't perfect.`}`;
   if (key === "scored") {
+    if (project.game) return `${count(project.game.games)} whole games that decide which version is better, then the general questions.`;
     const test = project.tests.find((entry) => entry.id === project.main_test)!;
     return `${base ? "The same " : ""}${count(test.questions)} messages that decide which version is better, then the general questions.`;
   }
@@ -175,6 +178,7 @@ export function Advised({ form, run, first }: { form: RunForm; run: AdvisedRun; 
     </div>
   );
 
+  if (form.nothing) return <NothingToLearn />;
   if (!form.priced) return <Page title="Training">{form.refusal ? <Refusal>{form.refusal}</Refusal> : <Loading />}</Page>;
   const moved = (Object.keys(ASKED) as Key[]).filter((key) => own(key) && !(key === "learning_rate" && own("method")));
   const changed = [...MAIN, ...REST].filter((key) => changes(key) && used(key));
@@ -190,8 +194,7 @@ export function Advised({ form, run, first }: { form: RunForm; run: AdvisedRun; 
         About {minutes(guess.expected_seconds)} of training, {paid ? `about ${usd(guess.expected_usd)}` : "free"}. {run.asks && moved.length > 0 && `It no longer answers Saphira's question: you changed ${listed(moved.map((key) => ASKED[key]!))}. `}{fell && `Version ${base!.version} ${fell.said}. `}{lost && !(fell && lost.startsWith(`Version ${base!.version} `)) && `${lost} `}Nothing is trained before you approve the price.{form.claudeSaid && ` ${form.claudeSaid}`}
       </Answer>
       {form.refusal && <Refusal calm={form.refusal === form.studio.training_off}>{form.refusal}</Refusal>}
-      <JudgeNotice project={project} />
-      <PromptsFirst project={project} model={chosen} />
+      {(project.judge_check || project.judge_refusal) && <JudgeNotice project={project} />}
       <section className="section filled">
         <header className="section-head"><h2><Squirrel size={18} />Filled in by Saphira</h2>{[...MAIN, ...REST].some(own) ? <button type="button" className="plain" onClick={putAllBack}>Put all of it back</button> : <ButtonLink href="/new/">Start from a blank form</ButtonLink>}</header>
         {table(top, base ? `What changes from version ${base.version}` : "Filled in by Saphira")}
@@ -200,7 +203,14 @@ export function Advised({ form, run, first }: { form: RunForm; run: AdvisedRun; 
       {same.length > 0 && <Fold title={same.some(own) ? `${upper(count(same.length))} other settings` : `${plural(same.length, "setting")} kept the same as version ${base!.version}`}>{table(same, "The other settings", true)}</Fold>}
       <Fold title={`${upper(count(rest.length))} more settings`}>{table(rest, "More settings", true)}</Fold>
       <Fold title={form.benchmarks.length > 0 ? `${plural(form.benchmarks.length, "more benchmark")} after the scores` : "Add more benchmarks"}><ChecksTable always={form.checks?.always} offered={form.offered} instead={form.checks?.instead ?? ""} value={form.benchmarks} onChange={form.setBenchmarks} /></Fold>
-      <Note>{chosen.licence}: {chosen.licence_note}. Scoring comes after training, on this Mac: the price step shows the time of both.</Note>
+      <section className="section">
+        <Groups>
+          <MadeOf form={form} />
+          <PromptsFirst project={project} model={chosen} row paid={paid} />
+          <JudgeNotice project={project} row />
+        </Groups>
+      </section>
+      <Note>Scoring comes after training, on this Mac: the price step shows the time of both.</Note>
     </Page>
   );
 }

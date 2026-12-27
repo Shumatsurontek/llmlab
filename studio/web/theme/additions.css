@@ -39,6 +39,7 @@
   .earlier button > :last-child { flex: none; }
   .earlier button:hover { background: var(--surface-quiet); }
   .starts button { text-align: left; }
+  .buttons.others { align-items: center; margin: 0 0 14px; }
   .section .buttons.end { align-items: center; margin-top: 12px; }
   .side { --tile-new: var(--tile-settings); }
   .project > span { min-width: 0; } .project b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .project svg { flex: none; }
@@ -92,4 +93,9 @@
     .table.against td { height: auto; padding-block: 7px; }
     .table.against td, .table.against td * { white-space: normal !important; }
   }
+}
+@layer components {
+  tr.whole > td { height: auto; padding: 12px 0 20px; white-space: normal; overflow: visible; }
+  .turns[data-whole] { display: grid; gap: 8px; position: sticky; left: 0; width: min(680px, calc(100vw - 44px)); }
+  td > .link:has(+ *):first-child { margin-right: 6px; }
 }

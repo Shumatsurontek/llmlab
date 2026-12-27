@@ -107,7 +107,9 @@ def _runs(connection: sqlite3.Connection, projects: Path, project: Project) -> N
                 connection,
                 row["rowid"],
                 {
-                    **measure.comparison(connection, projects, project, loops),
+                    **measure.comparison(
+                        connection, projects, project, loops, chosen=measure.how_chosen(outputs["tests"][0])
+                    ),
                     "general": outputs["general"],
                     "before": outputs,
                 },

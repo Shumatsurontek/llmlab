@@ -16,6 +16,7 @@ from studio.db import now
 from studio.errors import Refused
 from studio.projects import Project, list_projects
 from studio.swarms import thread
+from studio.swarms.colors import CLOSE_COLORS, COLORS
 from studio.swarms.limits import (
     AGENT_CHARACTER_CHARS,
     AGENT_NAME_CHARS,
@@ -28,12 +29,8 @@ from studio.trainer import Trainer
 
 ORIGINAL = "original"
 ANIMALS = ("owl", "hare", "bird", "hedgehog")
-COLORS = ("blue", "straw", "brick", "cyan", "plum", "ochre", "cream", "lilac")
-CLOSE_COLORS = (
-    *(("brick", "ochre"), ("plum", "cream"), ("cyan", "cream"), ("brick", "lilac")),
-    *(("blue", "plum"), ("straw", "cyan"), ("cyan", "lilac"), ("straw", "ochre")),
-)
 SUGGESTED_TALKERS = 3
+NOT_PLAIN = re.compile(r"[`{}<>|\\\n]|\$[^$]+\$|\*\*|__|^\s*(?:#|[-*] |\d+\. )")
 ROOM_GB = {"LiquidAI/LFM3-1.7B": 0.4, "LiquidAI/LFM2.5-1.2B-Instruct": 0.4}
 MOST_ROOM_GB = 1.2
 FREE_ANSWER = "We could meet by the river at noon and see how it goes."
@@ -125,7 +122,7 @@ def _originals(paths: Paths, trainer: Trainer, taken: set[str]) -> list[dict]:
                 "animal": animal,
                 "character": character,
                 "way": thread.WORDS,
-                "made": f"{model.name}, not trained here",
+                "made": f"{model.name}, original",
                 "score": None,
                 "version": None,
                 "use_case": "",
@@ -240,16 +237,18 @@ def _said(connection: sqlite3.Connection, agent: dict) -> dict | None:
         seat = [one["id"] for one in json.loads(row["agents"])].index(agent["id"])
         found = connection.execute(
             """SELECT text FROM conversation_messages WHERE conversation = ? AND seat = ? AND ending = 'done'
-               AND length(text) <= ? ORDER BY place LIMIT 1""",
+               AND length(text) <= ? ORDER BY place""",
             (row["id"], seat, HEARD_ANSWER_CHARS),
-        ).fetchone()
-        if found:
-            return {"asked": row["subject"], "answered": found["text"]}
+        ).fetchall()
+        plain = [one["text"] for one in found if not NOT_PLAIN.search(one["text"])]
+        if plain:
+            return {"asked": row["subject"], "answered": plain[0]}
     return None
 
 
 def _scored(connection: sqlite3.Connection, agent: dict) -> dict | None:
-    """An answer to a test, right or wrong. Each agent shows another message."""
+    """An answer to a test, right or wrong. Each agent shows another message. One that talks only shows
+    plain words, since a card has two lines and shows the marks of code and lists as they are."""
     if agent["version"] is None:
         rows = connection.execute(
             "SELECT answers FROM measurements WHERE variant = 'original' AND model = ? ORDER BY created_at",
@@ -271,6 +270,8 @@ def _scored(connection: sqlite3.Connection, agent: dict) -> dict | None:
         and 0 < len(one["answer"].strip()) <= HEARD_ANSWER_CHARS
         and "</think>" not in one["answer"]
     ]
+    if agent["way"] == thread.WORDS:
+        short = [one for one in short if not NOT_PLAIN.search(one["answered"].strip())]
     return short[sum(map(ord, agent["id"])) % len(short)] if short else None
 
 

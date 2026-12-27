@@ -96,12 +96,23 @@ const versionOf = (run: SideRun) => `version ${run.version}`;
 const named = (run: SideRun) => `${versionOf(run)} (${methodOf(run)})`;
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Players side by side. Only whole games choose, and the version that is kept plays them, so nothing is picked here. */
+function beforeTheGames(group: SideBySide, verdict: SideVerdict): { title: string; text: string } {
+  const find = (id: string | undefined) => group.runs.find((run) => run.id === id)!;
+  const [best, rival] = [find(verdict.best), find(verdict.rival)];
+  const lead = verdict.gaps[best.id]![rival.id]!;
+  const gap = whole(lead.gain) === 0 ? `${upper(named(best))} and ${named(rival)} are level on the next call` : `${upper(named(best))} is ${points(lead.gain)} ahead of ${named(rival)} on the next call${lead.certain ? "" : ", which could be chance"}`;
+  const losses = group.runs.flatMap((run) => (run.lost ? [`${upper(versionOf(run))}: ${run.lost.fell}`] : []));
+  return { title: verdict.close ? "Too close to tell" : "These versions haven't played whole games yet", text: [`${gap}.`, ...losses, "Whole games decide, and the version that you keep plays them."].join(" ") };
+}
+
 /** The choice that the server made, in words. It never says that a method is better: each was trained once. */
 export function verdictSaid(group: SideBySide, verdict: SideVerdict): { title: string; text: string } {
   const find = (id: string | null | undefined) => group.runs.find((run) => run.id === id)!;
   if (verdict.kind === "none") return { title: "No version is left to compare", text: `${usd(group.runs.reduce((sum, run) => sum + run.usd, 0))} was spent in all. Your examples are kept.` };
   const pick = find(verdict.pick);
   if (verdict.kind === "alone") return { title: `Only ${named(pick)} is left, so there is nothing to compare`, text: "Its score says nothing about the other methods. You can still use it as an ordinary version." };
+  if (verdict.games_decide) return beforeTheGames(group, verdict);
   const [best, rival] = [find(verdict.best), find(verdict.rival)];
   const lead = verdict.gaps[best.id]![rival.id]!;
   if (verdict.kind === "close") {
@@ -110,8 +121,8 @@ export function verdictSaid(group: SideBySide, verdict: SideVerdict): { title: s
   }
   const ahead = `${points(lead.gain)} ahead of ${named(rival)}`;
   const range = `The true gap is likely ${between(lead)}.`;
-  if (verdict.kind === "lost" && verdict.close) return { title: `Too close to tell, and ${versionOf(pick)} ${pick.lost?.said ?? "lost another ability"}`, text: `${pick.lost?.fell ?? ""} ${upper(named(best))} is ${ahead}, which could be chance. ${range}`.trim() };
-  if (verdict.kind === "lost") return { title: `${upper(named(pick))} scores highest, but it ${pick.lost?.said ?? "lost another ability"}`, text: `${pick.lost?.fell ?? ""} On your messages, it is ${ahead}. ${range}`.trim() };
+  if (verdict.kind === "lost" && verdict.close) return { title: `Too close to tell, and ${versionOf(pick)} ${pick.lost?.said ?? "scored lower elsewhere"}`, text: `${pick.lost?.fell ?? ""} ${upper(named(best))} is ${ahead}, which could be chance. ${range}`.trim() };
+  if (verdict.kind === "lost") return { title: `${upper(named(pick))} scores highest, but it ${pick.lost?.said ?? "scored lower elsewhere"}`, text: `${pick.lost?.fell ?? ""} On your messages, it is ${ahead}. ${range}`.trim() };
   return { title: `Keep ${versionOf(pick)}, trained with ${methodOf(pick)}`, text: `It is ${ahead}. ${range}` };
 }
 
@@ -126,3 +137,12 @@ export function flatterySaid(verdict: SideVerdict, compared: number): string {
   const by = whole(verdict.flattery ?? 0);
   return `Picking the best of ${inSmallWords(compared)} flatters its score${by > 0 ? `, here by up to about ${points(by / 100)}` : ""}.`;
 }
+
+const DRAFTS = ["/start", "/goals", "/dataset", "/taken", "/traces"];
+const SHARED = ["/saphira", "/agents", "/settings"];
+const isUnder = (here: string, paths: string[]) => paths.some((path) => here.startsWith(path));
+
+/** Pages that belong to no use case until the person has picked one. */
+export const isShared = (here: string) => isUnder(here, SHARED);
+/** An empty studio opens on the ways to begin, so its home belongs to no use case. */
+export const isDrafting = (here: string, { empty, picked }: { empty: boolean; picked: boolean }) => isUnder(here, DRAFTS) || (empty && (here === "/" || (!picked && isShared(here))));

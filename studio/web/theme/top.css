@@ -22,5 +22,10 @@
     .answer h2, main > .empty h2, .head[data-top="alone"] > h1 { font-size: 28px; line-height: 34px; }
     .head[data-top="tabs"] > .tabs.tabs { margin-left: -16px; }
     .head[data-top] > .call { margin-left: auto; }
+    main:has(> :is(.answer, .empty)) > .head[data-top="alone"]:not(:has(> :not(h1))) { min-height: 0; }
+    .head[data-top="tabs"] > .bar { flex: 1 1 0; flex-wrap: nowrap; gap: 8px; min-width: 0; }
+    .head[data-top="tabs"] > .bar > .select { flex: 1 1 0; min-width: 0; }
+    .head[data-top="tabs"] > .bar > .select select { width: 100%; }
+    .head[data-top="tabs"] > .bar > :not(.select) { flex: none; }
   }
 }

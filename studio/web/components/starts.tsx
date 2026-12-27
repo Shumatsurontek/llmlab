@@ -6,18 +6,15 @@ import { useState } from "react";
 import { SentenceBox } from "@/components/drafts";
 import { Button, Notice, Tabs } from "@/components/kit";
 import { DatasetPair, hrefOfDataset, hrefOfOwn } from "@/components/pairs";
-import { usePanel } from "@/components/saphira";
-import { Squirrel } from "@/components/squirrel";
 import { AddFiles, useFiles } from "@/components/traces";
+import { Trending } from "@/components/trending";
 import { useStudio } from "@/lib/studio-context";
-import { useTalk } from "@/lib/talk";
 import type { ChosenDatasets } from "@/lib/types";
 import { addressIn } from "@/lib/path";
 import { useLoaded } from "@/lib/use-loaded";
 import { useNarrow } from "@/lib/use-narrow";
 
 type Children = { children?: React.ReactNode };
-const FIND = "Find me a public dataset to learn to ";
 
 /** One box for every way in: words or an address for Hugging Face, a file, the person's conversations, or Claude. */
 function Finder({ words }: { words: string }) {
@@ -45,14 +42,6 @@ function Finder({ words }: { words: string }) {
   );
 }
 
-function AskSaphira() {
-  const { allowed, setPanel } = usePanel();
-  const { project } = useStudio();
-  const { write } = useTalk();
-  if (!allowed || !project) return null;
-  return <p className="ask"><button type="button" className="plain" onClick={() => { write(FIND); setPanel(true); }}><Squirrel size={20} />Ask Saphira to find one</button></p>;
-}
-
 /** The first page of a new use case: a way in, then real examples of what a model can learn. */
 export function Starts({ words = "", goal = "", children }: Children & { words?: string; goal?: string }) {
   const { data, error, reload } = useLoaded<ChosenDatasets>("/datasets/chosen");
@@ -72,11 +61,11 @@ export function Starts({ words = "", goal = "", children }: Children & { words?:
       {error && <Notice tone="error" action={<Button onClick={() => void reload()}>Try again</Button>}>{error}</Notice>}
       {data && (
         <>
-          <div className="goals"><Tabs label="What it learns to do" value={open} onChange={choose} options={goals.map((name) => ({ value: name, label: name }))} /><span className="quiet">From Hugging Face, with a real example</span></div>
+          <div className="goals"><Tabs label="What it learns to do" value={open} onChange={choose} options={goals.map((name) => ({ value: name, label: name }))} /><span className="quiet">Checked by the studio, with a real example</span></div>
           <ul className="pairs">{data.datasets.filter((entry) => entry.goal === open).map((entry) => <DatasetPair key={entry.dataset} entry={entry} />)}</ul>
         </>
       )}
-      <AskSaphira />
+      <Trending />
       {children}
     </div>
   );
@@ -91,18 +80,21 @@ export const WithClaude = ({ sentence, children }: Children & { sentence: string
   </div>
 );
 
-/** The use cases that come with the studio. A game opens on its result: its question is already answered. */
+/** The use cases that come with the studio, until the person has one of their own, and the known benchmarks for everybody. A game opens on its result: its question is already answered. */
 export function Examples() {
   const { studio, choose } = useStudio();
   const router = useRouter();
   const open = (id: string, path: string) => { choose(id); router.push(path); };
-  const examples = [...(studio?.projects ?? []).filter((entry) => !entry.own).map((entry) => ({ ...entry, path: "/data/" })), ...(studio?.games ?? []).map((entry) => ({ ...entry, path: "/benchmark/" }))];
+  const columns = { "--starts": "148px minmax(0,1fr)" } as React.CSSProperties;
+  const projects = studio?.projects ?? [];
+  const goals = projects.filter((entry) => entry.is_goal);
+  const examples = projects.some((entry) => entry.own) ? [] : [...projects.filter((entry) => !entry.is_goal).map((entry) => ({ ...entry, path: "/data/" })), ...(studio?.games ?? []).map((entry) => ({ ...entry, path: "/benchmark/" }))];
   return (
     <>
-      <h3 className="or">Or look at an example</h3>
-      <div className="starts" style={{ "--starts": "148px minmax(0,1fr)" } as React.CSSProperties}>
-        {examples.map(({ id, name, goal, path }) => <button key={id} type="button" onClick={() => open(id, path)}><span>{name}</span><span>{goal}</span></button>)}
-      </div>
+      {examples.length > 0 && <h3 className="or">Or look at an example</h3>}
+      {examples.length > 0 && <div className="starts" style={columns}>{examples.map(({ id, name, goal, path }) => <button key={id} type="button" onClick={() => open(id, path)}><span>{name}</span><span>{goal}</span></button>)}</div>}
+      {goals.length > 0 && <h3 className="or">Or try a known benchmark</h3>}
+      {goals.length > 0 && <div className="starts" style={columns}><button type="button" onClick={() => router.push("/goals/")}><span>Known benchmarks</span><span>{goals.map((goal) => goal.name).join(", ")}. See if your model can gain on them.</span></button></div>}
     </>
   );
 }

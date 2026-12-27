@@ -16,6 +16,7 @@ from studio.limits import BATTERY_CHECK_SECONDS
 from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer, Update
 
 STOPPED = "You stopped it."
+CLOSED = "The studio closed while it was starting."
 
 
 class Ended(Exception):
@@ -74,7 +75,7 @@ def take_back(connection: sqlite3.Connection, trainer: Trainer, stored: str | No
         return held
     if held is not None:
         gpu_job.stop(connection, trainer, gpu_job.stored(held["job"]), None)
-    raise Ended("The studio closed while it was starting.")
+    raise Ended(CLOSED)
 
 
 def follow(

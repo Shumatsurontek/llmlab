@@ -9,12 +9,14 @@ import json
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from functools import cached_property
+
+from studio_gpu.train import WHOLE_TOKENS
 
 from studio.bring import counts, watch
 from studio.bring.counts import Counted
 from studio.checks import normalise
 from studio.forms.number import last_line
-from studio.limits import LONG_TOKENS
 from studio.traces import usecase
 
 ROWS_OF_EACH = 6
@@ -24,12 +26,14 @@ RARE_IS_ENOUGH, RARE_IS_LITTLE = 50, 10
 UNEVEN = 0.7
 MOSTLY_ONE = 0.95
 GOOD, FAIR, POOR = "good", "fair", "poor"
+EASY = "Easy to check"
 CALLS_SHARE = 0.2
 JSON_SHARE = 0.9
 TOO_LONG = "It is too long"
-WORDS_AT_MOST = int(LONG_TOKENS * 0.7) // 100 * 100
+WORDS_AT_MOST = int(WHOLE_TOKENS * 0.7) // 100 * 100
 JUDGED = "A judge on this Mac reads each answer."
 NOTHING = "These columns hold nothing to learn"
+A_SUBJECT = "type"
 LABELLED = (usecase.LABELS, usecase.MANY_LABELS)
 A_LABEL, A_LENGTH, SOME_STEPS, SOME_CALLS, A_TOOL = (
     "label",
@@ -42,23 +46,43 @@ A_LABEL, A_LENGTH, SOME_STEPS, SOME_CALLS, A_TOOL = (
 
 @dataclass(frozen=True, kw_only=True)
 class Read:
-    """One row as this answer would teach it."""
+    """One row as this answer would teach it. What is found in its words is found once, however many times
+    the person changes the selection."""
 
     message: str
     asked: str
     answer: str
     marked: tuple[str, str] | None = None
+    said: tuple[str, str] | None = None
+    about: str = ""
 
     @property
     def shown(self) -> tuple[str, str]:
         """What a page may show: hidden words are marked there, and invented in what is learned."""
         return self.marked or (self.message, self.answer)
 
+    @cached_property
+    def key(self) -> tuple[str, str]:
+        """Two rows with the same one teach the same thing."""
+        return self.said or (normalise(self.asked), normalise(self.answer))
+
+    @cached_property
+    def blanks(self) -> tuple[str, str]:
+        return watch.blank_in(self.message), watch.blank_in(self.answer)
+
+    @cached_property
+    def private(self) -> frozenset[str]:
+        return watch.private_in(f"{self.message}\n{self.answer}")
+
+    @cached_property
+    def crude(self) -> bool:
+        return watch.is_crude(f"{self.message}\n{self.answer}")
+
 
 @dataclass(frozen=True, kw_only=True)
 class Held:
     """The rows that can be learned. `every` says that no row of the source was left unread, and `labels` how
-    many rows have each label when someone counted them all."""
+    many rows have each label when someone counted them all. `repeated` rows are no longer in `read`."""
 
     rows: list[Read]
     problems: list[str]
@@ -66,13 +90,19 @@ class Held:
     every: bool
     choices: bool = False
     labels: Counted | None = None
+    repeated: int = 0
+
+    @property
+    def before(self) -> int:
+        """The rows read, with those that repeat another one."""
+        return self.read + self.repeated
 
 
 def different(rows: list[Read]) -> list[Read]:
     """The first of each example: the same words with the same answer teach nothing twice."""
     seen: dict[tuple[str, str], Read] = {}
     for row in rows:
-        seen.setdefault((normalise(row.asked), normalise(row.answer)), row)
+        seen.setdefault(row.key, row)
     return list(seen.values())
 
 
@@ -125,7 +155,7 @@ def _labels_fit(hills: list[tuple[str, int]], use: str) -> tuple[str, str]:
     if rarest < RARE_IS_ENOUGH:
         return FAIR, f"Usable for {use}, but the rarest label, {name}, has {said}."
     kind = "label" if use == "sorting" else "answer"
-    return GOOD, f"A good fit for {use}. Each message has one {kind}, and the rarest has {said}."
+    return GOOD, f"{EASY}. Each message has one {kind}, and the rarest has {said}."
 
 
 def _too_many(hills: list[tuple[str, int]], counted: Counted, every: bool) -> tuple[list[str], str, str]:
@@ -164,7 +194,7 @@ def _labels(held: Held, rows: list[Read]) -> tuple[dict, Counted]:
     says, learns = f"One of {len(hills)} labels", f"sort messages into {size} labels"
     if held.choices:
         says, learns = "The right choice", "choose the right answer"
-        fit, why = GOOD, "A good fit for answering: code compares each choice with the right one."
+        fit, why = GOOD, f"{EASY}: code compares each choice with the right one."
     elif yes_or_no:
         says, learns = "Yes or no", "answer yes or no"
     return {
@@ -188,9 +218,9 @@ def _left_out(kept: int, held: Held, learned: str | None) -> str:
     """How many of the rows read can't be learned, and the main reason. Those too long have their own line."""
     problems = [problem for problem in held.problems if problem != TOO_LONG]
     lost = held.read - kept - (len(held.problems) - len(problems))
-    if lost < max(1, watch.RARE * held.read):
+    if lost < max(1, watch.RARE * held.before):
         return ""
-    told = watch.part_of(lost, held.read, "row", "is left out", "are left out")
+    told = watch.part_of(lost, held.before, "row", "is left out", "are left out")
     if lost > 2 * len(problems):
         return f"{told}: {'no tool' if learned == 'calls' else 'a tool'} is called"
     main = max(set(problems), key=problems.count)
@@ -199,9 +229,9 @@ def _left_out(kept: int, held: Held, learned: str | None) -> str:
 
 def _too_long(held: Held) -> str:
     lost = held.problems.count(TOO_LONG)
-    if lost < max(1, watch.RARE * held.read):
+    if lost < max(1, watch.RARE * held.before):
         return ""
-    return watch.part_of(lost, held.read, "row", "is too long", "are too long")
+    return watch.part_of(lost, held.before, "row", "is too long", "are too long")
 
 
 def _is_json(text: str) -> bool:
@@ -213,6 +243,8 @@ def _is_json(text: str) -> bool:
 
 def _types(shape: usecase.Shape, rows: list[Read]) -> tuple[str, list[tuple[str, int]]]:
     """What the hills stand for, and the types of answer that the Data page counts, in their own order."""
+    if shape.kind == usecase.TEXT and any(row.about for row in rows):
+        return A_SUBJECT, in_order(Counter(usecase.type_of(shape, row.answer, row.about) for row in rows))
     held = Counter(usecase.kind_of_answer(shape, row.answer) for row in rows)
     stands, ordered = {
         usecase.TEXT: (A_LENGTH, usecase.LENGTHS),
@@ -222,6 +254,14 @@ def _types(shape: usecase.Shape, rows: list[Read]) -> tuple[str, list[tuple[str,
         return stands, in_order(held)
     names = [name for _, name in ordered]
     return stands, [(name, held[name]) for name in (*names, *(set(held) - set(names))) if held[name]]
+
+
+def _worked(rows: list[Read]) -> str:
+    """Two parts of a dataset can hold the same problems, one with a question written before each step."""
+    asking = sum("?" in "".join(row.answer.splitlines()[:-1]) for row in rows)
+    return (
+        "A question before each step, then a number" if asking > len(rows) / 2 else "The steps, then a number"
+    )
 
 
 def _taught(shape: usecase.Shape, rows: list[Read]) -> dict:
@@ -236,15 +276,15 @@ def _taught(shape: usecase.Shape, rows: list[Read]) -> dict:
             "title": f"It would learn to call {len(shape.tools)} tools"
             if many
             else "It would learn to call tools",
-            "why": "A good fit for calling tools: code compares each tool and every value.",
+            "why": f"{EASY}: code compares each tool and every value.",
         }
     if shape.kind == usecase.NUMBERS:
         steps = sum("\n" in row.answer for row in rows) > len(rows) / 2
         return {
             "goal": "answer",
-            "says": "The steps, then a number" if steps else "A number",
+            "says": _worked(rows) if steps else "A number",
             "title": "It would learn to find the right number",
-            "why": "A good fit for finding a number: code can check each one.",
+            "why": f"{EASY}: code compares each number.",
         }
     if sum(_is_json(row.answer) for row in rows) >= JSON_SHARE * len(rows):
         return {
@@ -266,7 +306,7 @@ def nothing(problems: list[str]) -> dict:
     stop = f"No example can be used. {main}."
     if main == TOO_LONG:
         many = "Every example is" if set(problems) == {TOO_LONG} else "Its examples are"
-        stop = f"{many} too long. The studio takes about {WORDS_AT_MOST} words, with the answer."
+        stop = f"{many} too long. The studio takes about {WORDS_AT_MOST:,} words, with the answer."
     return {
         **{"kind": "", "goal": "", "says": "Nothing to learn", "fit": POOR, "why": stop, "stop": stop},
         "title": NOTHING,
@@ -294,8 +334,8 @@ def answer_of(held: Held) -> tuple[dict, list[Read]]:
     )
     notes = [
         _too_long(held),
-        watch.blanks([row.message for row in kept], "message"),
-        watch.blanks([row.answer for row in kept], "answer") if shape.kind == usecase.TEXT else "",
+        watch.blanks([row.blanks[0] for row in kept], "message"),
+        watch.blanks([row.blanks[1] for row in kept], "answer") if shape.kind == usecase.TEXT else "",
         _left_out(len(kept), held, learned),
     ]
     if shape.kind in LABELLED:
@@ -339,7 +379,8 @@ def prepared(held: Held) -> Held:
     if not held.every:
         return held
     rows = different(held.rows)
-    return replace(held, rows=rows, read=len(rows) + len(held.problems))
+    repeated = held.repeated + len(held.rows) - len(rows)
+    return replace(held, rows=rows, read=len(rows) + len(held.problems), repeated=repeated)
 
 
 def _shown(rows: Iterable[Read], shape: usecase.Shape, keeps: set[str]) -> list[dict]:
@@ -352,7 +393,7 @@ def _shown(rows: Iterable[Read], shape: usecase.Shape, keeps: set[str]) -> list[
             continue
         kind = row.answer if shape.kind in LABELLED else usecase.kind_of_answer(shape, row.answer)
         mixed = clean < MIXED_ROWS
-        if (not mixed and seen[kind] >= ROWS_OF_EACH) or watch.is_crude(f"{row.message} {row.answer}"):
+        if (not mixed and seen[kind] >= ROWS_OF_EACH) or row.crude:
             continue
         seen[kind] += 1
         clean += 1
@@ -368,8 +409,10 @@ def size_of(rows: int, held: Held) -> dict:
     repeats = len(held.rows) - unique
     note = ""
     if held.every and repeats:
-        said = "Only " if unique < rows / 2 else ""
-        note = f"{said}{unique:,} of its {rows:,} examples are different. The others repeat them."
+        usable = len(held.rows)
+        among = f"its {rows:,} examples" if usable == rows else f"the {usable:,} that can be learned"
+        said = "Only " if unique < usable / 2 else ""
+        note = f"{said}{unique:,} of {among} are different. The others repeat them."
     elif repeats > watch.RARE * max(1, held.read):
         note = f"{repeats:,} of the {held.read:,} rows read repeat another one"
     examples = unique if held.every else rows

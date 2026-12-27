@@ -1,21 +1,29 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from conftest import PROJECTS
 from studio.db import dumps, initialise
 from studio.errors import Refused, StepFailed
 from studio.limits import DOWNLOAD_ATTEMPTS
+from studio.pipeline import writing
+from studio.pipeline.jobs import no_room
+from studio.pipeline.pricing import _not_ready
+from studio.pipeline.writing import write
 from studio.settings import STARTING_SETTINGS, TrainSettings
 from studio.trainer import Job
 from studio_gpu import methods
 
-from studio import catalogue, engine, estimate, gpu_job, library, measure, steps
+from studio import catalogue, engine, estimate, gpu_job, library, llama, measure
 from studio.projects import load_project
 
 ROWS = [{"question": "Hello there", "answer": "👋"}] * 200
+
+EMOJI_RULE = load_project(PROJECTS, "emoji").training_prompt
 
 
 def price(connection, **settings) -> dict:
@@ -25,7 +33,8 @@ def price(connection, **settings) -> dict:
         model=catalogue.DEFAULT_MODEL,
         settings=chosen,
         rows=ROWS,
-        scoring_seconds=0,
+        system=EMOJI_RULE,
+        scoring=estimate.NO_TIME,
     )
 
 
@@ -165,7 +174,7 @@ def test_versions_that_kept_other_messages_aside_are_not_compared(studio):
 
 
 def test_runs_from_before_the_methods_are_read_as_what_they_were(studio):
-    pipeline_id = studio.create(examples=0)
+    pipeline_id = studio.create()
     old = {
         name: value
         for name, value in STARTING_SETTINGS.model_dump().items()
@@ -188,27 +197,27 @@ def test_runs_from_before_the_methods_are_read_as_what_they_were(studio):
 )
 def test_a_full_disk_is_said_before_the_training_and_not_after(studio, monkeypatch, free_gb, method, blocked):
     monkeypatch.setattr(studio.trainer, "name", "real")
-    monkeypatch.setattr(steps.llama, "binary", lambda: "llama-server")
-    monkeypatch.setattr(steps.measure, "require_judge", lambda judge: Path("judge.gguf"))
-    monkeypatch.setattr(steps.shutil, "disk_usage", lambda _: SimpleNamespace(free=free_gb * 1e9))
+    monkeypatch.setattr(llama, "binary", lambda: "llama-server")
+    monkeypatch.setattr(measure, "require_judge", lambda judge: Path("judge.gguf"))
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=free_gb * 1e9))
     project = load_project(studio.paths.projects, "emoji")
     context = SimpleNamespace(trainer=studio.trainer, project=project, paths=studio.paths)
-    said = steps._not_ready(context, STARTING_SETTINGS.model_copy(update={"method": method}))
+    said = _not_ready(context, STARTING_SETTINGS.model_copy(update={"method": method}))
     assert ("GB free" in said) == blocked
 
 
 def test_a_full_disk_stops_a_run_before_claude_writes(studio, monkeypatch):
-    monkeypatch.setattr(steps.shutil, "disk_usage", lambda _: SimpleNamespace(free=7e9))
-    assert steps.no_room(studio.paths, trainer="fake", method="lora") == ""
+    monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=7e9))
+    assert no_room(studio.paths, trainer="fake", method="lora") == ""
     pipeline_id = studio.create(examples=100)
     monkeypatch.setattr(studio.trainer, "name", "real")
     asked = []
-    monkeypatch.setattr(steps, "_claude", lambda *args: asked.append(args))
+    monkeypatch.setattr(writing, "_claude", lambda *args: asked.append(args))
     context = engine.context_for(
         studio.connection, studio.paths, studio.trainer, engine.get(studio.connection, pipeline_id), "write"
     )
     with pytest.raises(StepFailed, match="7 GB free"):
-        steps.write(context)
+        write(context)
     assert asked == []
 
 

@@ -1,4 +1,5 @@
-import type { Keep, MethodId, Plan, Project, Region, Setting, StepStatus } from "./types";
+import type { Guess } from "./cards";
+import type { Keep, MethodId, Plan, Project, Region, Setting, Span, StepStatus } from "./types";
 
 export const usd = (value: number, digits = 2) =>
   value > 0 && value < 0.005 && digits === 2 ? "under $0.01" : `$${value.toFixed(digits)}`;
@@ -11,6 +12,15 @@ export function moneyOf({ worst_usd: most, spent_usd: spent, budget_usd: budget 
   if (most === 0) return "Nothing to pay.";
   if (status !== "waiting") return status === "done" ? `The limit you approved was ${usd(most)}.` : "";
   return `It stops by itself before ${usd(most)}. You have spent ${usd(spent)} of ${limitUsd(budget)}${simulated ? ", in simulated dollars" : ""}.`;
+}
+
+/** A step that ended early, stopped or in error. At the price, it means that the version was never trained. */
+export const endedEarly = (status: StepStatus) => status === "stopped" || status === "failed";
+export function priceTitle(price: StepStatus, training: StepStatus, examples: number, others: number): string {
+  if (endedEarly(price)) return "This version was not trained: the run ended at its price";
+  if (endedEarly(training)) return `The training on ${count(examples)} examples did not finish`;
+  const [said, check] = price !== "done" ? ["Ready to train", " and check on"] : training === "done" ? ["Trained", ", checked on"] : ["Approved to train", " and check on"];
+  return `${said} on ${count(examples)} examples${others ? `${check} ${count(others)} others` : ""}`;
 }
 
 export const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -33,11 +43,37 @@ export function duration(seconds: number): string {
 export const minutes = (seconds: number) =>
   seconds < 60 ? `${Math.round(seconds)} s` : `${Math.max(1, Math.round(seconds / 60))} min`;
 
+/** The least and the most that some work should take. One figure once it was measured. */
+export function lasts({ least, most }: Span): string {
+  const [low, high] = [least, most].map((seconds) => (seconds < 7200 ? minutes(seconds) : `${Math.round(seconds / 3600)} h`)) as [string, string];
+  if (low === high) return `about ${low}`;
+  const [unit, same] = [low.split(" ")[1], high.split(" ")[1]];
+  return unit === same ? `${low.split(" ")[0]} to ${high}` : `${low} to ${high}`;
+}
+export const between = (time: Span): string => { const said = lasts(time); return said.startsWith("about") ? said : `between ${said.replace(" to ", " and ")}`; };
+export const spanOf = (plan: { expected_seconds: number; slowest_seconds?: number }): Span => ({ least: plan.expected_seconds, most: plan.slowest_seconds ?? plan.expected_seconds });
+/** In a table, where the title of the column says that it is expected. */
+export const planned = (time: Span): string => lasts(time).replace("about ", "");
+
 /** A time limit: whole hours from two hours on. */
 export const limitOf = (seconds: number) => (seconds >= 7200 && seconds % 3600 === 0 ? `${seconds / 3600} h` : minutes(seconds));
 
 export const day = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** The size of a public dataset. From a million, the exact number helps nobody. */
+export const rowsOf = (rows: number) => (rows < 1e6 ? plural(rows, "row") : `${rows < 1e9 ? `${(rows / 1e6).toFixed(1)} million` : `${(rows / 1e9).toFixed(1)} billion`} rows`);
+
+const [HOUR, DAY] = [3_600_000, 86_400_000];
+/** How long ago, in one unit. */
+export function since(iso: string, now = Date.now()): string {
+  const passed = Math.max(0, now - Date.parse(iso));
+  if (passed < HOUR) return "less than an hour ago";
+  return passed < DAY ? `${plural(Math.floor(passed / HOUR), "hour")} ago` : `${plural(Math.floor(passed / DAY), "day")} ago`;
+}
+
+/** Over a day: only then does a page say when a list was read. */
+export const isOld = (iso: string, now = Date.now()) => now - Date.parse(iso) > DAY;
 
 export const size = (bytes: number) =>
   bytes < 1_000 ? `${bytes} bytes` : bytes < 1_000_000 ? `${Math.round(bytes / 1e3)} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
@@ -93,6 +129,28 @@ export const memory = (gb: number, measured = true) => `${measured ? "" : "about
 
 export const plural = (value: number, one: string, many = `${one}s`) => `${count(value)} ${value === 1 ? one : many}`;
 
+/** Said only when an example teaches the earlier answers of its conversation too. */
+export function taughtBy(rows: { learned?: number[] }[]): string {
+  const earlier = rows.reduce((sum, row) => sum + (row.learned?.length ?? 0), 0);
+  return earlier > 0 ? `Each one teaches every answer of its conversation, ${count(rows.length + earlier)} in all. ` : "";
+}
+
+type Turn = { role: string; content: string };
+/** The first answer that an example teaches, with the message it follows and what came before. */
+export function firstTaught({ history, learned, speaker, message, answer }: { history: Turn[]; learned: number[]; speaker?: "tool" | "user"; message: string; answer: string }) {
+  const place = learned[0];
+  if (place === undefined) return { before: history, message, by: speaker, first: answer };
+  const asked = history[place - 1]!;
+  return { before: history.slice(0, place - 1), message: asked.content, by: asked.role === "tool" ? "tool" as const : undefined, first: history[place]!.content };
+}
+
+const NUMBERED = /\s\d+$/;
+/** Types that carry a number, such as "Recipe depth 2", follow it. The others go from the largest to the smallest. */
+export const byAmount = (amounts: Record<string, number>): [string, number][] => {
+  const rows = Object.entries(amounts);
+  return rows.every(([name]) => NUMBERED.test(name)) ? rows.sort(([a], [b]) => a.localeCompare(b, "en", { numeric: true })) : rows.sort((a, b) => b[1] - a[1]);
+};
+
 /** The first sentence of a text, then the rest. */
 export function firstSentence(text: string): [string, string] {
   const end = text.search(/[.!?](\s|$)/);
@@ -117,8 +175,8 @@ export const perAnswer = (seconds: number, questions: number) => `${(seconds / q
 
 export const exact = (value: number) => `${(value * 100).toFixed(1)}%`;
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const ACRONYM = /^\p{Lu}{2}/u;
-export const lower = (text: string) => (ACRONYM.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
+const PROPER = /^(\p{Lu}{2}|Spider\b)/u;
+export const lower = (text: string) => (PROPER.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
 export const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 /** A sentence written by Claude, with exactly one full stop. */
 export const ended = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
@@ -126,3 +184,17 @@ export const ordinal = (value: number) => `${value}${["th", "st", "nd", "rd"][va
 
 /** The gap, in points, that a test of this size shows 8 times in 10, when two versions differ on one answer in three. */
 export const gapSeen = (messages: number) => Math.round((2.8 * Math.sqrt(1 / 3 / messages)) * 100);
+
+/** This Mac trains for 90 minutes at most. The longer limits are for Modal. */
+export const HERE_MOST_MINUTES = 90;
+
+export const untriedSaid = (name: string, guess: Guess): string => `The ${name} should take about ${minutes(guess.expected_seconds)}, for about ${usd(guess.expected_usd)} and at most ${usd(guess.worst_usd)}. It is not tried here yet, so this is a guess.`;
+
+/** Why a training can't start as it is, and the ways out that this use case has. */
+export function tooLongSaid(here: boolean, guess: Pick<Guess, "expected_seconds">, there: Guess | undefined, untried: (Guess & { name: string }) | undefined): string {
+  const needs = `This needs about ${minutes(guess.expected_seconds)}`;
+  const limit = here ? `${needs}, and this Mac trains for ${HERE_MOST_MINUTES} min at most.` : `${needs}, more than its limit.`;
+  if (here && there) return `${limit} On Modal, it takes about ${minutes(there.expected_seconds)} and costs about ${usd(there.expected_usd)}.`;
+  if (untried) return `${limit} ${untriedSaid(untried.name, untried)}`;
+  return `${limit} Use fewer passes or ${here ? "fewer examples" : "a longer limit"}.`;
+}

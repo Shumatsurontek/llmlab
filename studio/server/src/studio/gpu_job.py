@@ -25,7 +25,7 @@ from studio.limits import (
 from studio.trainer import FINAL_STATES, AnswerLost, ConnectionLost, Job, Update
 
 if TYPE_CHECKING:
-    from studio.steps import Context
+    from studio.pipeline.context import Context
     from studio.trainer import Ended
 
 STOP_ATTEMPTS = 3

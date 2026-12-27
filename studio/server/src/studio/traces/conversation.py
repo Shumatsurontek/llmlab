@@ -20,7 +20,8 @@ class Message:
 @dataclass(frozen=True, kw_only=True)
 class Conversation:
     """`problem` says why it can't be read whole. A conversation is never kept with a part missing.
-    `part` is "test" when its authors kept it for a test."""
+    `part` is "test" when its authors kept it for a test. `about` is its value in the column that a dataset
+    sorts its rows by, such as a subject."""
 
     id: str
     messages: tuple[Message, ...]
@@ -31,6 +32,7 @@ class Conversation:
     source: str = ""
     problem: str = ""
     part: str = ""
+    about: str = ""
 
     def as_dict(self) -> dict:
         return asdict(self)

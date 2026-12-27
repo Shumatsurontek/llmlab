@@ -7,12 +7,13 @@ import json
 from studio import hub
 from studio.bring import chosen as shelf
 from studio.bring import summary
+from studio.bring.selection import Selection
 from studio.config import Paths
 from studio.errors import StudioError
 from studio.traces.columns import READABLE
 
 PLACES = 2
-FEW, NO_LICENCE = "Few examples", "No licence"
+FEW = "Few examples"
 TO_CHOOSE, NOTHING, UNREADABLE = "Its columns have to be chosen", "No answer to learn", "Can't be read"
 TERMS, SILENT = "Asks you to accept its terms", "Hugging Face didn't answer"
 SHORT_ANSWER, READABLE_MESSAGE = 300, range(12, 200)
@@ -23,7 +24,7 @@ def _refused(name: str, why: str, columns: tuple[str, ...] = ()) -> dict:
     return {"dataset": name, "why": why, "columns": list(columns), "line": None}
 
 
-def _part(about: dict, language: str) -> str:
+def part_for(about: dict, language: str) -> str:
     """The part in the language that was asked for, or in English. The page asks when neither is there."""
     for wanted in dict.fromkeys((language, "English")):
         for part in about["parts"]:
@@ -49,9 +50,9 @@ def _example(answer: dict) -> dict:
 
 def _made(about: dict, language: str) -> dict:
     name = about["id"]
-    config, split = summary.place_in(about, _part(about, language), "")
+    config, split = summary.place_in(about, part_for(about, language), "")
     source = summary.source_of(about, config, split, shelf.columns_for(name, config, split), PLACES)
-    made = summary.made(source, "")
+    made = summary.made(source, "", Selection())
     if made["stop"]:
         return _to_choose(name, made)
     answer = made["answers"][0]
@@ -66,10 +67,7 @@ def _made(about: dict, language: str) -> dict:
         "same": summary.same_as(source),
         "message": row["message"],
         "answer": row["answer"],
-        "care": [
-            *([about["licence"]["short"]] if about["licence"]["care"] else []),
-            *([FEW] if made["few"] else []),
-        ],
+        "care": [FEW] if made["few"] else [],
     }
     return {"dataset": name, "why": "", "columns": [], "line": line}
 
@@ -80,8 +78,6 @@ def of(paths: Paths, dataset: str, language: str) -> dict:
         about = hub.about(name)
         if about["problem"]:
             return _refused(name, TERMS if about["gated"] else UNREADABLE)
-        if not about["licence"]["name"]:
-            return _refused(name, NO_LICENCE)
         file = summary.file_for(paths, "line", name, language, about["revision"])
         if file.is_file():
             return json.loads(file.read_text(encoding="utf-8"))

@@ -1,22 +1,26 @@
 from __future__ import annotations
 
 import json
+import shutil
 
 import pytest
-from conftest import wait_until
+from conftest import PROJECTS, wait_until
 from pydantic import ValidationError
 from studio.db import add_event
 from studio.errors import Refused
 from studio.patience import replay
+from studio.pipeline.figures import metrics
+from studio.pipeline.jobs import last_checkpoint
 from studio.settings import STARTING_SETTINGS, TrainSettings, saved
-from studio.steps import last_checkpoint, metrics
 from studio.trainer import ConnectionLost
 from studio_gpu import checkpoints, methods
 from test_stop_and_resume import events, in_background
 
 from studio import catalogue, engine, estimate
+from studio.projects import load_project
 
 ROWS = [{"question": "Hello there", "answer": "👋"}] * 400
+EMOJI_RULE = load_project(PROJECTS, "emoji").training_prompt
 LONG = {"question": "x" * 2000, "answer": "y" * 400}
 
 
@@ -26,7 +30,8 @@ def priced(connection, rows=ROWS, done=0, model=catalogue.DEFAULT_MODEL, **setti
         model=model,
         settings=STARTING_SETTINGS.model_copy(update=settings),
         rows=rows,
-        scoring_seconds=300,
+        system=EMOJI_RULE,
+        scoring=estimate.Span.exactly(300),
         done=done,
     )
 
@@ -55,7 +60,7 @@ def test_without_patience_every_step_is_done(studio):
 
 
 def test_a_training_near_its_time_limit_ends_by_itself_and_its_version_is_kept(studio):
-    pipeline_id = studio.to_training(examples=1000, epochs=10, patience=0, most_minutes=10)
+    pipeline_id = studio.to_training(examples=1000, epochs=10, patience=0, most_minutes=10, method="dora")
     plan = studio.step(pipeline_id, "price")["outputs"]
     assert plan["reaches_step"] < plan["total_steps"], "the page says before that it will not do every step"
     assert studio.advance(pipeline_id) == "done", "a limit that a person chose is not a failure"
@@ -63,6 +68,13 @@ def test_a_training_near_its_time_limit_ends_by_itself_and_its_version_is_kept(s
     assert outputs["ended"] == "time"
     assert outputs["job_seconds"] < 600
     assert 0 < outputs["kept_step"] <= outputs["steps"] < outputs["planned_steps"]
+
+
+def only_what_was_told(studio, pipeline_id: str, told: int) -> None:
+    """A machine can save one more step just before it is ended, too late for the studio to hear of it."""
+    for folder in (studio.paths.home / "fake-gpu").glob(f"{pipeline_id}*/{checkpoints.FOLDER}/checkpoint-*"):
+        if int(folder.name.removeprefix(checkpoints.PREFIX)) > told:
+            shutil.rmtree(folder)
 
 
 def stopped_after_a_checkpoint(studio, monkeypatch, **settings) -> tuple[str, int]:
@@ -75,6 +87,7 @@ def stopped_after_a_checkpoint(studio, monkeypatch, **settings) -> tuple[str, in
     thread.join(timeout=10)
     monkeypatch.setenv("STUDIO_FAKE_SPEED", "3000")
     reached = max((event["step"] for event in events(studio, pipeline_id, "checkpoint")), default=0)
+    only_what_was_told(studio, pipeline_id, reached)
     engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     assert studio.advance(pipeline_id) == "waiting", "the rest of the training asks for its price"
     return pipeline_id, reached
@@ -258,7 +271,25 @@ def stopped_with_a_saved_step(studio, monkeypatch, **settings) -> tuple[str, dic
     assert engine.stop(studio.connection, studio.trainer, pipeline_id)["gpu_off"]
     thread.join(timeout=10)
     monkeypatch.setenv("STUDIO_FAKE_SPEED", "3000")
-    return pipeline_id, last_checkpoint(studio.connection, pipeline_id, 1)
+    last = last_checkpoint(studio.connection, pipeline_id, 1)
+    only_what_was_told(studio, pipeline_id, last["step"])
+    return pipeline_id, last
+
+
+def test_a_step_saved_too_late_to_be_told_is_used_all_the_same(studio, monkeypatch):
+    pipeline_id, last = stopped_with_a_saved_step(studio, monkeypatch)
+    jobs = studio.paths.home / "fake-gpu"
+    file = next(jobs.glob(f"{pipeline_id}*/{checkpoints.FOLDER}/checkpoint-{last['step']}"))
+    later = file.with_name(f"{checkpoints.PREFIX}{last['step'] + 1}")
+    shutil.copytree(file, later)
+    state = json.loads((later / checkpoints.STATE_NAME).read_text())
+    (later / checkpoints.STATE_NAME).write_text(json.dumps({**state, "step": last["step"] + 1}))
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
+    assert studio.advance(pipeline_id) == "waiting"
+    assert studio.step(pipeline_id, "price")["outputs"]["goes_on_from"] == last["step"]
+    studio.approve_price(pipeline_id)
+    assert studio.advance(pipeline_id) == "done"
+    assert studio.step(pipeline_id, "train")["outputs"]["resumed_from"] == last["step"] + 1
 
 
 def test_a_stopped_training_becomes_a_version_for_free(studio, monkeypatch):

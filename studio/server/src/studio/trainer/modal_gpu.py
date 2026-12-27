@@ -73,6 +73,7 @@ NOT_CHECKED = (
 )
 SENDER_KEY = "sender"
 CONFIRM_POLL_SECONDS = 0.5
+CANCEL_SEEN_SECONDS = 10
 ERROR_CHARS = 400
 CLOCK_MARK = "@"
 EXACTLY = {"H100": "H100!"}
@@ -403,6 +404,8 @@ class ModalTrainer:
             return (
                 ("cancelled", None, "", ended) if stopped_by_person else ("failed", None, NEVER_BEGAN, ended)
             )
+        if stopped_by_person and not error:
+            return "cancelled", None, "", ended or (told["at"] if told else None)
         if ended is None:
             if late is not None:
                 return "failed", None, TOO_LONG, late
@@ -477,10 +480,13 @@ class ModalTrainer:
         return Ended(seconds=None if ended is None or sending is None else max(0.0, ended - sending["at"]))
 
     def cancel(self, job: Job, call_id: str | None) -> Ended | None:
-        """Takes the job if it has not started, otherwise ends its machine and waits until it is gone."""
+        """Takes the job if it has not started, otherwise ends its machine and waits until it is gone.
+
+        A machine that crashes while starting comes back after a cancel, so its app is stopped. It holds this
+        job only."""
         modal = _modal()
         deadline = time.monotonic() + STOP_CONFIRM_SECONDS
-        asked = False
+        asked_at = None
         with _answers(modal):
             store = self._store(modal)
             store.put(guard.claim_key(job.id), guard.CANCELLED, skip_if_exists=True)
@@ -488,10 +494,12 @@ class ModalTrainer:
                 if (ended := self._gone(modal, store, job)) is not None:
                     return ended
                 name = self._training(store, job)
-                if name is not None and name != guard.NOT_SENT and not asked:
+                if name is not None and name != guard.NOT_SENT and asked_at is None:
                     modal.FunctionCall.from_id(name).cancel(terminate_containers=True)
-                    asked = True
+                    asked_at = time.monotonic()
                     continue
+                if asked_at is not None and time.monotonic() >= asked_at + CANCEL_SEEN_SECONDS:
+                    self.close(job)
                 if time.monotonic() >= deadline:
                     return None
                 time.sleep(CONFIRM_POLL_SECONDS)

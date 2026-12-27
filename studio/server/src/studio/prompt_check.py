@@ -5,20 +5,22 @@ test that chose something can no longer judge it. It is free, on this Mac, in th
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sqlite3
 import uuid
 
-from studio import catalogue, estimate, examples, inside, llama, local_job, measure, steps
-from studio.asked import before
-from studio.checks import normalise
+from studio import best_prompt, catalogue, estimate, inside, llama, local_job, measure, other_prompts
+from studio.benchmarks import offered
+from studio.benchmarks.results import least_to_show
+from studio.best_prompt import messages
 from studio.config import Paths
-from studio.db import dumps, now
+from studio.db import dumps, now, session, transaction
 from studio.errors import Refused
-from studio.judging import rules as judging
+from studio.estimate import Span
 from studio.limits import EXPORT_MAX_SECONDS
-from studio.projects import Project
+from studio.pipeline.figures import percent
+from studio.pipeline.jobs import no_room
+from studio.projects import Project, list_projects
 from studio.trainer import Job, Trainer
 from studio.trainer.mac import other_training
 from studio.writer import writer_of
@@ -26,54 +28,18 @@ from studio.writer import writer_of
 STEP = "prompts"
 MACHINE = "mac"
 ORIGINAL_FILE, SCORE = "original", "score"
-MOST_MESSAGES = 200
-LEAST_MESSAGES = 20
-MOST_SECONDS = 3600
+MOST_SECONDS = 7200
 CHECKS_WAITING = 5
-ROOM = 0.10
-FILE_SHARE = 0.53
 STARTING_SECONDS = 10
-SHORT_ANSWER_SECONDS = 0.04
+LEAST_TIMED = 10
+TIMED_FIRST = 12
 BUSY = ("waiting", "running")
 STOPPED = "You stopped it."
-ASKED = ("question", "answer", "topic", "history", "speaker")
 TITLES = {
     "room": "Training has room to help",
     "little": "A prompt may be enough",
     "unclear": "Too close to tell",
 }
-
-
-def messages(connection: sqlite3.Connection, project: Project, *, writer: str) -> list[dict]:
-    """A fixed draw among the messages kept aside, without those that the prompt already shows."""
-    shown = {normalise(question) for question, _ in project.baseline_examples}
-    held = [
-        row
-        for row in examples.pool(connection, project.id, writer=writer, status=None)
-        if row["status"] != "rejected"
-        and not row["problems"]
-        and examples.is_validation(row["question"], row["conversation"])
-        and normalise(row["question"]) not in shown
-    ]
-    held.sort(key=lambda row: hashlib.sha256(f"{row['id']} {row['question']}".encode()).hexdigest())
-    return held[:MOST_MESSAGES]
-
-
-def _judged(connection: sqlite3.Connection, project: Project, rows: list[dict], *, writer: str) -> list[dict]:
-    everyone = [
-        row
-        for row in examples.pool(connection, project.id, writer=writer, status=None)
-        if row["status"] != "rejected" and not row["problems"]
-    ]
-    return steps.judged_rows(project, rows, everyone)
-
-
-def _digest(project: Project, model: str, rows: list[dict]) -> str:
-    set_ups = [measure.set_up(project, name, model) for name in measure.baselines(project, model)]
-    asked = [[row["question"], row["answer"], row["history"]] for row in rows]
-    reader = [measure.reader_name(project), *project.rules]
-    parts = [model, catalogue.model(model).revision, set_ups, project.answer, asked, reader]
-    return hashlib.sha256(dumps(parts).encode()).hexdigest()[:20]
 
 
 def _row(connection: sqlite3.Connection, project: Project, model: str) -> dict | None:
@@ -83,7 +49,10 @@ def _row(connection: sqlite3.Connection, project: Project, model: str) -> dict |
     if found is None:
         return None
     result = json.loads(found["result"])
-    return {**dict(found), "result": result and {**result, "title": TITLES[result["room"]]}}
+    if result:
+        lines = [{**line, "label": measure.label(project, line["name"])} for line in result["lines"]]
+        result = {**result, "lines": lines, "title": TITLES[result["room"]]}
+    return {**dict(found), "result": result}
 
 
 def _set(connection: sqlite3.Connection, row: dict, **fields) -> None:
@@ -109,36 +78,108 @@ def _to_download_gb(model: str) -> float:
 
 
 def _seconds(connection, paths: Paths, trainer: Trainer, project: Project, model: str, count: int) -> dict:
-    """From the last measure of this model in this use case, or from what answers usually take here."""
+    """From the last measure of this model in this use case, if its limits are still the same. Otherwise from
+    the shortest answers to every limit reached: how much a model writes first is only known once it did."""
     making = estimate.EXPORT_EXPECTED_SECONDS if _lacks_file(paths, trainer, model) else 0
     row = connection.execute(
-        """SELECT seconds, json_extract(result, '$.messages') AS messages FROM prompt_checks
+        """SELECT seconds, result FROM prompt_checks
            WHERE project = ? AND model = ? AND status = 'done' AND seconds > 0""",
         (project.id, model),
     ).fetchone()
-    if row is not None:
-        return {"seconds": round(making + row["seconds"] * count / row["messages"]), "measured": True}
-    names = measure.baselines(project, model)
-    if not (project.judged or project.ruled):
-        short = STARTING_SECONDS + count * len(names) * SHORT_ANSWER_SECONDS
-        return {"seconds": round(making + short), "measured": False}
-    each = estimate.ruled_seconds(project) if project.ruled else estimate.JUDGE_SECONDS
-    read = count * len(names) if project.judged or project.ruled else 0
-    answering = estimate.score_seconds(dict.fromkeys(names, count), judged=read, each=each)
-    return {"seconds": round(making + answering - estimate.GENERAL_SECONDS), "measured": False}
+    result, today = json.loads(row["result"]) if row else None, best_prompt.prompts_digest(project, model)
+    if result and result.get("prompts", today) == today:
+        again = Span.exactly(making + row["seconds"] * count / result["messages"])
+        return {**again.rounded(), "measured": True}
+    names, paces = measure.baselines(project, model), best_prompt.paces(connection, project, model)
+    read = Span.exactly(estimate.read_seconds(project) * len(names))
+    each = sum((estimate.answer_span(project, name, model, paces) for name in names), read)
+    return {**(Span.exactly(making + STARTING_SECONDS) + each.times(count)).rounded(), "measured": False}
 
 
-def _cannot(connection, project: Project, rows: list[dict], *, writer: str) -> str:
-    if len(rows) < LEAST_MESSAGES:
-        return (
-            f"This needs {LEAST_MESSAGES} messages kept aside from training, and there are {len(rows)}. "
-            "One example in ten is kept aside: add examples first."
-        )
-    if project.judge_refusal:
-        return project.judge_refusal
-    if project.judged and not project.ruled and not _judged(connection, project, rows, writer=writer):
-        return "The judge needs the meaning of each example, and some have none."
-    return ""
+def _answered(paths: Paths, digest: str, name: str) -> tuple[int, float]:
+    """How many answers of one set-up are written, and the seconds they took without the pauses."""
+    path = paths.parts / f"{best_prompt.PART}-{digest}-{name}-answers.jsonl"
+    longest: dict[int, float] = {}
+    count = 0
+    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else ():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        count += 1
+        longest[entry["run"]] = max(longest.get(entry["run"], 0.0), entry["seconds"])
+    return count, sum(longest.values())
+
+
+def _time_left(paths: Paths, project: Project, row: dict | None) -> dict[str, int] | None:
+    """A set-up that has begun goes on at its own pace, and the ones to come keep their wide range. None
+    before there are enough answers to tell."""
+    held = json.loads(row["job"]) if row and row["status"] == "running" and row["job"] else None
+    if held is None or held["job"]["kind"] != SCORE:
+        return None
+    count, names = len(held["rows"]), measure.baselines(project, row["model"])
+    written = {name: _answered(paths, held["digest"], name) for name in names}
+    paces = {name: seconds / done for name, (done, seconds) in written.items() if done >= LEAST_TIMED}
+    if not paces:
+        return None
+    left = (
+        estimate.answer_span(project, name, row["model"], paces).times(count - done)
+        for name, (done, _) in written.items()
+    )
+    judging = Span.exactly(estimate.read_seconds(project) * count * len(names))
+    return sum(left, judging).rounded()
+
+
+def _with_cuts(paths: Paths, project: Project, result: dict, *, old: bool) -> dict:
+    """A measure made before the cut answers were counted is counted now, from its saved answers. Not once the
+    use case changed: the limit that it had is then unknown."""
+
+    def told(line: dict) -> dict:
+        path = paths.parts / f"{best_prompt.PART}-{result['digest']}-{line['name']}-answers.json"
+        if old or not path.is_file():
+            return {"cut": None, "filled": None}
+        answers = json.loads(path.read_text(encoding="utf-8"))["answers"]
+        cut = measure.cut(answers, project.answer["max_tokens"])
+        return {"cut": cut, "filled": measure.filled(project, line["name"], answers)}
+
+    return {**result, "lines": [{**told(line), **line} for line in result["lines"]]}
+
+
+def _form_said(project: Project, result: dict) -> str:
+    """A plain prompt that finds the query but doesn't send it alone: a training wins that part by teaching
+    the form. Only said for ten points or more, the room that a training needs to help."""
+    plain = next((line for line in result["lines"] if line["name"] == measure.PLAIN), {})
+    content = plain.get("content")
+    if project.form.name != "sql" or content is None or content - plain["score"] < best_prompt.ROOM:
+        return ""
+    count = round(content * result["messages"])
+    return (
+        f"The plain prompt gets {measure.whole(plain['score'])}%, but {count} of its "
+        f"{result['messages']} answers ({measure.whole(content)}%) hold a right query with text around it: "
+        "part of what a training would win here is the form."
+    )
+
+
+def follow_the_rules(paths: Paths, trainer: Trainer) -> None:
+    """Beside the server, which answers at once: running every saved SQL query again takes seconds."""
+    with session(paths.database) as connection:
+        bring_up_to_date(connection, paths, trainer)
+
+
+def bring_up_to_date(connection: sqlite3.Connection, paths: Paths, trainer: Trainer) -> None:
+    for project in list_projects(paths.projects, paths.own_projects):
+        best_prompt.bring_up_to_date(connection, project, paths.parts, writer=writer_of(trainer.name))
+
+
+def _on_the_test(project: Project, result: dict | None) -> dict | None:
+    """The test that judges the version, and the score from which it shows a gain over the best prompt. Whole
+    games are judged another way, so nothing is said of them."""
+    if result is None or offered.game_of(project.suggested_benchmarks):
+        return None
+    test = next(test for test in project.tests if test.id == project.main_test)
+    best = next(line for line in result["lines"] if line["name"] == result["best"])
+    least = least_to_show(best["score"], len(test.rows))
+    return {"name": test.name, "questions": len(test.rows), "least_to_show": least}
 
 
 def _not_now(trainer: Trainer, project: Project, model: str) -> str:
@@ -156,7 +197,7 @@ def _to_make(paths: Paths, trainer: Trainer, model: str) -> dict | None:
     if not _lacks_file(paths, trainer, model):
         return None
     weight = catalogue.model(model).download_gb
-    return {"download_gb": _to_download_gb(model), "file_gb": round(weight * FILE_SHARE, 1)}
+    return {"download_gb": _to_download_gb(model), "file_gb": round(weight * other_prompts.FILE_SHARE, 1)}
 
 
 def view(
@@ -166,6 +207,7 @@ def view(
     writer = writer_of(trainer.name)
     rows, row = messages(connection, project, writer=writer), _row(connection, project, model)
     result = row["result"] if row else None
+    old = bool(result) and result["digest"] != best_prompt.digest(project, model, rows)
     return {
         "model": model,
         "status": row["status"] if row else "none",
@@ -174,9 +216,16 @@ def view(
         "messages": len(rows),
         "to_make": _to_make(paths, trainer, model),
         "estimate": _seconds(connection, paths, trainer, project, model, len(rows)),
-        "cannot": _cannot(connection, project, rows, writer=writer),
-        "result": result,
-        "old": bool(result) and result["digest"] != _digest(project, model, rows),
+        "time_left": _time_left(paths, project, row),
+        "cannot": best_prompt.cannot(connection, project, rows, writer=writer),
+        "result": result and _with_cuts(paths, project, result, old=old),
+        "test": _on_the_test(project, result),
+        "form": _form_said(project, result) if result else "",
+        "correction": project.correction
+        if result and any("before_rule" in line for line in result["lines"])
+        else "",
+        "old": old,
+        "left_out": measure.left_out(project, model),
         "simulated": trainer.name == "fake",
     }
 
@@ -187,9 +236,11 @@ def ask(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project:
     if row is not None and row["status"] in BUSY:
         raise Refused("These prompts are already being measured")
     rows = messages(connection, project, writer=writer)
-    refusal = _cannot(connection, project, rows, writer=writer) or _not_now(trainer, project, model)
+    refusal = best_prompt.cannot(connection, project, rows, writer=writer) or _not_now(
+        trainer, project, model
+    )
     if not refusal and _lacks_file(paths, trainer, model):
-        refusal = steps.no_room(paths, trainer=trainer.name, method="lora")
+        refusal = no_room(paths, trainer=trainer.name, method="lora")
     if refusal:
         raise Refused(refusal)
     waiting = connection.execute(
@@ -228,21 +279,10 @@ def next_asked(connection: sqlite3.Connection) -> tuple[str, int, str] | None:
 
 
 def _tasks(connection, project: Project, model: str, rows: list[dict], *, writer: str) -> list[dict]:
-    digest = _digest(project, model, rows)
-    ruled = f"-{judging.named(project.rules)}" if project.ruled else ""
-    judged = _judged(connection, project, rows, writer=writer)
+    made = best_prompt.digest(project, model, rows)
+    read = best_prompt.judged(connection, project, rows, writer=writer)
     return [
-        {
-            "key": name,
-            "part": f"{STEP}-{digest}-{name}",
-            "read_as": f"{STEP}-{digest}-{name}{ruled}",
-            "rules": project.rules,
-            "label": f"{len(rows)} messages kept aside",
-            "variant": measure.set_up(project, name, model),
-            "questions": [{"prompt": row["question"], **before(row)} for row in rows],
-            "rows": judged,
-            "right": [row["answer"] for row in rows],
-        }
+        best_prompt.task(project, model, name, rows=rows, read=read, made=made)
         for name in measure.baselines(project, model)
     ]
 
@@ -273,8 +313,9 @@ def _job(paths: Paths, trainer: Trainer, project: Project, model: str, tasks: li
             "projects": str(paths.holding(project.id)),
             "project": project.id,
             "sampling": project.answer,
+            "timed_first": TIMED_FIRST,
             "tasks": tasks,
-            "general": {"rows": [], "shown": [], "keys": {"original": "", "trained": ""}, "subjects": []},
+            "general": {"keys": {"original": "", "trained": ""}, "subjects": []},
             "skill": 0.0,
         }
     return Job(
@@ -303,7 +344,7 @@ def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pro
             held = local_job.take_back(connection, trainer, row["job"])
         else:
             rows = messages(connection, project, writer=writer)
-            if refusal := _cannot(connection, project, rows, writer=writer) or _not_now(
+            if refusal := best_prompt.cannot(connection, project, rows, writer=writer) or _not_now(
                 trainer, project, model
             ):
                 raise local_job.Ended(refusal)
@@ -318,8 +359,9 @@ def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pro
                 loop=0,
                 step=STEP,
                 keep=lambda held: _set(connection, row, status="running", job=held, reason=""),
-                rows=[{name: one[name] for name in ASKED} for one in rows],
-                digest=_digest(project, model, rows),
+                rows=[{name: one[name] for name in best_prompt.ASKED} for one in rows],
+                digest=best_prompt.digest(project, model, rows),
+                prompts=best_prompt.prompts_digest(project, model),
             )
         if held is None:
             return
@@ -339,48 +381,26 @@ def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pro
             return _set(connection, row, status="waiting", job=None, phase="")
     except local_job.Ended as error:
         return _ended(connection, row, str(error))
-    _finish(connection, project, row, held, {**update.result, "seconds": update.billed_seconds})
+    _finish(connection, paths, project, model, held, {**update.result, "seconds": update.billed_seconds})
 
 
-def room(low: float, high: float) -> str:
-    """Whether the best prompt leaves at least ten points to win, over the whole likely range of its score."""
-    if 1 - high >= ROOM:
-        return "room"
-    return "little" if 1 - low < ROOM else "unclear"
-
-
-def _finish(connection: sqlite3.Connection, project: Project, row: dict, held: dict, result: dict) -> None:
-    measured, count = {entry["key"]: entry for entry in result["measured"]}, len(held["rows"])
-    lines = []
-    for name in measure.baselines(project, row["model"]):
-        metrics, _ = measure.grade_aside(project, held["rows"], measured[name])
-        score = metrics[project.main_metric]
-        low, high = measure.interval(score * count, count)
-        label, seconds = measure.label(project, name), measured[name]["seconds"]
-        lines.append(
-            {"name": name, "label": label, "score": score, "low": low, "high": high, "seconds": seconds}
+def _finish(connection, paths: Paths, project: Project, model: str, held: dict, result: dict) -> None:
+    measured = {entry["key"]: entry for entry in result["measured"]}
+    with transaction(connection):
+        best_prompt.save(
+            connection,
+            project,
+            model,
+            made=held["digest"],
+            prompts=held.get("prompts", ""),
+            count=len(held["rows"]),
+            lines=[
+                best_prompt.line(project, name, held["rows"], measured[name])
+                for name in measure.baselines(project, model)
+            ],
+            seconds=result["seconds"],
         )
-    best = max(lines, key=lambda line: (line["score"], -line["seconds"]))
-    found = room(best["low"], best["high"])
-    told = {
-        "digest": held["digest"],
-        "messages": count,
-        "lines": lines,
-        "best": best["name"],
-        "room": found,
-        "at": now(),
-    }
-    _set(
-        connection,
-        row,
-        status="done",
-        result=told,
-        seconds=result["seconds"],
-        phase="",
-        reason="",
-        job=None,
-        ended_at=now(),
-    )
+        other_prompts.chosen_again(connection, paths, project, model)
 
 
 def for_claude(connection: sqlite3.Connection, project: Project) -> dict[str, dict]:
@@ -391,7 +411,9 @@ def for_claude(connection: sqlite3.Connection, project: Project) -> dict[str, di
     return {
         row["model"]: {
             "messages_kept_aside": found["messages"],
-            "scores": {line["label"]: steps.percent(line["score"]) for line in found["lines"]},
+            "scores": {
+                measure.label(project, line["name"]): percent(line["score"]) for line in found["lines"]
+            },
             "verdict": TITLES[found["room"]],
         }
         for row in rows

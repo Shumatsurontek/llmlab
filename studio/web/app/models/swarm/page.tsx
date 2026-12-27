@@ -6,7 +6,7 @@ import { Suspense, useEffect } from "react";
 /** The old address of the swarms. What was saved there is read among the conversations. */
 function Moved() {
   const [router, id] = [useRouter(), useSearchParams().get("id")];
-  useEffect(() => router.replace(id ? `/agents/talk/?swarm=${encodeURIComponent(id)}` : "/agents/"), [router, id]);
+  useEffect(() => router.replace(id ? `/agents/?swarm=${encodeURIComponent(id)}` : "/agents/"), [router, id]);
   return null;
 }
 

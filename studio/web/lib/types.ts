@@ -31,14 +31,22 @@ export type Estimate = {
   /** The card that the studio would take for this method. */
   automatic: boolean;
 };
+/** `lora` is what LoRA trains in a part for each unit of rank, and `dora` what DoRA adds to it. */
+type Part = { parameters: number; lora: number; dora: number };
+export type Architecture = InsideBlocks & {
+  heads: number; key_value_heads: number; width: number; feed_forward: number; context: number; vocabulary: number; parameters: number; gb: number;
+  parts: Record<"vocabulary" | "attention" | "convolution" | "feed_forward" | "norms", Part>; running_gb: number; running_tokens: number;
+};
 export type Model = {
   id: string; name: string; parameters: string; download_gb: number; licence: string; licence_note: string; note: string;
   tried: boolean; sources: string[]; checked_on: string; estimates: Estimate[];
+  /** Nothing for a model whose build the studio doesn't know. */
+  architecture: Architecture | null;
 };
 export type TestInfo = { id: string; name: string; note: string; caution: string; questions: number };
 export type Project = {
-  /** `own` is false for the examples that come with the studio. */
-  id: string; name: string; goal: string; own: boolean; form: string; judged: boolean; ruled: boolean; judge_check: JudgeCheck | null; judge_refusal: string; stays_here: boolean; writable: boolean; source: Origin; variants: Record<Variant, string>; tests: TestInfo[]; main_test: string; judge: string; default_examples: number;
+  /** `own` is false for the examples that come with the studio. `is_goal` marks those with a public test and what close models reached on it. */
+  id: string; name: string; goal: string; own: boolean; is_goal: boolean; form: string; judged: boolean; ruled: boolean; judge_check: JudgeCheck | null; judge_refusal: string; stays_here: boolean; writable: boolean; source: Origin; suggested_benchmarks: string[]; game: GameOfCase | null; variants: Record<Variant, string>; tests: TestInfo[]; main_test: string; judge: string; default_examples: number;
   metrics: Record<string, string>; main_metric: string; topics: Record<string, string>; approved: Record<Writer, number>;
   /** Examples not approved yet, and those that come with the use case. */
   waiting: Record<Writer, number>; starters: number;
@@ -50,8 +58,9 @@ export type GameVersion = {
   state: "here" | "offered" | "absent"; path: string | null; added_at: string | null; file_bytes: number; trained_on: string; steps: number; kept_step: number;
   general_questions: number; general_before: number; general_after: number; general_low: number; general_high: number;
 };
+type GameGap = { better: number; worse: number; gain: number; low: number; high: number; certain: boolean };
 export type GameResult = GameEntry & {
-  note: string; cannot_train: string; model: string; model_name: string; benchmark: { name: string; link: string; licence: string; revision: string };
+  note: string; use_case: string | null; amounts: number[]; model: string; model_name: string; benchmark: { name: string; link: string; licence: string; revision: string };
   games: number; scores: BySide<GameScore>; each_seconds: BySide<number>; versus: { better: number; worse: number; low: number; high: number } | null;
   /** How many games are done while a model plays them, or nothing. */
   playing: number | null;
@@ -59,11 +68,18 @@ export type GameResult = GameEntry & {
   guesses: { lost: number; lost_after_a_guess: number; won: number; won_after_a_guess: number } | null;
   list: ({ id: string; depth: number } & BySide<boolean>)[];
   first: { won: string | null; lost: string | null }; training: { seed: number; games: number }; version: GameVersion;
+  /** What the studio reached when it trained the model itself, on other games than those above. */
+  through: {
+    trained_on: string; games: number; passes: number; needed: number; scores: Record<"original" | "trained" | "outside", GameScore>;
+    against_original: GameGap; against_outside: GameGap; deepest: { depth: number } & GameScore;
+  } | null;
 };
 export type Lesson = { number: number; depth: number; turns: number; items: number };
 export type PipelineSummary = {
   id: string; project: string; trainer: "fake" | "real"; writer: Writer; status: PipelineStatus; reason: string;
   loop: number; max_loops: number; created_at: string; model: string; method: MethodId; score: number | null; at: StepName | null;
+  /** What it waits for before its next step, or nothing. */
+  held_by: string;
   /** The comparison it belongs to, and its version once it has one. */
   group: string | null; version: number | null;
 };
@@ -95,7 +111,7 @@ export type Studio = {
 };
 
 export type Job = {
-  kind: "train" | "export" | "score" | "benchmark"; gpu: Machine; expected_seconds: number; expected_usd: number; max_seconds: number; worst_usd: number;
+  kind: "train" | "export" | "score" | "benchmark"; gpu: Machine; expected_seconds: number; slowest_seconds?: number; expected_usd: number; max_seconds: number; worst_usd: number;
 };
 export type Side = "first" | "last";
 /** Right, asked, and the 95% range of the share. */
@@ -123,17 +139,19 @@ export type Proposal = {
   new_examples: number; focus: string; expected_usd: number; worst_usd: number; model: string;
 };
 export type Place = {
-  gpu: Machine; name: string; settings: Settings; train_seconds: number; expected_seconds: number; expected_usd: number;
+  gpu: Machine; name: string; settings: Settings; train_seconds: number; expected_seconds: number; slowest_seconds?: number; expected_usd: number;
   worst_usd: number; measured: boolean; memory_gb: number; memory_measured: boolean; refusal: string; lacks_memory: string;
 };
 export type Plan = {
-  jobs: Job[]; places: Place[]; expected_usd: number; worst_usd: number; expected_seconds: number; train_seconds: number;
+  jobs: Job[]; places: Place[]; expected_usd: number; worst_usd: number; expected_seconds: number; slowest_seconds?: number; train_seconds: number;
   /** Where it should end when its time is limited, and the step of the checkpoint it goes on from. */
   reaches_step?: number; goes_on_from?: number;
   /** The highest price that was approved, when it rose before anything was sent. */
   no_longer_usd?: number;
   total_steps: number; seconds_per_step: number; measured: boolean; settings: Settings; budget_usd: number; spent_usd: number;
   allowed: boolean; refusal: string; proposal?: Proposal | null; approved_usd?: number;
+  /** The most passes that end in time, when the ones asked for don't. */
+  passes_that_fit?: number;
   /** The price of several versions at once, while the page asks for it. */
   together?: PlanTogether;
 };
@@ -144,12 +162,12 @@ export type PlanTogether = Pick<Plan, "settings" | "expected_usd" | "worst_usd" 
   /** The number that the first of them will take. */
   first_version: number;
   /** The work on this Mac once they are all trained. */
-  after_seconds: number;
+  after_seconds: number; slowest_after_seconds?: number;
 };
 
 export type Versus = { better: number; worse: number; same: number; gain: number; low: number; high: number; detectable: number; certain: boolean };
 /** A trained model against the best baseline, and against the best one that does not think first. */
-export type Verdict = { best: Baseline; versus: Versus; fast: Baseline; versus_fast: Versus };
+export type Verdict = { best: Baseline; versus: Versus; fast: Baseline; versus_fast: Versus; chosen_on: "aside" | "test"; messages?: number; least_to_show: number | null; less_right: string };
 export type Comparison = { loops: { loop: number; score: number }[]; best_loop: number };
 
 export type Step = {
@@ -187,7 +205,7 @@ export type RunEvent = {
 }[keyof Payloads];
 
 export type Example = {
-  id: number; source: string; batch_id: string; question: string; history: { role: string; content: string }[]; speaker?: Speaker; answer: string; meaning: string; language: string; topic: string;
+  id: number; source: string; batch_id: string; question: string; history: { role: string; content: string }[]; learned?: number[]; speaker?: Speaker; answer: string; meaning: string; language: string; topic: string;
   status: "pending" | "approved" | "rejected"; approved_by: "" | "person" | "checks"; problems: string[]; edited: boolean;
 };
 export type Batch = {
@@ -212,7 +230,9 @@ export type Versions = {
 export type MethodScore = {
   settings: Settings; usual: boolean; versions: number[]; score: number; low: number; high: number; training_seconds: number; peak_memory_gb: number | null; against: Versus | null;
 };
-export type Measured = { key: string; metrics: Metrics; low: number; high: number; seconds: number; judge: string; measured_at: string; wrong: number };
+export type Measured = { key: string; metrics: Metrics; low: number; high: number; seconds: number; judge: string; measured_at: string; wrong: number; cut: Cut; filled: number | null; stopped: number; thoughts_cut: number | null; length: number };
+/** Answers stopped by the length limit, told once there are more than a few. The server writes the sentence. */
+export type Cut = { count: number; said: string } | null;
 /** What a version surely lost outside its use case, decided by the server. Null when nothing is sure. */
 export type Lost = { ids: string[]; said: string; fell: string };
 export type SideRun = {
@@ -224,22 +244,37 @@ export type SideRun = {
 };
 /** Decided once, by the server, on the messages kept aside. */
 export type SideVerdict = {
+  /** Whole games compare these versions, and only the one that is kept plays them. */
+  games_decide?: boolean;
   kind: "keep" | "close" | "lost" | "alone" | "none"; pick: string | null; gaps: Record<string, Record<string, Versus>>;
   best?: string; rival?: string; close?: boolean; cheapest?: boolean; reason?: "cheapest" | "higher" | "equal" | "sound"; checks?: number; flattery?: number;
 };
 export type SideBySide = { id: string; project: string; model: string; gpu: Machine; runs: SideRun[]; left_alone: string | null; verdict: SideVerdict | null; kept: string | null };
+/** What a version won in the whole games that compare a use case made from games. `said` holds the whole sentence. */
+export type GamesPlayed = { played: false; said: string } | { played: true; said: string; won: number; original: number; of: number; certain: boolean; score: number; low: number; high: number };
+export type GameOfCase = { id: string; name: string; games: number };
 export type BenchmarkLine = {
-  kind: Variant; label: string; model: string; bytes: number | null; train_job: string; tests: Record<string, Measured>; verdicts: Record<string, Verdict>; general: number | null; general_range: [number, number] | null; general_gap: { gain: number; certain: boolean } | null; lost?: Lost | null;
+  games: GamesPlayed | null;
+  kind: Variant; label: string; model: string; bytes: number | null; train_job: string; tests: Record<string, Measured>; verdicts: Record<string, Verdict>; so_far: Record<string, string>; changed: Record<string, string>; general: number | null; general_range: [number, number] | null; general_old: boolean; general_gap: { gain: number; certain: boolean } | null; lost?: Lost | null;
+  outside?: { id: string; name: string; once: boolean; before: number; after: number; gap: { gain: number; low: number; high: number; certain: boolean }; ranges: [[number, number], [number, number]] }[];
   version?: number; pipeline_id?: string; loop?: number; gpu_usd?: number; claude_usd?: number; examples?: number; data_version?: number;
   machine?: string; training_seconds?: number; kept_step?: number; steps?: number; state?: Scoring;
   settings?: Settings; peak_memory_gb?: number | null; aside?: OnAside | null; flattered?: string;
 };
+/** The prompts of an original model that its first version still has to be compared with. */
+export type OtherPrompts = { status: "waiting" | "running" | "stopped" | "done"; reason: string; phase: string; way: string; left: string[]; ways: number; time: Span | null; stage: "aside" | "test" | ""; messages: number; chosen_on: "aside" | "test" | ""; cannot: string };
 export type Recipe = { system: string; examples: [string, string][]; forced: boolean; thinking_tokens: number };
 export type Benchmark = {
+  /** Where the use case stops an answer. */
+  answer_tokens: number;
+  /** Why the set-up that thinks isn't tried, or nothing. */
+  left_out: string;
+  others: Record<string, OtherPrompts>;
   models: { id: string; name: string }[];
   lost_with: Partial<Record<MethodId, string>>;
+  game: GameOfCase | null;
   main_metric: string; main_test: string; metrics: Record<string, string>; columns: string[]; rule: string; correction: string; judge: string; tests: TestInfo[];
-  prompts: Record<Baseline, Recipe>; general: { name: string; note: string; questions: number; guessing: number }; lines: BenchmarkLine[];
+  prompts: Record<Baseline, Recipe>; general: { name: string; note: string; questions: number; guessing: number; once: boolean; unseen: string }; lines: BenchmarkLine[];
 };
 export type GradedAnswer = {
   question: string; history: { role: string; content: string }[]; speaker?: Speaker; answer: string; finished: boolean; meaning: number | null; passed: boolean;
@@ -256,7 +291,7 @@ export type DataVersion = {
   made_by: { pipeline_id: string | null; loop: number | null; left_out: number };
 };
 export type Speaker = "user" | "tool";
-export type DataRow = { question: string; history?: { role: string; content: string }[]; speaker?: Speaker; answer: string; topic: string; language: string; approved_by: string; validation: boolean };
+export type DataRow = { question: string; history?: { role: string; content: string }[]; learned?: number[]; speaker?: Speaker; answer: string; topic: string; language: string; approved_by: string; validation: boolean };
 export type TestMessage = { prompt: string; history: { role: string; content: string }[]; speaker?: Speaker; kind: string; meaning: string; reference: string };
 export type ProjectData = {
   versions: DataVersion[]; topics: Record<string, string>;
@@ -292,7 +327,7 @@ export type TraceGroup = "usable" | "no_answer" | "repeated" | "too_long" | "unr
 /** `original` is the licence of the first publication, when it is known to differ from the one on this copy. */
 export type Licence = { name: string; short: string; line: string; link: string; care: boolean; original: string; original_link: string };
 /** Where a public dataset comes from. Empty for files of the person. */
-export type Origin = Partial<{ kind: "hub"; id: string; revision: string; licence: Licence; link: string; config: string; split: string; test_split: string }>;
+export type Origin = Partial<{ kind: "hub"; id: string; revision: string; licence: Licence; link: string; config: string; split: string; test_split: string; too_long: number; tokens: number; read: number; every: boolean }>;
 export type ColumnRole = "question" | "answer" | "choices" | "system" | "messages";
 export type ColumnsChosen = Record<ColumnRole, string> & { more: string[] };
 export type FoundDataset = { id: string; downloads: number; size: string; languages: string; licence: Licence; gated: boolean; link: string };
@@ -302,6 +337,8 @@ export type AboutDataset = FoundDataset & { problem: string; most_rows: number; 
 /** A dataset to start from, with one of its real rows. `hills` counts each type of answer. */
 export type ChosenDataset = { goal: string; dataset: string; config: string; name: string; by: string; says: string; rows: number; hills: number[]; message: string; answer: string; same: string; language: string };
 export type ChosenDatasets = { goals: string[]; read_on: string; datasets: ChosenDataset[] };
+/** The last list of what is popular on Hugging Face. `learns` is what the first rows of a dataset teach, and `why` what stops the studio from using it. */
+export type TrendingDatasets = { read_at: string; old: boolean; problem: string; datasets: { id: string; learns: string; why: string; rows: number }[] };
 /** One line of the results: a real example, or `why` the studio can't use this dataset as it is. No `hills` when nearly every answer is of one type. */
 export type DatasetLine = { dataset: string; why: string; columns: string[]; line: null | { config: string; says: string; hills: number[]; rows: number; message: string; answer: string; same: string; care: string[] } };
 /** One thing a dataset can teach. `hills` are its types of answer, `hills_are` what they stand for, and `counted` how many rows they count.
@@ -313,9 +350,28 @@ export type DatasetAnswer = {
   examples: { message: string; answer: string; type: string; mixed: boolean }[];
 };
 /** `rows` is its size, and `examples` how many are different when all of them were read. */
-export type DatasetSummary = { columns: { name: string; kind: string; first: string }[]; chosen: ColumnsChosen; rows: number; examples: number; few: boolean; stop: string; answers: DatasetAnswer[]; languages: string[]; watch: string[] };
+export type DatasetSummary = { columns: { name: string; kind: string; firsts: string[] }[]; chosen: ColumnsChosen; rows: number; examples: number; few: boolean; stop: string; answers: DatasetAnswer[]; languages: string[]; watch: string[]; selection?: DatasetSelection | null };
+/** The rows to keep: the values of some columns, the longest example (0 leaves it to the studio), and whether the reasoning is learned. */
+export type RowsKept = { keep: Record<string, string[]>; tokens: number; thoughts: boolean };
+export type WhyOut = "failed" | "yours" | "long" | "repeated" | "unusable";
+export type SelectedRow = { id: string; message: string; answer: string; thought: string; rejected: string; tokens: number; kind: WhyOut | ""; why: string; values: Record<string, string> };
+export type SelectedColumn = { name: string; judges: boolean; sure: boolean; values: { name: string; rows: number; examples: number; kept: boolean }[] };
+/** A place where the training would run. `late` is over the time that a training may take. */
+export type TrainingPlace = { gpu: Machine; seconds: number; usd: number; memory_gb: number; has_gb: number; batch: number; able: boolean; late: boolean };
+export type AdvisedTraining = TrainingPlace & { none: ""; learn: number; aside: number; test: number; other: TrainingPlace | null; model: string; method: string; passes: number; usual: number; minutes: number; rank: number; rate: number; patience: number; tokens: number; tried: boolean };
+/** What a selection keeps. Each count beside a choice is what the person would keep by making it. `main` names the column of the hills. */
+export type DatasetSelection = {
+  read: number; examples: number; tokens: number; whole: boolean; main: string; asks: string; shortened: number; answers_cut: number; answer_tokens: number;
+  limits: { tokens: number; examples: number }[]; thoughts: { kept: boolean; rows: number; without: number; with: number } | null;
+  columns: SelectedColumn[]; left_out: { why: string; kind: WhyOut; rows: number }[]; rows: SelectedRow[];
+  /** What `take` rows need: the person's amount or, until they choose one, the most that this Mac trains for free. `every` is what all the rows need, when that is more. */
+  take: number; training: Training | null; every: (Training & { rows: number }) | null;
+};
+export type Training = AdvisedTraining | { none: "few"; least: number } | { none: "long"; minutes: number };
+/** The parts of a dataset, each with what it is for or why it can't be used, and the first rows of the open one. */
+export type DatasetParts = { config: string; split: string; parts: { name: string; label: string; rows: number; says: string; why: string }[]; rows: { message: string; answer: string }[] };
 /** `summary` is null when the dataset can't be read, or when its part is still to be chosen. */
-export type DatasetPage = { about: AboutDataset; config: string; split: string; summary: DatasetSummary | null; tests: string[]; offline: boolean };
+export type DatasetPage = { about: AboutDataset; config: string; split: string; summary: DatasetSummary | null; tests: string[]; offline: boolean; already: { benchmark: string; model: string; score: number; low: number; high: number }[] };
 /** The page of what is on this Mac: a file, conversations, or a dataset just taken. `choices` are the usual ones for its use case. */
 export type OwnPage = {
   import: string; name: string; unit: "examples" | "conversations"; origin: Origin; project: string; size: number; few: boolean;
@@ -348,7 +404,7 @@ export type TraceTalk = {
   messages: { role: string; pieces: { text: string; kind?: string }[]; answer: boolean; fits: boolean }[];
 };
 export type TracePlan = {
-  answers: Record<"learn" | "aside" | "test", number>; conversations: Record<"learn" | "aside" | "test", number>; left_out: Record<string, number>; learns: { name: string; count: number }[];
+  answers: Record<"learn" | "aside" | "test", number>; cut: number; conversations: Record<"learn" | "aside" | "test", number>; left_out: Record<string, number>; learns: { name: string; count: number }[];
   newest: boolean; people_known: boolean; published: boolean; goal: string; marker: string; labels_without_a_score: number; form: "calls" | "labels" | "many_labels" | "numbers" | "text"; form_name: string; mixed: boolean; kinds: string[]; training_prompt: string; refusal: string;
 };
 
@@ -398,7 +454,7 @@ export type FixedCheck = { id: string; name: string; measures: string; questions
 /** A public benchmark that a person can add. `words` marks those that need a written answer. */
 export type OfferedCheck = {
   id: string; name: string; source: string; measures: string; scored: string; guessing: number; words: boolean; link: string; licence: string; licence_link: string;
-  questions: number; smallest_gap: number; seconds: number; measured: boolean; original_seconds: number;
+  questions: number; times: number; smallest_gap: number; seconds: number; measured: boolean; original_seconds: number; in_your_test: number;
 };
 /** What stopping early would have changed on the finished runs of this studio. */
 export type Stopping = { runs: number; rows: { patience: number; kept_best: number; saved: number }[] };
@@ -407,30 +463,40 @@ export type Forecast = {
   claude_ceiling_usd: number; claude_uses: { writing: number; checking: number; proposing: number }; refusal: string; estimates: Record<string, Estimate[]>; stopping: Stopping;
   checks: { always: FixedCheck[]; instead: string; offered: Record<string, OfferedCheck[]> };
 };
+/** The least and the most seconds that some work should take. They are the same once it was measured. */
+export type Span = { least: number; most: number };
 /** The original and its prompts, measured before any training on messages kept aside. */
 export type PromptCheck = {
   model: string; status: "none" | "waiting" | "running" | "stopped" | "done"; reason: string; phase: string; messages: number;
   /** What the first measure of this model brings to this Mac. */
   to_make: null | { download_gb: number; file_gb: number };
-  estimate: { seconds: number; measured: boolean }; cannot: string; old: boolean; simulated: boolean;
-  result: null | { messages: number; best: string; room: "room" | "little" | "unclear"; title: string; at: string; lines: { name: string; label: string; score: number; low: number; high: number; seconds: number }[] };
+  estimate: Span & { measured: boolean }; time_left: Span | null; cannot: string; old: boolean; left_out: string; simulated: boolean;
+  test: null | { name: string; questions: number; least_to_show: number | null };
+  /** What the plain prompt already finds, and why a score moved without a new measure. Empty when there is nothing to say. */
+  form: string; correction: string;
+  result: null | { messages: number; best: string; room: "room" | "little" | "unclear"; title: string; at: string; lines: { name: string; label: string; score: number; low: number; high: number; seconds: number; cut?: Cut; filled?: number | null; before_rule?: number }[] };
 };
 export type CheckRow = {
-  id: string; name: string; general: boolean; decides: boolean; questions: number; studied: number; against: "best prompt" | "original"; guessing: number;
-  before: Ranged; after: Ranged; gap: { gain: number; low: number; high: number; certain: boolean }; meaning: { tone: "good" | "bad" | "quiet"; word: string; more: string }; caution: string; key: string;
+  id: string; name: string; general: boolean; asked: "messages" | "questions" | "games"; decides: boolean; detail: boolean; questions: number; studied: number; once?: boolean; against: "best prompt" | "original"; guessing: number;
+  before: Ranged; after: Ranged; gap: { gain: number; low: number; high: number; certain: boolean }; meaning: { tone: "good" | "bad" | "quiet"; word: string; more: string }; caution: string; key: string; cut?: string;
 };
 /** Every check of one version, and those it could still take. */
 export type CheckTable = {
-  version: number; title: string; line: string; rows: CheckRow[]; general_checks: number; copied: string; note: string; instead: string; left: OfferedCheck[]; cannot: string;
+  version: number; title: string; line: string; rows: CheckRow[]; general_checks: number; copied: string; again: { wanted: string[]; said: string; seconds: number } | null; note: string; instead: string; left: OfferedCheck[]; cannot: string;
   job: { status: "waiting" | "running" | "stopped" | "done"; reason: string; phase: string; done: number; total: number; asked: string[] } | null;
 };
-type CheckAnswer = { answer: string; share: number; why: string };
+/** `given` holds the answer of each time a question with choices was asked. */
+type CheckAnswer = { answer: string; share: number; why: string; given?: string[] };
 export type CheckAnswers = { version: number; name: string; rows: { question: string; options: string[]; right: string; studied: boolean; before: CheckAnswer; after: CheckAnswer }[] };
 
 export type AgentWay = "words" | "emoji" | "tool_call" | "label";
 export type Animal = "hare" | "owl" | "hedgehog" | "bird";
 /** A model as somebody: `made` is where it comes from. `character` is empty until the person writes one for a trained version. */
-export type TalkAgent = { id: string; name: string; animal: Animal; color: string; character: string; way: AgentWay; made: string; talks: boolean; changed?: boolean; memory_gb?: number };
+export type TalkAgent = { id: string; name: string; animal: Animal; color: string; character: string; way: AgentWay; made: string; talks: boolean; changed?: boolean; memory_gb?: number; here?: boolean; place?: number };
+/** Somebody joined or left just before the message of this place. */
+export type Came = { before: number; seat: number; joined: boolean };
+/** A change of the group that is made at the next turn: somebody joins, leaves, or takes the place of another. */
+export type Asked = { number: number; joins: TalkAgent | null; leaves: string | null };
 /** `heard` is something this model really said, with what it was told. */
 export type Agent = TalkAgent & { memory_gb: number; changed: boolean; older: boolean; heard: { asked: string; answered: string } | null };
 export type TalkLimits = { fewest: number; agents: number; messages: number; all_messages: number; minutes: number; remembered: number; subject_chars: number; name_chars: number; character_chars: number };
@@ -447,6 +513,17 @@ export type ConversationState = {
   status: "waiting" | "running" | "paused" | "stopped" | "ended"; reason: string; phase: string; wanted: "" | "pause" | "stop";
   writing: { place: number; seat: number; to: number | null; answers: number | null } | null; said: number; until: number; can_go_on: boolean;
 };
-export type Conversation = { id: string; subject: string; created_at: string; agents: TalkAgent[]; state: ConversationState; messages: (TalkMessage & Steered)[]; limits: TalkLimits; colors: string[]; close_colors: [string, string][] };
+/** `agents` are by seat, with those who left. A message keeps the seat of its author for good. */
+export type Conversation = { id: string; subject: string; created_at: string; agents: TalkAgent[]; came: Came[]; asked: Asked[]; refused: { number: number; reason: string }[]; state: ConversationState; messages: (TalkMessage & Steered)[]; limits: TalkLimits; colors: string[]; close_colors: [string, string][] };
 /** A swarm from before the agents shared one thread: the same subject, several times over. */
 export type OldSwarm = { id: string; subject: string; models: string[]; created_at: string; messages: { thread: number; seat: number; text: string; finished: boolean }[] };
+
+/** What a model could be trained for. `start.now` is measured on messages kept aside, `trained` on the whole test. */
+export type Goal = {
+  id: string; name: string; says: string; test: string; questions: number; low: number; high: number; who: string; link: string; published_questions: number; epochs: number; more: [string, string][];
+  start: Omit<PromptCheck, "result"> & { now: null | { score: number; low: number; high: number; label: string; messages: number } };
+  /** Until every prompt is scored, there is no best prompt to compare with, so no gap. */
+  trained: null | { version: number; before: null; after: number; so_far: string } | { version: number; before: number; after: number; so_far: ""; gain: number; low: number; high: number; certain: boolean; chosen_on: "aside" | "test" };
+  warning: string; smallest_gain: [number, number]; training: { seconds: number; fits: boolean; examples: number; first_scores: Span; later_scores: Span; other_prompts: Span };
+};
+export type Goals = { model: string; name: string; title: string; line: string; simulated: boolean; goals: Goal[] };

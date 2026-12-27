@@ -6,7 +6,7 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { AlertDialog, Slot } from "radix-ui";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { hasWords, pieces } from "@/lib/emoji";
-import { count as countOf, percent } from "@/lib/format";
+import { count as countOf, firstTaught, percent, plural } from "@/lib/format";
 import { useCase } from "@/lib/use-case";
 
 type Children = { children?: React.ReactNode };
@@ -281,6 +281,25 @@ export function MessageCell({ history = [], speaker, children }: { history?: Tur
   );
 }
 
+type Example = { history?: Turn[]; learned?: number[]; speaker?: Speaker; answer: string };
+/** An example's message and answer. When it teaches several answers, the first one and how many. */
+export function ExampleCells({ history = [], learned = [], speaker, answer, onOpen, children }: Example & { onOpen?: () => void; children: string }) {
+  const { before, message, by, first } = firstTaught({ history, learned, speaker, answer, message: children });
+  if (learned.length === 0) return <><MessageCell history={history} speaker={speaker}>{children}</MessageCell><ReplyCell>{answer}</ReplyCell></>;
+  return (
+    <>
+      <MessageCell history={before} speaker={by}>{message}</MessageCell>
+      <Cell>{onOpen ? <button type="button" className="link" onClick={onOpen}>{plural(learned.length + 1, "answer")}</button> : <span className="quiet">{plural(learned.length + 1, "answer")}</span>} <Reply>{first}</Reply></Cell>
+    </>
+  );
+}
+
+/** A whole example, in order. The answers that it teaches are outlined. */
+export function WholeExample({ history = [], learned = [], speaker, answer, children }: Example & { children: string }) {
+  const turns = [...history.map((turn, place) => ({ ...turn, taught: learned.includes(place) })), { role: speaker ?? "user", content: children, taught: false }, { role: "assistant", content: answer, taught: true }];
+  return <div className="turns" data-whole>{turns.map((turn, index) => <div key={index} className="turn" data-by={turn.role === "assistant" ? "shop" : "customer"} data-learn={turn.taught || undefined}><span className="sr-only">{turn.role === "assistant" ? (turn.taught ? "Answer, learned" : "Answer") : turn.role === "tool" ? "Tool" : "Message"}</span><p>{turn.content}</p></div>)}</div>;
+}
+
 /** Two scores on one line, each as a dot on its 95% range. */
 export function Pair({ label, scores }: { label: string; scores: { value: number; low: number; high: number; own: boolean }[] }) {
   const at = (share: number) => `${(share * 100).toFixed(1)}%`;
@@ -336,9 +355,9 @@ export function Fold({ title, open, children }: Children & { title: string; open
 
 /** Groups of settings: one line each, with the value in words, and the settings themselves when it opens. */
 export const Groups = ({ children }: Children) => <div className="groups">{children}</div>;
-export function Group({ title, value, changed, children }: Children & { title: string; value: string; changed: boolean }) {
+export function Group({ title, value, changed, open, children }: Children & { title: string; value: string; changed: boolean; open?: boolean }) {
   return (
-    <details className="group" data-changed={changed}>
+    <details className="group" data-changed={changed} open={open}>
       <summary><span>{title}</span><span>{value}</span><ChevronRight size={14} aria-hidden /></summary>
       <div className="group-body">{children}</div>
     </details>

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { bestSoFar, type Curve, type Point } from "@/lib/curves";
 import { count, errorOf } from "@/lib/format";
+import { ticksOf, topOf } from "@/lib/scale";
 
 export type Series = { name: string; own: boolean; curve: Curve };
 type Mark = { step: number; label: string };
@@ -13,8 +14,6 @@ const NARROW = 560;
 const NARROW_RIGHT = 76;
 const LABEL_GAP = 42;
 const MAX_POINTS = 600;
-const LEAST_TOP = 1;
-const HEADROOM = 1.6;
 const HALF_LABEL = 64;
 const [ROOM_FOR_FIRST, ROOM_FOR_LAST, STOP_ROOM] = [52, 34, 58];
 
@@ -31,9 +30,6 @@ function apart(places: number[], floor: number): number[] {
   for (let index = order.length - 1, limit = floor; index >= 0; index -= 1, limit = order[index + 1]!.y - LABEL_GAP) order[index]!.y = Math.min(order[index]!.y, limit);
   return order.sort((a, b) => a.index - b.index).map((entry) => entry.y);
 }
-
-const unitOf = (top: number) => (top > 4 ? 1 : top > 2 ? 0.5 : top > 1 ? 0.25 : 0.2);
-const tickOf = (loss: number, unit: number) => (loss === 0 || unit === 1 ? String(loss) : loss.toFixed(unit === 0.25 ? 2 : 1));
 
 /** The error by step. One version shows studied and unseen examples; several show the unseen ones of each.
  *  The scale follows the unseen examples. `saved` rings the steps on disk, `end` marks where a training stopped before its last step. */
@@ -56,9 +52,7 @@ export function LossChart({ series, total, mark, saved = [], end: stopped, free,
   const shown = series.filter(({ curve }) => curve.steps.length > 0);
   const narrow = width < NARROW;
   const right = narrow ? NARROW_RIGHT : PAD.right;
-  const highest = Math.max(0, ...shown.map(({ curve }) => curve.checks[0]?.[1] ?? curve.studied[0]?.[1] ?? 0)) * HEADROOM;
-  const top = highest > 0 && highest < LEAST_TOP / 2 ? highest : Math.max(LEAST_TOP, highest);
-  const unit = top <= LEAST_TOP / 2 ? 0.1 : unitOf(top);
+  const top = topOf(shown.map(({ curve }) => curve));
   const span = Math.max(1, total - 1);
   const x = (step: number) => PAD.left + ((step - 1) / span) * (width - PAD.left - right);
   const y = (loss: number) => PAD.top + (1 - loss / top) * (height - PAD.top - PAD.bottom);
@@ -90,10 +84,10 @@ export function LossChart({ series, total, mark, saved = [], end: stopped, free,
       <svg width={width} height={height} aria-hidden>
         <text x={0} y={12}>Error{alone ? "" : " on unseen examples"}, lower is better</text>
         <clipPath id={plot}><rect x={PAD.left - 4} y={PAD.top} width={width} height={height} /></clipPath>
-        {Array.from({ length: Math.floor(top / unit + 0.001) + 1 }, (_, index) => index * unit).map((loss) => (
-          <g key={loss}><line x1={PAD.left} x2={stop ?? width - right} y1={y(loss)} y2={y(loss)} /><text x={0} y={y(loss) + 4}>{tickOf(loss, unit)}</text></g>
+        {ticksOf(top).map((loss) => (
+          <g key={loss}><line x1={PAD.left} x2={stop ?? width - right} y1={y(Number(loss))} y2={y(Number(loss))} /><text x={0} y={y(Number(loss)) + 4}>{loss}</text></g>
         ))}
-        {(!labelled || labelled - HALF_LABEL > PAD.left + ROOM_FOR_FIRST) && <text x={PAD.left} y={height - 4}>Step 1</text>}
+        {(!labelled || labelled - HALF_LABEL > PAD.left + ROOM_FOR_FIRST) && (!roomToStop || stop - HALF_LABEL > PAD.left + ROOM_FOR_FIRST) && <text x={PAD.left} y={height - 4}>Step 1</text>}
         {(stop === undefined || x(total) - stop > STOP_ROOM) && (!labelled || labelled + HALF_LABEL < width - right - ROOM_FOR_LAST) && <text x={width - right} y={height - 4} textAnchor="end">{count(total)}</text>}
         {stop !== undefined && (
           <g className="stopped">

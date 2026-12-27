@@ -75,15 +75,21 @@ const REASONS: Record<string, string> = {
 };
 
 const refusedIn = (message: Steered) => message.refused.filter((one) => one.why !== "nothing");
-/** How many times a message was written before one was kept, that one included. */
-export const triesOf = (message: Steered) => refusedIn(message).length + 1;
+/** What the closed message says of its tries: how many its own agent needed, or who gave up before it. */
+export function triesOf(message: Pick<TalkMessage, "seat"> & Steered, agents: Pick<TalkAgent, "name">[]): string {
+  const seats = refusedIn(message).map((one) => one.seat);
+  const own = seats.filter((seat) => seat === message.seat).length;
+  if (own > 0) return `${own + 1} tries`;
+  const others = [...new Set(seats)].map((seat) => agents[seat]!.name);
+  return others.length > 0 ? `${others.join(" and ")} gave up` : "";
+}
 
 /** Everything that the studio did to a message before it was shown, in sentences. */
 export function steeringOf(message: TalkMessage & Steered, agents: TalkAgent[]): { told: string; turn: string; refused: { text: string; why: string }[] } {
   const agent = agents[message.seat]!;
   const { name } = agent;
   const turn = {
-    named: `${name} had just been named, so ${name} spoke next.`, "left out": `${name} hadn't spoken for a while, so it was ${name}'s turn.`,
+    named: `${name} had just been named, so ${name} spoke next.`, "left out": `${name} hadn't spoken for a while, so it was ${name}'s turn.`, new: `${name} had just joined, so ${name} spoke next.`,
     waited: `The studio drew ${name}, with better odds for whoever had waited longest.`, opens: `The studio drew ${name} to open.`,
   }[message.chosen] ?? "";
   const first = message.note === "ask" ? " It also wrote the first word, the name." : "";
@@ -92,30 +98,12 @@ export function steeringOf(message: TalkMessage & Steered, agents: TalkAgent[]):
   return { told, turn, refused };
 }
 
-type Palette = { colors: string[]; close_colors: [string, string][] };
-/** A group where nobody looks like somebody else: no color twice, and no two close ones on the same animal. Each
- *  keeps its own color when that leaves one for the others. */
-export function apart<Worn extends { animal: string; color: string }>(group: Worn[], { colors, close_colors }: Palette): Worn[] {
-  const close = (one: string, two: string) => close_colors.some((pair) => pair.includes(one) && pair.includes(two));
-  const settle = (settled: Worn[]): Worn[] | null => {
-    const agent = group[settled.length];
-    if (!agent) return settled;
-    for (const color of new Set([agent.color, ...colors])) {
-      if (settled.some((other) => other.color === color || (other.animal === agent.animal && close(other.color, color)))) continue;
-      const found = settle([...settled, color === agent.color ? agent : { ...agent, color }]);
-      if (found) return found;
-    }
-    return null;
-  };
-  return settle([]) ?? group;
-}
-
 /** What to say about a group before it starts. It never forbids one that is only silent. */
 export function aboutGroup(group: Pick<TalkAgent, "way" | "memory_gb">[], limits: TalkLimits, freeGb: number | null): { text: string; stops: boolean } {
   if (group.length < limits.fewest) return { text: group.length ? "Choose one more." : "Choose at least two.", stops: true };
   const needed = group.reduce((sum, agent) => sum + (agent.memory_gb ?? 0), 0);
-  if (freeGb !== null && needed > freeGb) return { text: `Together they need ${needed.toFixed(1)} GB of memory and this Mac has ${freeGb.toFixed(1)} GB free. Choose fewer or smaller agents, or close other apps.`, stops: true };
+  if (freeGb !== null && needed > freeGb) return { text: `Together they need ${needed.toFixed(1)} GB of memory and this Mac has ${freeGb.toFixed(1)} GB free. Take one out.`, stops: true };
   const ways = new Set(group.map((agent) => agent.way));
   if (!ways.has("words")) return { text: `Nobody here uses words. Expect ${ways.size > 1 ? "emoji and actions" : ways.has("emoji") ? "only emoji" : ways.has("label") ? "only labels" : "only actions"}, not a discussion.`, stops: false };
-  return { text: "", stops: false };
+  return { text: `On this Mac, free. They stop after ${limits.messages} messages, and you can let them go on.`, stops: false };
 }

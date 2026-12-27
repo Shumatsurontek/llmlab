@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -8,17 +9,22 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+from studio.api import create_app
 from studio.config import SIMULATED_FOLDER, TRAINER_VARIABLE, Paths
-from studio.db import initialise, session
+from studio.db import dumps, initialise, session
 from studio.settings import STARTING_SETTINGS
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE, FakeTrainer
 
-from studio import engine
+from studio import best_prompt, engine, measure, other_prompts
 from studio.projects import load_project
 
 PROJECTS = Path(__file__).parents[2] / "projects"
 MODEL = "LiquidAI/LFM3-1.7B"
 SONNET = "claude-sonnet-5-6"
+ORIGIN = "http://127.0.0.1:4600"
+MOST_JOBS = 20
+MOST_POLLS = 500
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +51,12 @@ def every_simulated_version_gets_a_proposal(monkeypatch):
 
 
 @pytest.fixture
+def one_token_a_word(monkeypatch):
+    """The same count on every Mac, whether the tokenizers of the models are there or not."""
+    monkeypatch.setattr("studio.traces.lengths.count", lambda texts, _: [len(text.split()) for text in texts])
+
+
+@pytest.fixture
 def paths(tmp_path) -> Paths:
     home = tmp_path / "home" / SIMULATED_FOLDER
     home.mkdir(parents=True)
@@ -61,6 +73,14 @@ def connection(paths):
 @pytest.fixture
 def trainer(paths) -> FakeTrainer:
     return FakeTrainer(paths.home)
+
+
+@pytest.fixture
+def client(paths, trainer):
+    """The studio's page, without the worker: a test does the work itself, when it wants."""
+    app = create_app(paths, trainer, None, with_worker=False)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
+        yield opened
 
 
 @pytest.fixture
@@ -130,6 +150,69 @@ class Studio:
         assert self.advance(pipeline_id) == "waiting"
         self.approve_price(pipeline_id)
         return pipeline_id
+
+    def choose_prompt(self, best="examples", fast="examples", *, model: str = MODEL, project=None) -> None:
+        """A choice made on messages kept aside, without the messages: most tests aren't about it."""
+        project = project or self.project
+        scores = {best: 0.6, fast: 0.6 if best == fast else 0.5}
+        lines = [
+            {
+                **{"name": name, "label": measure.label(project, name), "score": scores.get(name, 0.3)},
+                **{"low": 0.2, "high": 0.7, "seconds": 1.0},
+            }
+            for name in measure.baselines(project, model)
+        ]
+        prompts = best_prompt.prompts_digest(project, model)
+        best_prompt.save(
+            self.connection,
+            project,
+            model,
+            **{"made": "chosen", "prompts": prompts, "count": 200, "lines": lines, "seconds": 5.0},
+        )
+
+    def score_every_prompt(self) -> None:
+        """What the worker does after a first run, until the version meets the best prompt."""
+        for row in self.connection.execute("SELECT project, model FROM other_prompts").fetchall():
+            project = load_project(self.paths.holding(row["project"]), row["project"])
+            if best_prompt.chosen(self.connection, project, row["model"]) is None:
+                self.choose_prompt(model=row["model"], project=project)
+        for _ in range(MOST_JOBS):
+            if other_prompts.next_asked(self.connection) is None:
+                return
+            engine._work_once(self.paths, self.trainer)
+        raise AssertionError("the other prompts never end")
+
+    def play(self, job) -> dict:
+        call = self.trainer.submit(job)
+        for _ in range(MOST_POLLS):
+            update = self.trainer.poll(job, call, 0)
+            if update.state not in ("starting", "running"):
+                assert update.state == "succeeded", update.error
+                return update.result
+            time.sleep(0.02)
+        raise AssertionError("the simulated job never ends")
+
+    def as_before_the_choice(self, pipeline_id: str, loop: int = 1) -> dict:
+        """The same run as an earlier studio left it: every prompt on the tests, the best one chosen there."""
+        model = self.pipeline(pipeline_id)["config"]["model"]
+        for name in measure.baselines(self.project, model):
+            tasks = other_prompts._tasks(self.connection, self.project, model, name)
+            if tasks:
+                job = other_prompts._job(self.paths, self.trainer, self.project, model, tasks)
+                result = self.play(job)
+                other_prompts._keep(self.connection, self.trainer, self.project, model, name, result)
+        scored = [self.step(pipeline_id, "score", one)["outputs"] for one in range(1, loop + 1)]
+        told = measure.comparison(
+            self.connection, self.paths.projects, self.project, scored, chosen={"on": measure.ON_TEST}
+        )
+        for test in told["tests"]:
+            assert test.pop("chosen_on") == measure.ON_TEST
+        self.connection.execute(
+            "UPDATE steps SET outputs = ? WHERE pipeline_id = ? AND loop = ? AND name = 'compare'",
+            (dumps(told), pipeline_id, loop),
+        )
+        self.connection.execute("DELETE FROM other_prompts")
+        return json.loads(dumps(told))
 
     def pipeline(self, pipeline_id: str) -> dict:
         return engine.get(self.connection, pipeline_id)

@@ -33,8 +33,9 @@ from studio.limits import (
     MAX_DRAFTS,
     MAX_QUESTION_CHARS,
 )
+from studio.pipeline.context import CONFIG_DIR_SETTING
+from studio.pipeline.jobs import no_room
 from studio.settings import STARTING_SETTINGS
-from studio.steps import CONFIG_DIR_SETTING, no_room
 from studio.traces.usecase import kind_of_answer
 from studio.writer import WRITERS, calls_needed
 

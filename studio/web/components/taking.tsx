@@ -5,9 +5,9 @@ import { Button } from "@/components/kit";
 import { Messages } from "@/components/page";
 import { get, messageOf, post, postLast } from "@/lib/api";
 import { count } from "@/lib/format";
-import type { ColumnsChosen, TraceReport } from "@/lib/types";
+import type { ColumnsChosen, RowsKept, TraceReport } from "@/lib/types";
 
-export type Asked = { dataset: string; config: string; split: string; chosen: ColumnsChosen; rows: number; labels: string[] | null };
+export type Asked = { dataset: string; config: string; split: string; chosen: ColumnsChosen; rows: number; labels: string[] | null; chosen_rows: RowsKept | null };
 type Far = { done: number; of: number };
 const LOOK_MS = 600;
 export const READING = "Reading the examples";

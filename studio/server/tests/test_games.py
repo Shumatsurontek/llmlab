@@ -9,14 +9,11 @@ from hashlib import sha256
 
 import pytest
 from conftest import PROJECTS
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.errors import Refused
 from studio.games import desk, rules, worlds
 
-from studio.projects import WHOLE_GAMES, list_projects, load_project
+from studio.projects import ONLY_A_GAME, list_projects, load_project
 
-ORIGIN = "http://127.0.0.1:4600"
 GAME = "crafting"
 BOOK = {
     "gear": {"makes": 1, "from": {"plate": 2, "ore": 1}},
@@ -120,6 +117,25 @@ def test_no_game_to_learn_from_shares_a_name_with_the_tests():
     assert not learned & (tested | set(example.book))
 
 
+def test_the_training_done_by_the_studio_is_counted_from_its_saved_games(paths):
+    told = desk.result(paths, GAME)["through"]
+    won = {side: (score["won"], score["of"]) for side, score in told["scores"].items()}
+    assert won == {"original": (5, 60), "trained": (46, 60), "outside": (55, 60)}
+    assert (told["against_original"]["better"], told["against_original"]["worse"]) == (42, 1)
+    behind = told["against_outside"]
+    assert (behind["better"], behind["worse"], behind["certain"]) == (2, 11, True)
+    assert (told["deepest"]["depth"], told["deepest"]["won"], told["deepest"]["of"]) == (4, 6, 15)
+    assert told["scores"]["trained"]["won"] >= told["needed"], "the bar was set before the training"
+
+
+def test_a_missing_game_of_the_studio_s_training_is_never_counted_as_lost(tmp_path):
+    shutil.copytree(PROJECTS / GAME, tmp_path / GAME)
+    saved = tmp_path / GAME / desk.THROUGH / "trained.jsonl"
+    saved.write_text("\n".join(saved.read_text().splitlines()[1:]) + "\n")
+    with pytest.raises(AssertionError, match="every game once"):
+        desk.through_the_studio(tmp_path, GAME)
+
+
 def test_the_results_are_counted_from_the_saved_games(paths):
     result = desk.result(paths, GAME)
     assert (result["games"], result["scores"]["original"]["won"], result["scores"]["trained"]["won"]) == (
@@ -214,25 +230,23 @@ def test_without_its_file_there_is_nothing_to_add_or_delete(waiting):
 
 def test_a_game_is_not_a_use_case_to_train(paths):
     assert GAME not in {project.id for project in list_projects(paths.projects)}
-    with pytest.raises(Refused, match="can't train on whole games yet"):
+    with pytest.raises(Refused, match="Make a use case from its games"):
         load_project(paths.holding(GAME), GAME)
 
 
-def test_the_pages_read_the_game_and_every_other_address_refuses_it(paths, trainer, monkeypatch, tmp_path):
+def test_the_pages_read_the_game_and_every_other_address_refuses_it(client, monkeypatch, tmp_path):
     monkeypatch.setattr(desk, "outside_file", lambda *_: tmp_path / "none.gguf")
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as page:
-        assert [game["id"] for game in page.get("/api/studio").json()["games"]] == [GAME]
-        result = page.get(f"/api/games/{GAME}").json()
-        one = page.get(f"/api/games/{GAME}/tests/{result['first']['lost']}").json()
-        assert one["trained"]["won"] is False and one["items"][0]["make"] > 0
-        page_of = page.get(f"/api/games/{GAME}/training", params={"depth": 4, "page": 14}).json()
-        assert page_of["pages"] == 15 and len(page_of["games"]) == 50
-        assert page.get(f"/api/games/{GAME}/training/2999").json()["trained"]["won"]
-        for wrong in ("tests/none", "training/3000", "training/-1", "training?page=99"):
-            assert page.get(f"/api/games/{GAME}/{wrong}").status_code == 400
-        assert page.get("/api/games/emoji").status_code == 400
-        assert page.post(f"/api/games/{GAME}/version", json={}).status_code == 409
-        for path in ("benchmark", "models", "data", "talk"):
-            refused = page.get(f"/api/projects/{GAME}/{path}")
-            assert refused.status_code == 409 and refused.json()["error"] == WHOLE_GAMES
+    assert [game["id"] for game in client.get("/api/studio").json()["games"]] == [GAME]
+    result = client.get(f"/api/games/{GAME}").json()
+    one = client.get(f"/api/games/{GAME}/tests/{result['first']['lost']}").json()
+    assert one["trained"]["won"] is False and one["items"][0]["make"] > 0
+    page_of = client.get(f"/api/games/{GAME}/training", params={"depth": 4, "page": 14}).json()
+    assert page_of["pages"] == 15 and len(page_of["games"]) == 50
+    assert client.get(f"/api/games/{GAME}/training/2999").json()["trained"]["won"]
+    for wrong in ("tests/none", "training/3000", "training/-1", "training?page=99"):
+        assert client.get(f"/api/games/{GAME}/{wrong}").status_code == 400
+    assert client.get("/api/games/emoji").status_code == 400
+    assert client.post(f"/api/games/{GAME}/version", json={}).status_code == 409
+    for path in ("benchmark", "models", "data", "talk"):
+        refused = client.get(f"/api/projects/{GAME}/{path}")
+        assert refused.status_code == 409 and refused.json()["error"] == ONLY_A_GAME

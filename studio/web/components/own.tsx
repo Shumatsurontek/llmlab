@@ -104,7 +104,7 @@ function Ready({ page, report, even }: { page: OwnPage; report: TraceReport; eve
       const { project } = await post<{ project: string }>(`/traces/${id}/use-case`, { ...choices, even, name: naming.name, goal: plan.goal, training_prompt: plan.training_prompt });
       await reload();
       choose(project);
-      router.push("/data/");
+      router.push("/new/");
     } catch (problem) {
       setFailed(messageOf(problem));
       setBusy(false);
@@ -117,6 +117,7 @@ function Ready({ page, report, even }: { page: OwnPage; report: TraceReport; eve
       <div className="shares" aria-hidden>{SHARES.map(([kind]) => <i key={kind} data-k={kind} style={{ flex: shares[kind] }} />)}</div>
       <dl className="share-list">
         {SHARES.map(([kind, name]) => <div key={kind}><dt><i data-k={kind} />{name}</dt><dd className="num">{count(shares[kind])}</dd></div>)}
+        {plan.cut > 0 && <div className="left"><dt>Too long to read whole. The model learns the start, up to a whole answer</dt><dd className="num">{count(plan.cut)}</dd></div>}
         {left.length > 0 && <div className="left"><dt>Left out: {joined(left)}</dt><dd className="num">{count(left.reduce((sum, part) => sum + part.count, 0))}</dd></div>}
       </dl>
       {failed && <Notice tone="error">{failed}</Notice>}

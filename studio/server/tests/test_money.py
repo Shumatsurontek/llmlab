@@ -11,8 +11,8 @@ from studio.limits import (
     SCALEDOWN_SECONDS,
     STARTUP_MAX_SECONDS,
 )
+from studio.pipeline.writing import claude_ceiling
 from studio.settings import STARTING_SETTINGS
-from studio.steps import claude_ceiling
 
 from studio import catalogue, engine, estimate, gpu_job, ledger
 
@@ -67,7 +67,8 @@ def test_the_worst_price_covers_startup_the_time_limit_and_shutdown(connection):
         model=catalogue.DEFAULT_MODEL,
         settings=STARTING_SETTINGS.model_copy(update={"gpu": "L4"}),
         rows=[{"question": "Hello there", "answer": "👋"}] * 200,
-        scoring_seconds=300,
+        system="",
+        scoring=estimate.Span.exactly(300),
     )
     train = plan["jobs"][0]
     rented = STARTING_SETTINGS.model_copy(update={"gpu": "L4"})

@@ -6,8 +6,6 @@ from dataclasses import replace
 
 import pytest
 from conftest import wait_until
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.errors import Refused
 from studio.memory import available_gb
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE
@@ -294,15 +292,10 @@ def test_memory_is_read_before_a_measure(monkeypatch, studio, trained):
     assert inside._no_memory(4) == ""
 
 
-def test_the_page_can_ask_read_and_stop(paths, trainer, studio, trained):
-    with TestClient(
-        create_app(paths, trainer, None, with_worker=False),
-        base_url="http://127.0.0.1:4600",
-        headers={"origin": "http://127.0.0.1:4600"},
-    ) as page:
-        path = f"/api/pipelines/{trained}/loops/1/inside"
-        assert page.get(path).json()["status"] == "none"
-        assert page.post(path, json={}).json()["status"] == "waiting"
-        assert page.post(path, json={}).status_code == 409
-        assert page.post(f"{path}/stop", json={}).json()["status"] == "none"
-        assert page.get(f"/api/pipelines/{trained}/loops/9/inside").status_code == 400
+def test_the_page_can_ask_read_and_stop(client, studio, trained):
+    path = f"/api/pipelines/{trained}/loops/1/inside"
+    assert client.get(path).json()["status"] == "none"
+    assert client.post(path, json={}).json()["status"] == "waiting"
+    assert client.post(path, json={}).status_code == 409
+    assert client.post(f"{path}/stop", json={}).json()["status"] == "none"
+    assert client.get(f"/api/pipelines/{trained}/loops/9/inside").status_code == 400

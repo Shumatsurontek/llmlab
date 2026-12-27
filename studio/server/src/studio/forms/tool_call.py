@@ -221,9 +221,12 @@ def build(options: dict) -> dict:
         named = options["same_call_is_a_copy"] and _read(reference, tools)[0]["arguments"]
         return bool(named) and settled(reference, answer)
 
+    def content(row: dict) -> bool:
+        return row["finished"] and _content(_read(row["reference"], tools)[0], row["answer"], tools)
+
     def score(rows: list[dict]) -> dict:
         assert rows, "a score needs at least one answer"
-        verdicts, valid, content, right_tool, right_values = [], 0, 0, 0, 0.0
+        verdicts, valid, right_tool, right_values = [], 0, 0, 0.0
         for row in rows:
             right, broken = _read(row["reference"], tools)
             assert right is not None, f"the right answer is not a valid call: {broken}"
@@ -231,7 +234,6 @@ def build(options: dict) -> dict:
             found = [why] if given is None else _differences(right, given)
             if not row["finished"]:
                 found = ["Cut by the length limit", *found]
-            content += row["finished"] and _content(right, row["answer"], tools)
             if given is not None:
                 valid += 1
                 if given["tool"] == right["tool"]:
@@ -244,7 +246,7 @@ def build(options: dict) -> dict:
             "metrics": {
                 "success": sum(verdict["share"] for verdict in verdicts) / len(rows),
                 "valid": valid / len(rows),
-                "right_content": content / len(rows),
+                "right_content": sum(map(content, rows)) / len(rows),
                 "right_tool": right_tool / len(rows),
                 "right_values": right_values / len(rows),
             },
@@ -274,6 +276,7 @@ def build(options: dict) -> dict:
         "notices": notices,
         "shown": str.strip,
         "score": score,
+        "content": content,
         "settled": settled,
         "same_request": same_request,
     }

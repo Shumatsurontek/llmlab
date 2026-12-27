@@ -11,6 +11,8 @@ What the studio contains or installs that others made.
 | [MMLU](https://huggingface.co/datasets/cais/mmlu), Hendrycks et al., 2021, © Dan Hendrycks | `projects/checks/mmlu*.jsonl`: a selection of its test questions, in another file format | [MIT](projects/checks/MIT-LICENSES.txt) |
 | [IFEval](https://huggingface.co/datasets/google/IFEval), Zhou et al., 2023, Google | `projects/checks/ifeval.jsonl`: a selection of its requests, in another file format. The code that checks them is ours | [Apache 2.0](projects/checks/APACHE-LICENSE-2.0.txt) |
 | [TextCraft-Synth](https://huggingface.co/datasets/apurvaga/textcraft-synth), 2025, © Apurva Gandhi | `projects/crafting/recipes.json` and `tasks.jsonl`: its recipes and 73 of its tasks, in another file format. The code that plays them is ours | [MIT](projects/crafting/MIT-LICENSE.txt) |
+| [Spider](https://huggingface.co/datasets/EuricoGVP/spider_sql_complete), Yu et al., 2018 | `projects/sql/`: 4,000 of its questions to learn from, 972 to test, and 165 small databases, in another file format. `make.py` says how they were made | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which these files keep |
+| [MASSIVE](https://huggingface.co/datasets/AmazonScience/massive), FitzGerald et al., 2022, Amazon | `projects/french-requests/`: 4,000 of its French requests to learn from and 1,000 to test, in another file format. `make.py` says how they were made | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | Instrument Sans and Geist Mono | Installed by `pnpm`, not in this repository | SIL Open Font License 1.1 |
 | Lucide icons | Installed by `pnpm`, not in this repository | ISC |
 | llama.cpp converter | Fetched when a model file is made | MIT |
@@ -34,8 +36,8 @@ Gretel row are made up by its authors.
 - [CoEdIT](https://huggingface.co/datasets/grammarly/coedit), Grammarly: Apache 2.0
 - [Synthetic text to SQL](https://huggingface.co/datasets/gretelai/synthetic_text_to_sql), Gretel: Apache 2.0
 
-Apart from these rows and these selections of questions and games, no dataset is copied here. Those you import stay on your Mac, under the licence
-that the page shows before the import.
+Apart from these rows and these selections of questions and games, no dataset is copied here. Those you import stay on your Mac, under
+their own licence: read it on their page at Hugging Face before you take rows.
 
 Tool calls after a tool result were tried on real conversations from
 [Taskmaster-3](https://github.com/google-research-datasets/Taskmaster/tree/master/TM-3-2020), by Bill Byrne, Karthik

@@ -6,8 +6,6 @@ from dataclasses import replace
 
 import pytest
 from conftest import wait_until
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.errors import Refused, StudioError
 from studio.limits import ACTIVATIONS_CHARS, ACTIVATIONS_TYPED
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE
@@ -351,23 +349,18 @@ def test_the_message_is_found_in_the_whole_text_and_not_in_the_instruction():
     assert message_at(offsets, text, "cat") == (3, 3)
 
 
-def test_the_page_can_ask_read_and_stop(paths, trainer, studio, trained):
-    with TestClient(
-        create_app(paths, trainer, None, with_worker=False),
-        base_url="http://127.0.0.1:4600",
-        headers={"origin": "http://127.0.0.1:4600"},
-    ) as page:
-        path = f"/api/pipelines/{trained}/loops/1/activations"
-        assert page.get(path).json()["status"] == "none"
-        assert page.post(path, json={"message": "My cat"}).json()["status"] == "waiting"
-        assert page.post(path, json={"message": ""}).status_code == 409
-        assert page.post(f"{path}/stop", json={}).json()["status"] == "stopped"
-        assert page.post(path, json={"message": ""}).json()["status"] == "waiting"
-        work(studio)
-        entry = page.get(path).json()["messages"][0]
-        assert page.get(f"{path}/{entry['id']}").json()["question"] == entry["question"]
-        assert page.get(f"{path}/..%2Findex").status_code in (400, 404)
-        assert page.get(f"{path}/index").status_code == 400
+def test_the_page_can_ask_read_and_stop(client, studio, trained):
+    path = f"/api/pipelines/{trained}/loops/1/activations"
+    assert client.get(path).json()["status"] == "none"
+    assert client.post(path, json={"message": "My cat"}).json()["status"] == "waiting"
+    assert client.post(path, json={"message": ""}).status_code == 409
+    assert client.post(f"{path}/stop", json={}).json()["status"] == "stopped"
+    assert client.post(path, json={"message": ""}).json()["status"] == "waiting"
+    work(studio)
+    entry = client.get(path).json()["messages"][0]
+    assert client.get(f"{path}/{entry['id']}").json()["question"] == entry["question"]
+    assert client.get(f"{path}/..%2Findex").status_code in (400, 404)
+    assert client.get(f"{path}/index").status_code == 400
 
 
 def test_a_measure_saved_before_the_pieces_were_counted_still_tells_them(studio, trained):

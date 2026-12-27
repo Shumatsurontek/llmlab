@@ -26,6 +26,7 @@ def scored(studio, project):
     """A finished run as the first rule left it: the judge accepted a wrong number of the trained model."""
     pipeline_id = studio.to_training()
     studio.advance(pipeline_id)
+    studio.as_before_the_choice(pipeline_id)
     connection = studio.connection
     test = next(test for test in project.tests if test.id == project.main_test)
     number = next(i for i, row in enumerate(test.rows) if row["reference"] == "7️⃣")

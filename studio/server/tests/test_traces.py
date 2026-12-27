@@ -3,27 +3,26 @@
 import json
 import re
 import stat
-from collections import Counter
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
 import made_up
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.catalogue import DEFAULT_MODEL
 from studio.db import initialise, session
 from studio.errors import Refused, StudioError
+from studio.pilot import PILOTS
+from studio.pipeline.figures import by_kind
+from studio.reader import READERS
 from studio.settings import STARTING_SETTINGS
 from studio.traces import drops, names, share, usecase
 from studio.traces.conversation import Conversation, Message
 from studio.traces.formats import NotWhole, read_file
 from studio.traces.privacy import mask
 
-from studio import engine, estimate, examples, forms, library, measure, saphira, steps, tools
+from studio import engine, estimate, examples, forms, library, measure, saphira, tools
 from studio.projects import load_project
 
-ORIGIN = "http://127.0.0.1:4600"
 CHOICES = {"rated": "good_or_unrated", "answers": "every", "test": 60, "kind": "calls"}
 
 
@@ -46,13 +45,6 @@ def dropped(tmp_path, paths, connection):
         return drops.add_file(connection, paths, path, "dropped.jsonl", **given)
 
     return drop
-
-
-@pytest.fixture
-def client(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
-        yield opened
 
 
 def send(client, text, name="a.jsonl", **params):
@@ -315,11 +307,11 @@ def test_a_use_case_made_from_traces_goes_to_its_scores_and_nothing_leaves(dropp
         raise AssertionError("nothing from a trace is given to a model of another company")
 
     for name in ("review", "guess"):
-        monkeypatch.setattr(steps.READERS["stand-in"], name, never)
+        monkeypatch.setattr(READERS["stand-in"], name, never)
     seen = []
-    told = steps.PILOTS["stand-in"].propose
+    told = PILOTS["stand-in"].propose
     monkeypatch.setattr(
-        type(steps.PILOTS["stand-in"]),
+        type(PILOTS["stand-in"]),
         "propose",
         lambda _, given, **k: (seen.append(given), told(given, **k))[1],
     )
@@ -375,8 +367,9 @@ def test_a_call_that_follows_the_result_of_a_tool_is_learned_and_tested(dropped,
     studio.approve_price(pipeline_id)
     assert studio.advance(pipeline_id) == "done", studio.pipeline(pipeline_id)["reason"]
     train = examples.frozen(studio.paths.run_dir(pipeline_id, 1), "train")
-    said = Counter(row.get("speaker", "user") for row in train)
-    assert said["user"] and said["tool"], said
+    assert all(row["learned"] == [1] and row["speaker"] == "tool" for row in train), (
+        "one example teaches the first call and the one after the result"
+    )
     data = library.data_version(studio.connection, project, 1)
     assert any(row.get("speaker") == "tool" for row in data["rows"]), "the page can say who spoke"
 
@@ -389,21 +382,31 @@ def test_long_conversations_get_the_long_recipe_and_an_honest_time(dropped, stud
     settings = STARTING_SETTINGS.model_copy(update={"gpu": "mac"})
     guess = [
         estimate.plan(
-            {"train": [], "export": []}, model=DEFAULT_MODEL, settings=settings, rows=r, scoring_seconds=0
+            {"train": [], "export": []},
+            model=DEFAULT_MODEL,
+            settings=settings,
+            rows=r,
+            system="",
+            scoring=estimate.NO_TIME,
         )
         for r in rows
     ]
     assert guess[1]["tokens_per_step"] > 1.7 * guess[0]["tokens_per_step"], "what came before counts"
     before = {"model": DEFAULT_MODEL, "settings": settings.model_dump()}
     ran = {"tokens_per_step": guess[0]["tokens_per_step"], "seconds_per_step": 1.0, "peak_memory_gb": 9.0}
-    ran |= {"job_seconds": 100.0, "training_seconds": 80.0}
+    ran |= {
+        "job_seconds": 100.0,
+        "training_seconds": 80.0,
+        "readings_per_step": guess[0]["readings_per_step"],
+    }
     known = [
         estimate.plan(
             {"train": [(before, ran)], "export": []},
             model=DEFAULT_MODEL,
             settings=settings,
             rows=r,
-            scoring_seconds=0,
+            system="",
+            scoring=estimate.NO_TIME,
         )
         for r in rows
     ]
@@ -580,14 +583,15 @@ def test_an_older_database_keeps_its_examples(tmp_path):
     with session(path) as old:
         old.execute(
             """INSERT INTO examples VALUES (NULL, 'emoji', 'b', 'import', 'Hello', '👋', '', '', 'approved',
-               'person', '[]', '', '', 1, '', 'clear', 0, '', '[]', '', 'user')"""
+               'person', '[]', '', '', 1, '', 'clear', 0, '', '[]', '', 'user', '[]')"""
         )
-        for column in ("history", "conversation", "speaker"):
+        for column in ("history", "conversation", "speaker", "learned"):
             old.execute(f"ALTER TABLE examples DROP COLUMN {column}")
     initialise(path)
     with session(path) as again:
         (row,) = examples.pool(again, "emoji", writer="claude", status="approved")
     assert (row["question"], row["history"], row["conversation"], row["speaker"]) == ("Hello", [], "", "user")
+    assert row["learned"] == [], "an example from before teaches its answer only"
 
 
 def test_saphira_looks_at_an_import_by_its_counts_only(dropped, studio):
@@ -668,7 +672,7 @@ def test_the_counts_by_tool_name_only_what_the_goal_already_says(studio):
         {"topic": topic, "share": share, "question": "a secret message"}
         for topic, share in [("find_order", 1.0)] * 30 + [("check_stock", 0.0)] * 30 + [("ask_someone", 1.0)]
     ]
-    said = steps.by_kind(goal, answers)
+    said = by_kind(goal, answers)
     assert said["score_by_type"]["find_order"]["score"] == 100 and len(said["score_by_type"]) == 3
     assert said["surely_weak_types"] and said["surely_weak_types"][0].startswith("another kind")
     assert not any(word in json.dumps(said) for word in ("check_stock", "ask_someone", "secret"))
@@ -685,7 +689,8 @@ def test_the_memory_of_long_texts_is_not_guessed_from_short_ones():
     usual = STARTING_SETTINGS.model_copy(update={"gpu": "mac", "batch_size": 16})
     asked = {"model": DEFAULT_MODEL, "settings": usual}
     short, long = (
-        estimate.memory({"train": [], "export": []}, **asked, tokens_per_step=16 * tokens)[0]
-        for tokens in (90, 700)
+        estimate.memory({"train": [], "export": []}, **asked, tokens_per_step=16 * tokens, longest=tokens)[0]
+        for tokens in (90, 1024)
     )
-    assert short < 12 and 20 < long < 26, "a real training on long texts used 21.9 GB"
+    assert 12.2 <= short < 14, "8 texts of 183 tokens at once, about as many as 16 of 90, really used 12.2 GB"
+    assert 21.9 <= long < 26, "a real training with texts of up to 1,024 tokens, 16 at a time, used 21.9 GB"

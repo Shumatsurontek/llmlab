@@ -38,11 +38,12 @@ async function landscape(scene: Landscape): Promise<{ painting: HTMLCanvasElemen
 }
 
 /** Draws the counts in a canvas that keeps its size from the styles. `slow` uncovers a new painting from the left. */
-function usePainting(values: number[], seed: number, small: boolean, slow: boolean, names?: string[]) {
+function usePainting(values: number[], seed: number, small: boolean, slow: boolean, names?: string[], whole?: number[]) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useLook();
   const [size, setSize] = useState("");
   const counts = values.join();
+  const parts = whole?.join() ?? "";
   const blues = names?.map((name) => Number(isBlue(name))).join("") ?? "";
   useEffect(() => {
     const target = canvas.current;
@@ -58,7 +59,7 @@ function usePainting(values: number[], seed: number, small: boolean, slow: boole
     if (!canvas.current || !look || !counts || !width || !height) return;
     let [current, frame] = [true, 0];
     const scale = small ? SCALES.small : width < PHONE ? SCALES.phone : SCALES.wide;
-    void landscape({ values: counts.split(",").map(Number), ...(blues && { blue: [...blues].map((one) => one === "1") }), width, height, look, scale, seed, ratio }).then(({ painting, fresh }) => {
+    void landscape({ values: counts.split(",").map(Number), ...(parts && { whole: parts.split(",").map(Number) }), ...(blues && { blue: [...blues].map((one) => one === "1") }), width, height, look, scale, seed, ratio }).then(({ painting, fresh }) => {
       if (!current || !canvas.current) return;
       const still = !slow || !fresh || matchMedia("(prefers-reduced-motion: reduce)").matches;
       const began = performance.now();
@@ -70,7 +71,7 @@ function usePainting(values: number[], seed: number, small: boolean, slow: boole
       step();
     });
     return () => { current = false; cancelAnimationFrame(frame); };
-  }, [size, look, counts, blues, seed, small, slow]);
+  }, [size, look, counts, parts, blues, seed, small, slow]);
   return { canvas, look };
 }
 
@@ -80,9 +81,10 @@ export function Vista({ values, seed }: { values: number[]; seed: number }) {
   return look ? <canvas ref={canvas} className="vista" aria-hidden /> : null;
 }
 
-/** The wide landscape. The sun stands over the hill that is chosen, and a click on a hill chooses it. */
-export function Hills({ values, names, seed, at, onPick }: { values: number[]; names: string[]; seed: number; at: number; onPick: (at: number) => void }) {
-  const { canvas, look } = usePainting(values, seed, false, true, names);
+/** The wide landscape. The sun stands over the hill that is chosen, and a click on a hill chooses it. With `whole`, each hill is the part of it that is kept. */
+export function Hills({ values, whole, names, seed, at, onPick }: { values: number[]; whole?: number[]; names: string[]; seed: number; at: number; onPick: (at: number) => void }) {
+  const { canvas, look } = usePainting(values, seed, false, !whole, names, whole);
+  const tops = whole ?? values;
   const sun = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
@@ -92,7 +94,7 @@ export function Hills({ values, names, seed, at, onPick }: { values: number[]; n
     reveal(sun.current, paintSun(SUN, look, ratio), 1, 1, ratio);
   }, [look]);
   const height = canvas.current?.clientHeight ?? 0;
-  const place = at < 0 ? undefined : { left: ((at + 0.5) / values.length) * width - SUN / 2, top: Math.max(LEAST_TOP, peakOf(values[at]!, Math.max(1, ...values), height) - SUN * SUN_ABOVE) };
+  const place = at < 0 ? undefined : { left: ((at + 0.5) / values.length) * width - SUN / 2, top: Math.max(LEAST_TOP, peakOf(tops[at]!, Math.max(1, ...tops), height) - SUN * SUN_ABOVE) };
   return (
     <div ref={box} className="hills-box">
       {look && <canvas ref={canvas} className="hills" aria-hidden onClick={(event) => onPick(hillAt(event.nativeEvent.offsetX, event.currentTarget.clientWidth, values.length))} />}

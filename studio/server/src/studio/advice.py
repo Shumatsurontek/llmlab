@@ -21,7 +21,8 @@ NOT_MEASURED = {
     False: "Conversation, long texts, code and French.",
     True: "Conversation, long texts and code.",
 }
-NOTHING_LOST = " No sure loss, on what was measured."
+NOTHING_LOST = " No sure loss, on what was measured. {unseen}."
+OLD_WAY = " Measured the old way, each question asked once."
 SETTINGS_APART = {
     "epochs": "its passes",
     "batch_size": "its batch size",
@@ -146,7 +147,7 @@ def reading(desk: tools.Desk, version: int) -> dict | None:
         return None
     main = next(test for test in project.tests if test.id == project.main_test)
     metric, verdict, own = project.main_metric, line["verdicts"].get(main.id), line["tests"].get(main.id)
-    rows, task = [], None
+    rows, task, game = [], None, library.game_of(project)
     if verdict is not None:
         best = next(
             other
@@ -166,7 +167,17 @@ def reading(desk: tools.Desk, version: int) -> dict | None:
             if gap["certain"] or measure.whole(gap["gain"])
             else "Level with the best prompt"
         )
-        rows.append({"title": _title(gap), "text": f"{said}. {_likely(gap['low'], gap['high'])}"})
+        test = "" if game is None else f", on the {measure.lower(main.name)}"
+        where = f" {measure.CHOSEN_ON_TEST}." if verdict["chosen_on"] == measure.ON_TEST else ""
+        rows.append(
+            {"title": _title(gap), "text": f"{said}{test}. {_likely(gap['low'], gap['high'])}{where}"}
+        )
+    elif main.id in line["so_far"]:
+        test = "" if game is None else f" That is on the {measure.lower(main.name)}."
+        rows.append({"title": "Not compared yet", "text": f"{line['so_far'][main.id]}.{test}"})
+    if game is not None:
+        rows.insert(0, {"title": "Whole games", "text": f"{line['games']['said']}."})
+        task = _played(line, game["id"]) if line["games"]["played"] else None
     general = _general(desk, line)
     rows.append(
         general.pop("row")
@@ -177,7 +188,7 @@ def reading(desk: tools.Desk, version: int) -> dict | None:
             "fallen.",
         }
     )
-    rows += _elsewhere(line)
+    rows += _elsewhere(line, apart={measure.GENERAL_TEST, game and game["id"]})
     taken = {one["id"] for one in line["outside"]}
     rows.append({"title": "Not measured", "text": NOT_MEASURED[FRENCH in taken]})
     if line["lost"]:
@@ -191,14 +202,24 @@ def reading(desk: tools.Desk, version: int) -> dict | None:
     return {"version": version, "task": task, "general": general, "rows": rows}
 
 
+def _played(line: dict, name: str) -> dict:
+    """The whole games of a version, drawn like a test."""
+    game = next(one for one in line["outside"] if one["id"] == name)
+    before, after = game["ranges"]
+    return {
+        "name": game["name"],
+        "questions": game["questions"],
+        "before": _side(game["before"], *before),
+        "after": _side(game["after"], *after),
+    }
+
+
 def _general(desk: tools.Desk, line: dict) -> dict | None:
-    gap = line["general_gap"]
-    if gap is None:
+    told = next((one for one in line["outside"] if one["id"] == measure.GENERAL_TEST), None)
+    if told is None:
         return None
-    before = next(
-        other for other in desk.lines() if other["kind"] == "original" and other["model"] == line["model"]
-    )
-    low, high = line["general_range"]
+    gap, (before, after) = told["gap"], told["ranges"]
+    low, high = after
     if gap["certain"]:
         guessing = low <= measure.GENERAL_GUESSING <= high
         text = f"{measure.points(gap['gain'])} {'down' if gap['gain'] < 0 else 'up'} on general questions"
@@ -209,43 +230,47 @@ def _general(desk: tools.Desk, line: dict) -> dict | None:
     else:
         text = "Level on general questions."
     if not gap["certain"] and not line["lost"]:
-        text += NOTHING_LOST
+        text += NOTHING_LOST.format(unseen=measure.unseen(gap["detectable"]))
+    if told["once"]:
+        text += OLD_WAY
     return {
         "questions": len(measure.general_rows(desk.paths.projects)),
         "guessing": measure.GENERAL_GUESSING,
-        "before": _side(before["general"], *before["general_range"]),
-        "after": _side(line["general"], low, high),
+        "before": _side(told["before"], *before),
+        "after": _side(told["after"], low, high),
         "row": {"title": _title(gap), "text": text},
     }
 
 
-def _elsewhere(line: dict) -> list[dict]:
+def _elsewhere(line: dict, *, apart: set[str | None]) -> list[dict]:
     """The public benchmarks that surely moved, each with its two scores."""
     whole = measure.whole
     return [
         {
             "title": _title(one["gap"]),
-            "text": f"{one['name']} {'fell' if one['gap']['gain'] < 0 else 'rose'} "
+            "text": f"{one['name']} scored {'lower' if one['gap']['gain'] < 0 else 'higher'}.{OLD_WAY}"
+            if one["once"]
+            else f"{one['name']} {'fell' if one['gap']['gain'] < 0 else 'rose'} "
             f"from {whole(one['before'])}% to {whole(one['after'])}%.",
         }
         for one in line["outside"]
-        if one["gap"]["certain"] and one["id"] != measure.GENERAL_TEST
+        if one["gap"]["certain"] and one["id"] not in apart
     ]
 
 
 def _cause(desk: tools.Desk, line: dict) -> str:
-    """A cause is only suggested by a version that took the same benchmarks, differs in one thing and shows
-    no sure loss."""
-    asked = set(line["lost"]["ids"])
+    """A cause is only suggested by a version that took the same benchmarks, asked the same way, differs in
+    one thing and shows no sure loss."""
+    asked = {(one["id"], one["once"]) for one in line["outside"] if one["id"] in line["lost"]["ids"]}
     spared = [
         other
         for other in desk.trained().values()
-        if other["lost"] is None and asked <= {one["id"] for one in other["outside"]}
+        if other["lost"] is None and asked <= {(one["id"], one["once"]) for one in other["outside"]}
     ]
     if not spared:
         return (
-            "Not proven: no other version is known to have kept these abilities, so there is nothing to "
-            "compare with."
+            "Not proven: no other version is known to score as well as its original there, so there is "
+            "nothing to compare with."
         )
     nearest = min(spared, key=lambda other: (len(_apart(line, other)), -other["version"]))
     apart, name = _apart(line, nearest), nearest["label"].lower()

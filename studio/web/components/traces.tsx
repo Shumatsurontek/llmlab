@@ -124,7 +124,7 @@ export function Conversation({ path, version, learning, onName }: { path: string
     <>
       {data.problem && <Notice tone="quiet">{data.problem}.</Notice>}
       {data.messages.map((message, index) => {
-        const note = learning && message.role === "assistant" ? state(message) || "After a tool result, not learned yet" : "";
+        const note = learning && message.role === "assistant" ? state(message) || "Follows no message or result, not learned" : "";
         return (
           <div key={index} className="turn" data-by={message.role === "assistant" ? "shop" : "customer"} data-learn={note === "Learned" || undefined}>
             <span className={message.role === "user" || message.role === "assistant" ? "sr-only" : "small"}>{WHO[message.role] ?? message.role}</span>

@@ -10,7 +10,7 @@ from pathlib import Path
 from studio import catalogue, llama, measure
 from studio.errors import Refused, StudioError
 from studio.limits import CHAT_MODEL_IDLE_SECONDS, CHAT_MODEL_LIFE_SECONDS, CHAT_MODELS_LOADED, MAX_CHAT_CHARS
-from studio.steps import Context
+from studio.pipeline.context import Context
 from studio.trainer.fake_gpu import SKILLS, attempt
 
 IDLE_CHECK_SECONDS = 15

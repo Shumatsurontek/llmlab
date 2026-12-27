@@ -65,6 +65,7 @@
   .pair[data-guess="true"]::before { content: ""; position: absolute; top: -14px; bottom: -14px; left: 25%; border-left: 1px dashed var(--line-strong); }
   .score .means { padding-left: 32px; }
   .score th .means { padding-left: 20px; }
+  .score .means small { white-space: normal; text-wrap: balance; }
   .means .plain { margin-left: -10px; }
   .means[data-tone="good"] { color: var(--good); }
   .means[data-tone="bad"] { color: var(--error); }
@@ -88,8 +89,7 @@
     .score td, .checks td { display: block; height: auto; padding: 0; border: 0; text-align: left; white-space: normal; }
     .score td:first-child { grid-area: 1 / 1 / 2 / 3; }
     .score .means { grid-area: 1 / 3; padding: 0; text-align: right; white-space: nowrap; }
-    .score td.means { width: max-content; max-width: none; overflow: visible; justify-self: end; }
-    .score .means small { white-space: nowrap; }
+    .score td.means { width: max-content; max-width: 150px; overflow: visible; justify-self: end; }
     .score td:nth-child(2) { grid-area: 2 / 1 / 3 / 4; padding: 0 4px; }
     .means .plain { margin: 0 -10px 0 0; }
     .score td.end[data-name] { text-align: left; }

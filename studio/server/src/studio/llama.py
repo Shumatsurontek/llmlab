@@ -235,12 +235,14 @@ class LlamaServer:
             "seed": sampling.get("seed", SEED),
         }
         prompt = self._prompt(messages, thinking=variant["thinking_tokens"] > 0)
+        told = {}
         if variant["thinking_tokens"]:
             limit = {"n_predict": variant["thinking_tokens"], "stop": [THINKING_END]}
             thought = self._post("/completion", {**body, **limit, "prompt": prompt})
+            told["thought_cut"] = thought["stop_type"] == "limit"
             prompt += thought["content"] + THINKING_END + variant["after_thinking"]
         grammar = {"grammar": variant["grammar"]} if variant["grammar"] else {}
         reply = self._post(
             "/completion", {**body, **grammar, "prompt": prompt, "n_predict": sampling["max_tokens"]}
         )
-        return {"answer": reply["content"].strip(), "finished": reply["stop_type"] != "limit"}
+        return {"answer": reply["content"].strip(), "finished": reply["stop_type"] != "limit", **told}

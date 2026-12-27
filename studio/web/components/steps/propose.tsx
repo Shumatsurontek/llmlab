@@ -58,6 +58,7 @@ export function ProposeStep({ step, run, follow }: StepProps) {
     <StepPage actions={actions}>
       {(error || offer?.refusal) && <Refusal>{error || offer?.refusal}</Refusal>}
       <Answer title={stops ? "Claude advises to stop here" : examples > 0 ? `Claude proposes a version with ${count(examples)} new examples` : "Claude proposes another version"}>{reason} {line?.lost && `${line.label} ${line.lost.said}.`}</Answer>
+      {line?.so_far[data!.main_test] && <Note reading>{line.so_far[data!.main_test]}. This proposal was written before that comparison.</Note>}
       {fewer && <Note reading>Claude asked for {count(proposal.new_examples)} new examples. {examples > 0 ? `${count(examples)} is the most that` : "None of them"} still fits in the limit you set for Claude.</Note>}
       {!stops && <Section title="What changes"><Changes proposal={{ ...proposal, new_examples: examples }} gain={`${ended(gain)} ${price}.${plan}`} /></Section>}
       {corrections.length > 0 ? <Section title="What Claude read in the results">{corrections.map((part) => <Paragraph key={part}>{part}</Paragraph>)}{text}</Section> : text}

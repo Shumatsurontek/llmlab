@@ -7,8 +7,7 @@ import urllib.error
 import pyarrow
 import pyarrow.parquet
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
+from studio.bring import summary
 from studio.errors import Refused, StudioError
 from studio.traces import columns, dataset, share
 
@@ -51,7 +50,7 @@ class Hugging:
     """Holds made-up datasets and answers as the two public addresses do."""
 
     def __init__(self) -> None:
-        self.entries, self.held, self.features, self.asked = {}, {}, {}, []
+        self.entries, self.held, self.features, self.asked, self.cut = {}, {}, {}, [], {}
 
     def add(self, name: str, parts: dict, features: dict, tags=("license:mit",), **more) -> None:
         self.entries[name] = {"id": name, "downloads": 10, "sha": SHA, "tags": list(tags), **more}
@@ -67,20 +66,27 @@ class Hugging:
     def json(self, address: str, **asked):
         self.asked.append((address, asked))
         if address == f"{hub.SITE}/api/datasets":
-            words, tag = asked["search"].casefold().split(), asked.get("filter", "")
+            words, tag = asked.get("search", "").casefold().split(), asked.get("filter", "")
             return [
                 entry
                 for name, entry in self.entries.items()
                 if all(word in name.casefold() for word in words) and (not tag or tag in entry["tags"])
             ]
         name = asked.get("dataset") or address.removeprefix(f"{hub.SITE}/api/datasets/")
-        if name not in self.entries or (asked and not self._parts(name)):
+        if name not in self.entries or (asked.get("dataset") and not self._parts(name)):
+            raise hub._Absent("Hugging Face answered 404")
+        if address.endswith("/statistics"):
             raise hub._Absent("Hugging Face answered 404")
         if address.endswith("/size"):
             told = [{"config": "main", "split": s, "num_rows": len(rows)} for s, rows, _ in self._parts(name)]
             return {"size": {"splits": told}}
         if address.endswith("/first-rows"):
-            return {"features": [{"name": n, "type": kind} for n, kind in self.features[name].items()]}
+            told = [{"name": n, "type": kind} for n, kind in self.features[name].items()]
+            rows = next((rows for split, rows, _ in self._parts(name) if split == asked["split"]), [])
+            return {
+                "features": told,
+                "rows": [{"row": row, "truncated_cells": self.cut.get(name, [])} for row in rows[:100]],
+            }
         if address.endswith("/parquet"):
             base = f"{hub.SITE}/datasets/{name}"
             files = [{"split": s, "size": len(b), "url": f"{base}/{s}"} for s, _, b in self._parts(name)]
@@ -98,10 +104,10 @@ def hugging(monkeypatch):
     made = Hugging()
     monkeypatch.setattr(hub, "_json", made.json)
     monkeypatch.setattr(hub, "_open", made.open)
-    for held in (hub.sample, hub._whole):
+    for held in (hub.sample, hub._whole, summary._source, summary._about):
         held.cache_clear()
     yield made
-    for held in (hub.sample, hub._whole):
+    for held in (hub.sample, hub._whole, summary._source, summary._about):
         held.cache_clear()
 
 
@@ -112,15 +118,13 @@ def maths(hugging):
     return hugging
 
 
-@pytest.fixture
-def page(paths, trainer):
-    app, origin = create_app(paths, trainer, None, with_worker=False), "http://127.0.0.1:4600"
-    with TestClient(app, base_url=origin, headers={"origin": origin}) as opened:
-        yield opened
+def _chosen(name: str) -> dict:
+    return columns.guess(hub.columns_of(name, "main", "train"))
 
 
-def _look(name: str, chosen=None, rows=4000, split="train") -> dict:
-    return dataset.look(name, "main", split, chosen, rows)
+def _bring(connection, paths, name: str, rows: int) -> dict:
+    asked = {"config": "main", "split": "train", "chosen": _chosen(name), "rows": rows}
+    return dataset.bring(connection, paths, dataset=name, **asked)
 
 
 def test_a_search_hides_what_holds_no_text_and_says_how_many(hugging):
@@ -161,6 +165,22 @@ def test_a_newcomer_finds_datasets_with_their_own_words(shelves, typed, first, l
     assert names[0] == first, names
     assert told["searched"] and told["language"] == language, "the page says what was searched instead"
     assert len(shelves.asked) <= 1 + 2 * hub_words.MOST_SEARCHES
+
+
+def test_one_dataset_found_does_not_stop_the_search_for_wider_words(hugging):
+    hugging.add("made/bank-refund-letters", {}, {}, downloads=1)
+    hugging.add("made/refund-policies", {}, {}, downloads=900)
+    hugging.add("made/bank-names", {}, {}, downloads=800)
+    told = hub.search("bank refund")
+    names = [entry["id"] for entry in told["found"]]
+    assert names == ["made/bank-refund-letters", "made/refund-policies", "made/bank-names"], "closest first"
+    assert told["searched"] == ["bank", "refund"]
+
+
+def test_a_word_that_says_nothing_of_the_subject_is_never_searched_alone(hugging):
+    hugging.add("made/banking77", {}, {}, downloads=5)
+    hugging.add("made/trivia-questions", {}, {}, downloads=9000)
+    assert [entry["id"] for entry in hub.search("banking questions")["found"]] == ["made/banking77"]
 
 
 def test_words_that_find_enough_are_searched_as_they_were_typed(hugging):
@@ -227,7 +247,7 @@ def test_a_dataset_without_a_table_says_why_and_runs_nothing(hugging):
 
 
 @pytest.mark.parametrize("told", [[], [{"config": "main", "split": "train", "num_rows": 0}]])
-def test_a_dataset_without_a_single_row_says_so_instead_of_opening(hugging, monkeypatch, page, told):
+def test_a_dataset_without_a_single_row_says_so_instead_of_opening(hugging, monkeypatch, told):
     hugging.add("made/nothing", {}, {})
     usual = hugging.json
 
@@ -235,37 +255,21 @@ def test_a_dataset_without_a_single_row_says_so_instead_of_opening(hugging, monk
         return {"size": {"splits": told}} if address.endswith("/size") else usual(address, **asked)
 
     monkeypatch.setattr(hub, "_json", empty)
-    found = page.get("/api/datasets/about", params={"dataset": "made/nothing"}).json()
+    found = hub.about("made/nothing")
     assert found["parts"] == [] and "no table of rows" in found["problem"]
 
 
 def test_a_message_column_named_body_is_recognised(hugging):
     rows = [{"body": _said(n), "queue": LABELS[n % 3]} for n in range(400)]
     hugging.add("made/tickets", {"train": rows}, {"body": TEXT, "queue": TEXT})
-    assert _look("made/tickets")["chosen"]["question"] == "body"
+    assert _chosen("made/tickets")["question"] == "body"
 
 
-def test_numbers_are_seen_and_the_authors_test_is_used(maths):
-    look = _look("made/maths")
-    assert look["title"] == "It would learn to find the right number" and look["stop"] == ""
-    assert (look["takes"], look["test_from"]) == (600, "test")
-
-
-def test_a_test_with_hidden_answers_is_passed_over(hugging):
+def test_a_test_with_hidden_answers_is_passed_over(hugging, connection, paths):
     hidden = _sums(5000, 200, lambda total: "")
     parts = {"train": _sums(1, 300), "test": hidden, "validation": _sums(9000, 100)}
     hugging.add("made/hidden", parts, {"question": TEXT, "answer": TEXT})
-    assert _look("made/hidden")["test_from"] == "validation"
-
-
-def test_free_text_can_be_learned_and_says_that_a_judge_reads_it(hugging):
-    said = [
-        {"question": f"Tell me {_said(n)}", "answer": f"A story: {_said(n + 9)} and more."} for n in range(90)
-    ]
-    hugging.add("made/stories", {"train": said}, {"question": TEXT, "answer": TEXT})
-    look = _look("made/stories")
-    assert look["title"] == "It would learn to write an answer" and not look["stop"]
-    assert "judge on this Mac" in look["score"]
+    assert _bring(connection, paths, "made/hidden", 300)["origin"]["test_split"] == "validation"
 
 
 def test_the_name_of_a_label_is_read_before_its_number_and_the_first_answer_wins():
@@ -279,25 +283,23 @@ def _sorted(count: int, first: int = 0) -> list[dict]:
     return [{"text": _said(first + n), "label": LABELS[n % len(LABELS)]} for n in range(count)]
 
 
-def test_twenty_seven_labels_become_a_use_case_with_every_label_in_the_test(hugging, page, paths):
+def test_twenty_seven_labels_become_a_use_case_with_every_label_in_the_test(hugging, client, paths):
     hugging.add(
         "made/reasons",
         {"train": _sorted(1350), "test": _sorted(405, 5000)},
         {"text": TEXT, "label": TEXT},
     )
     asked = {"dataset": "made/reasons", "config": "main", "split": "train", "rows": 4000}
-    look = page.post("/api/datasets/look", json={**asked, "chosen": None}).json()
-    assert look["title"] == "It would learn to sort messages into 27 labels"
-    brought = page.post("/api/datasets/import", json={**asked, "chosen": look["chosen"]})
+    brought = client.post("/api/datasets/import", json={**asked, "chosen": _chosen("made/reasons")})
     assert brought.status_code == 200, brought.text
     report = brought.json()
     assert report["usual"]["test"] == 300, "short answers can afford the larger test"
     shares = {**report["usual"], "kind": None}
-    plan = page.post(f"/api/traces/{report['id']}/plan", json={**shares, "system": ""}).json()
+    plan = client.post(f"/api/traces/{report['id']}/plan", json={**shares, "system": ""}).json()
     assert plan["refusal"] == "" and len(plan["kinds"]) == 27
     assert plan["labels_without_a_score"] == 0, "300 messages give each of 27 labels at least five"
     named = {"name": "Reasons", "goal": plan["goal"], "training_prompt": plan["training_prompt"]}
-    made = page.post(f"/api/traces/{report['id']}/use-case", json={**shares, **named})
+    made = client.post(f"/api/traces/{report['id']}/use-case", json={**shares, **named})
     assert made.json()["added"] == 1350, made.text
     held = load_project(paths.own_projects, made.json()["project"])
     assert held.source["id"] == "made/reasons" and held.source["licence"]["name"] == "MIT"
@@ -308,20 +310,16 @@ def test_twenty_seven_labels_become_a_use_case_with_every_label_in_the_test(hugg
 
 
 def test_an_import_keeps_its_source_and_learns_nothing_from_the_test(maths, connection, paths):
-    chosen = _look("made/maths")["chosen"]
-    report = dataset.bring(
-        connection, paths, dataset="made/maths", config="main", split="train", chosen=chosen, rows=600
-    )
-    origin = report["origin"]
+    origin = _bring(connection, paths, "made/maths", 600)["origin"]
     assert (origin["id"], origin["revision"], origin["test_split"]) == ("made/maths", SHA, "test")
     assert origin["licence"]["name"] == "MIT"
 
 
-def test_a_sample_over_the_download_limit_stops_with_a_message(maths, monkeypatch):
+def test_a_sample_over_the_download_limit_stops_with_a_message(maths, connection, paths, monkeypatch):
     monkeypatch.setattr(hub, "HUB_WHOLE_BYTES", 10)
     monkeypatch.setattr(hub, "HUB_SAMPLE_BYTES", 1_000)
     with pytest.raises(Refused, match="too long"):
-        _look("made/maths")
+        _bring(connection, paths, "made/maths", 600)
 
 
 def test_the_same_draw_comes_back_twice(maths):

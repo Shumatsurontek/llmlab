@@ -63,7 +63,8 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
   const weak = kinds.filter((entry) => entry.wrong > 0).slice(0, 2).map((entry) => `${lower(entry.name)} (${entry.wrong} of ${entry.all})`).join(" and ");
   const name = here.line === best ? upper(promptOf(data, best.model)) : here.line.label;
   const verb = here.line.kind === "trained" || here.line === best ? " gets" : ":";
-  const title = wrong > 0 ? `${name}${verb} ${wrong} of ${answers.length} wrong` : `${name}: nothing wrong`;
+  const { cut, filled } = here.line.tests[here.test]!;
+  const title = wrong > 0 ? `${name}${verb} ${wrong} of ${answers.length} wrong${cut ? `. ${cut.said}` : ""}${filled ? `. ${filled} ran on to the end of the forced format` : ""}` : `${name}: nothing wrong`;
   const error = main.error || rival.error;
   const left = rows.length - limit;
   return (

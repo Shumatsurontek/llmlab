@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { get, messageOf, post } from "./api";
-import { count, usd } from "./format";
+import { untriedFor } from "./cards";
+import { count, HERE_MOST_MINUTES, tooLongSaid, usd } from "./format";
+import { canCut, fewerPasses, passesFor, type Cut } from "./passes";
 import { useStudio } from "./studio-context";
 import type { Estimate, Forecast, Machine, Method, MethodId, OneOf, Project, Settings, Studio } from "./types";
 
@@ -12,9 +14,7 @@ export const MOST_FOCUS = 300;
 /** The settings after a change of method: each one starts from its own learning rate. */
 export const withMethod = (settings: Settings, method: Method): Settings => ({ ...settings, method: method.id, learning_rate: method.learning_rate });
 export const USUAL_CARD: Machine = "L4";
-/** This Mac trains for 90 minutes at most. The longer limits are for Modal. */
 export const limitsOn = (gpu: Machine, limits: number[]): number[] => (gpu === "mac" ? limits.filter((limit) => limit <= HERE_MOST_MINUTES) : limits);
-const HERE_MOST_MINUTES = 90;
 export const AUTOMATIC = "auto";
 /** Where a run trains, as a person picks it: this Mac, a card, or the one that the studio takes. */
 export type Where = Machine | typeof AUTOMATIC;
@@ -37,7 +37,7 @@ export type RunStart = { model: string; settings: Settings; examples: number | n
 export type RunForm = ReturnType<typeof useRunForm>;
 
 /** Everything a new version needs before its price: the plain form and the one that Saphira filled in share it. */
-export function useRunForm(studio: Studio, project: Project, first: RunStart) {
+export function useRunForm(studio: Studio, project: Project, first: RunStart, mayShorten = false) {
   const router = useRouter();
   const { off } = useStudio();
   const { writer } = studio;
@@ -45,6 +45,8 @@ export function useRunForm(studio: Studio, project: Project, first: RunStart) {
   const ready = project.approved[writer] + waiting;
   const [model, setModel] = useState(first.model);
   const [picked, setSettings] = useState<Settings>(() => (project.stays_here && first.settings.gpu !== "mac" ? withMachine(first.settings, "mac", studio) : first.settings));
+  const [ownPasses, setOwnPasses] = useState(!mayShorten);
+  const [cut, setCut] = useState<Cut | null>(null);
   const [focus, setFocus] = useState(first.focus.slice(0, MOST_FOCUS));
   const [scored, setScored] = useState("tests");
   const [weights, setWeights] = useState("deleted");
@@ -61,12 +63,16 @@ export function useRunForm(studio: Studio, project: Project, first: RunStart) {
   const several = asksSeveral && picked.gpu !== "mac" && !project.stays_here;
   const loops = scored === "tests" && !several ? wanted : 1;
   const [claude, setClaude] = useState(studio.claude_models[0]!);
-  const [benchmarks, setBenchmarks] = useState<string[]>([]);
-  const [told, setTold] = useState<(Forecast & { asked: string }) | null>(null);
+  const [benchmarks, setBenchmarks] = useState(project.suggested_benchmarks);
+  const [told, setTold] = useState<(Forecast & { asked: string; settings: string }) | null>(null);
   const chosen = studio.models.find((entry) => entry.id === model)!;
   const guesses = told?.estimates[model] ?? chosen.estimates;
   const taken = cardForAll(guesses, several && together.length > 0 ? together : [picked.method]);
-  const settings: Settings = pickOf(picked) === AUTOMATIC ? { ...picked, gpu: taken } : picked;
+  const placed: Settings = pickOf(picked) === AUTOMATIC ? { ...picked, gpu: taken } : picked;
+  const run = JSON.stringify([model, examples, { ...placed, epochs: 0 }]);
+  const settings: Settings = ownPasses ? placed : { ...placed, epochs: passesFor(run, cut, first.settings.epochs) };
+  /** The passes stay the studio's own until the person changes them: another model or machine starts again from the usual ones. */
+  const choose = (next: Settings) => { if (next.epochs !== settings.epochs) setOwnPasses(true); setSettings(next); };
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const versions: OneOf[] = !several ? [] : studio.methods.filter((entry) => together.includes(entry.id)).map((entry) => ({ method: entry.id, learning_rate: sharedRate ?? entry.learning_rate }));
@@ -87,7 +93,7 @@ export function useRunForm(studio: Studio, project: Project, first: RunStart) {
   useEffect(() => {
     let current = true;
     get<Forecast>(`/ceiling?${asked}&${chosenSettings}`)
-      .then((answer) => { if (current) setTold({ ...answer, asked }); })
+      .then((answer) => { if (current) setTold({ ...answer, asked, settings: chosenSettings }); })
       .catch((problem) => current && setError(messageOf(problem)));
     return () => { current = false; };
   }, [asked, chosenSettings]);
@@ -124,14 +130,33 @@ export function useRunForm(studio: Studio, project: Project, first: RunStart) {
   const sum = (key: "expected_usd" | "worst_usd") => chosenGuesses.reduce((all, one) => all + one[key], 0);
   const guess = { ...chosenGuesses[0]!, expected_usd: sum("expected_usd"), worst_usd: sum("worst_usd"), expected_seconds: Math.max(...chosenGuesses.map((one) => one.expected_seconds)), most_seconds: Math.max(...chosenGuesses.map((one) => one.most_seconds)) };
   const most = guess.worst_usd;
+  const answered = told?.settings === chosenSettings && told.asked === asked;
+  const tooLong = answered && chosenGuesses.some((one) => !one.fits && !one.lacks_memory);
+  const fewer = !ownPasses && tooLong && settings.gpu === "mac" && canCut(run, cut);
+  /** While it looks for the passes that fit, its figures still belong to the ones before. */
+  const fitting = fewer || (!answered && cut?.run === run);
+  const [passes, usualPasses] = [settings.epochs, first.settings.epochs];
+  useEffect(() => { if (fewer) setCut(fewerPasses(run, passes, usualPasses)); }, [fewer, run, passes, usualPasses]);
+  const shortened = !ownPasses && settings.epochs < first.settings.epochs;
+  const lacking = chosenGuesses.find((one) => one.lacks_memory)?.lacks_memory;
+  const here = settings.gpu === "mac";
+  const usualCard = guessOn(taken);
+  const there = !project.stays_here && usualCard.fits && !usualCard.lacks_memory ? usualCard : undefined;
+  const stuck = answered && !fewer && !lacking && tooLong;
+  const untried = stuck && !there && !project.stays_here ? untriedFor(guesses, versions.length > 0 ? versions.map((one) => one.method) : [settings.method], tried) : undefined;
+  const cardName = (gpu: Machine) => studio.gpus.find((machine) => machine.id === gpu)!.name.replace("Modal, ", "");
+  const wayOut = !stuck ? undefined : here && there ? { label: "Train on Modal", pick: AUTOMATIC as Where } : untried && { label: `Train on the ${cardName(untried.gpu)}`, pick: untried.gpu as Where };
+  const cannot = !answered || fewer ? "" : lacking || (tooLong ? tooLongSaid(here, guess, there, untried && { ...untried, name: cardName(untried.gpu) }) : "");
   const over = most > left ? `This could cost ${usd(most)}. You have ${usd(left)} left for Modal: ${versions.length > 1 ? "take one method out" : "choose a smaller machine"} or a shorter limit.` : "";
   const tooFew = several && versions.length < 2;
+  const nothing = examples + ready === 0;
   return {
     studio, project, chosen, writer, waiting, ready, amounts,
-    model, setModel, settings, setSettings, focus, setFocus, scored, setScored, weights, setWeights, examples, setExamples, loops, setLoops, claude, setClaude,
+    model, setModel, settings, setSettings: choose, usualPasses: () => setOwnPasses(!mayShorten), shortened: shortened && !fitting, fitting, focus, setFocus, scored, setScored, weights, setWeights, examples, setExamples, loops, setLoops, claude, setClaude,
     priced: told !== null, benchmarks, setBenchmarks, checks: told?.checks, offered: told?.checks.offered[model] ?? [], stopping: told?.stopping, card, tried, left, over,
-    claudeSaid: claudeSaid(), refusal: error || over || (told?.refusal ?? ""), off: starting || off || tooFew || ceiling === null || Boolean(over || told?.refusal), start: () => void start(),
+    claudeSaid: claudeSaid(), refusal: error || over || cannot || (told?.refusal ?? ""), wayOut: wayOut && !error && !over ? { label: wayOut.label, take: () => choose(withMachine(settings, wayOut.pick, studio)) } : undefined, nothing, off: nothing || starting || off || tooFew || ceiling === null || !answered || fewer || Boolean(over || cannot || told?.refusal), start: () => void start(),
     action: starting ? "Starting…" : examples === 0 ? (settings.gpu === "mac" ? "Continue" : "Continue to the price") : "Write the examples",
+    guessOf: (id: string, method: MethodId) => (told?.estimates[id] ?? studio.models.find((entry) => entry.id === id)!.estimates).find((one) => one.gpu === settings.gpu && one.method === method)!,
     guesses, taken, here: guesses.filter((one) => one.gpu === settings.gpu), guess, guessOn, several, compare, versions, tick, tooFew, sharedRate, setSharedRate, paid: settings.gpu !== "mac",
     machines: studio.gpus.filter((machine) => !project.stays_here || machine.place === "mac"),
     data: examples === 0 ? `the ${count(ready)} examples you have` : ready > 0 ? `the ${count(ready)} examples you have and ${count(examples)} new ones` : `${count(examples)} examples written by ${writer === "claude" ? "Claude" : "the simulation"}`,

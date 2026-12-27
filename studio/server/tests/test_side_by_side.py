@@ -10,16 +10,12 @@ import random
 from dataclasses import replace
 
 import pytest
-from fastapi.testclient import TestClient
 from modal_world import holds
-from studio.api import create_app
 from studio.db import initialise, session
 from studio.errors import Refused, StepFailed, StudioError
 from studio.settings import STARTING_SETTINGS, Version
 
 from studio import catalogue, engine, estimate, ledger, library, together
-
-ORIGIN = "http://127.0.0.1:4600"
 
 
 def of(*methods: str) -> tuple[Version, ...]:
@@ -111,7 +107,7 @@ class TestWhatTheServerRefuses:
     def test_a_sum_over_what_is_left_and_taking_one_out_makes_room(self, studio, monkeypatch):
         pipeline_id, plan = to_price(studio)
         two = plan["worst_usd"] - plan["versions"][2]["worst_usd"]
-        monkeypatch.setattr("studio.steps.gpu_budget_usd", lambda: two + 0.01)
+        monkeypatch.setattr("studio.pipeline.pricing.gpu_budget_usd", lambda: two + 0.01)
         monkeypatch.setattr("studio.ledger.gpu_budget_usd", lambda: two + 0.01)
         with pytest.raises(Refused, match="Take one out"):
             approve(studio, pipeline_id, plan)
@@ -648,13 +644,6 @@ def test_a_studio_from_before_opens_with_its_open_reservation(studio):
     assert "one_gpu_job_at_a_time" not in names
 
 
-@pytest.fixture
-def client(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
-        yield opened
-
-
 class TestTheAddresses:
     def test_a_comparison_from_its_price_to_its_stop(self, studio, client):
         pipeline_id, plan = to_price(studio)
@@ -752,3 +741,12 @@ def test_a_refusal_names_a_saved_step_only_where_the_page_offers_it(studio, monk
     assert "Make a version from its best saved step" in refused(alone)
     _, runs = group(studio)
     assert refused(runs[0]) == "This step failed 3 times. Start a new run."
+
+
+def test_players_side_by_side_are_never_picked_on_the_next_call(studio, monkeypatch):
+    monkeypatch.setattr(together.offered, "game_of", lambda _: together.offered.one("crafting"))
+    group_id, runs = group(studio)
+    finish(studio, runs)
+    told = together.verdict(studio.connection, studio.paths, group_id)
+    assert (told["pick"], told["games_decide"]) == (None, True)
+    assert told["best"] in runs and set(told["gaps"]) == set(runs), "the gaps stay as a detail"

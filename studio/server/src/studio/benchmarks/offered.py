@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -15,11 +17,14 @@ from studio.checks import grams, nearly_the_same, normalise
 from studio.db import dumps
 from studio.errors import Refused
 from studio.forms.number import last_number
+from studio.games import opening, player, worlds
 from studio.projects import read_lines
 
 FOLDER = "checks"
+HUB = "https://huggingface.co/datasets/"
 LETTERS = "ABCD"
-GRADING = 1
+ONCE, FOUR_WAYS = 1, 2
+RIGHT_TIMES = ("Never right", "Right once in 4", "Right twice in 4", "Right 3 times in 4", "")
 SAMPLING = {"temperature": 0, "top_k": 1, "repetition_penalty": 1.0}
 PLAIN = {"system": "", "examples": [], "grammar": "", "thinking_tokens": 0, "after_thinking": ""}
 CUT = "Cut before its end"
@@ -27,8 +32,9 @@ WRONG_NUMBER = "Wrong number"
 STEPS = "\n\nThink step by step. End with one line: Answer: <number>"
 CHOICE = "{question}\n\nA. {o[0]}\nB. {o[1]}\nC. {o[2]}\nD. {o[3]}\n\nAnswer with one letter."
 SAME_FOR_ALL = (
-    "The original and the version get the same questions, with no instruction, and always give their most "
-    "likely answer. These are part of the benchmark, so don't compare with scores published elsewhere."
+    "The original and the version get the same questions, with the same instructions if there are any, and "
+    "always give their most likely answer. These are part of the benchmark, so don't compare with scores "
+    "published elsewhere."
 )
 
 
@@ -42,7 +48,7 @@ class Benchmark:
     source: str
     measures: str
     scored: str
-    kind: Literal["choice", "number", "rules"]
+    kind: Literal["choice", "number", "rules", "game"]
     most_tokens: int
     question_seconds: float
     guessing: float
@@ -52,6 +58,21 @@ class Benchmark:
     licence_link: str
 
 
+GENERAL = Benchmark(
+    id="arc-easy",
+    name="General questions",
+    source="ARC-Easy",
+    measures="School science, four choices. Shows if it scores lower after training.",
+    scored="The letter has to be the right one. Both models see 8 solved questions first.",
+    kind="choice",
+    most_tokens=2,
+    question_seconds=0.05,
+    guessing=0.25,
+    words=False,
+    link="https://huggingface.co/datasets/allenai/ai2_arc",
+    licence="CC BY-SA 4.0",
+    licence_link="https://creativecommons.org/licenses/by-sa/4.0/",
+)
 BENCHMARKS = (
     Benchmark(
         id="mmlu",
@@ -113,24 +134,52 @@ BENCHMARKS = (
         licence="Apache 2.0",
         licence_link="https://github.com/google-research/google-research/blob/master/LICENSE",
     ),
+    Benchmark(
+        id="crafting",
+        name="Crafting game",
+        source="TextCraft-Synth's rules",
+        measures="An agent makes an item with tools, over several turns. Shows what training adds.",
+        scored="A game counts when the item is made. Both models get the rules and 2 solved games.",
+        kind="game",
+        most_tokens=160,
+        question_seconds=1.0,
+        guessing=0.0,
+        words=False,
+        link="https://huggingface.co/datasets/apurvaga/textcraft-synth",
+        licence="MIT",
+        licence_link="https://huggingface.co/datasets/apurvaga/textcraft-synth",
+    ),
 )
+GAMES_SEED, GAMES = 22, 60
+EVERY = (GENERAL, *BENCHMARKS)
 IDS = tuple(benchmark.id for benchmark in BENCHMARKS)
+MEASURED_AGAIN = tuple(benchmark.id for benchmark in EVERY)
 
 
 def one(name: str) -> Benchmark:
-    found = next((benchmark for benchmark in BENCHMARKS if benchmark.id == name), None)
+    found = next((benchmark for benchmark in EVERY if benchmark.id == name), None)
     if found is None:
         raise Refused(f"There is no benchmark called {name}")
     return found
 
 
+def game_of(suggested: Iterable[str]) -> Benchmark | None:
+    """The whole games that compare the versions of a use case made from games. One right call says little
+    about winning, so the test of the next call never decides there."""
+    return next((benchmark for benchmark in chosen(suggested) if benchmark.kind == "game"), None)
+
+
 def chosen(names: Iterable[str]) -> tuple[Benchmark, ...]:
     """In the order of the list, each one once."""
     wanted = {one(name).id for name in names}
-    return tuple(benchmark for benchmark in BENCHMARKS if benchmark.id in wanted)
+    return tuple(benchmark for benchmark in EVERY if benchmark.id in wanted)
 
 
 def rows(projects: Path, benchmark: Benchmark) -> tuple[dict, ...]:
+    """The questions with what scores them. Games are made by code, always the same ones."""
+    if benchmark.kind == "game":
+        made = worlds.batch(GAMES_SEED, GAMES)
+        return tuple({"question": opening.first_message(game["task"]), **game} for game in made)
     return read_lines(projects / FOLDER / f"{benchmark.id}.jsonl")
 
 
@@ -139,42 +188,95 @@ def shown(projects: Path, benchmark: Benchmark) -> tuple[dict, ...]:
     return read_lines(projects / FOLDER / f"{benchmark.id}-shown.jsonl") if benchmark.kind == "choice" else ()
 
 
-def asked(benchmark: Benchmark, row: dict) -> str:
+@lru_cache(maxsize=len(EVERY))
+def _normalised(projects: Path, name: str) -> tuple[str, ...]:
+    return tuple(normalise(row["question"]) for row in rows(projects, one(name)))
+
+
+def in_both(projects: Path, benchmark: Benchmark, tests: frozenset[str]) -> int:
+    """How many of its questions a use case already asks in its own tests, given as normalised messages."""
+    return sum(question in tests for question in _normalised(projects, benchmark.id)) if tests else 0
+
+
+def rule(benchmark: Benchmark) -> int:
+    """How a benchmark is asked and scored today. Scores made by two rules never meet in one gap."""
+    return FOUR_WAYS if benchmark.kind == "choice" else ONCE
+
+
+def places(benchmark: Benchmark, asked_by: int | None = None) -> int:
+    """How many times each question is asked: once in every place its right answer can take."""
+    return len(LETTERS) if (asked_by or rule(benchmark)) == FOUR_WAYS else 1
+
+
+def asked(benchmark: Benchmark, row: dict, turn: int = 0) -> str:
     if benchmark.kind == "choice":
-        return CHOICE.format(question=row["question"], o=row["options"])
+        options = row["options"][turn:] + row["options"][:turn]
+        return CHOICE.format(question=row["question"], o=options)
     return row["question"] + (STEPS if benchmark.kind == "number" else "")
 
 
-def task(projects: Path, benchmark: Benchmark) -> dict:
+def right_letters(benchmark: Benchmark, row: dict) -> list[str]:
+    """The letter of the right answer each time the question is asked."""
+    first = LETTERS.index(row["right"])
+    return [LETTERS[(first - turn) % len(LETTERS)] for turn in range(places(benchmark))]
+
+
+def task(projects: Path, benchmark: Benchmark, asked_by: int | None = None) -> dict:
     """What a machine needs to ask every question. The right answers stay here."""
+    if benchmark.kind == "game":
+        return {
+            "id": benchmark.id,
+            "name": benchmark.name,
+            "kind": benchmark.kind,
+            "variant": {
+                **PLAIN,
+                "system": opening.RULES,
+                "examples": [list(turn) for turn in opening.solved()],
+                "grammar": opening.GRAMMAR,
+            },
+            "sampling": {**SAMPLING, "max_tokens": benchmark.most_tokens},
+            "questions": [
+                {"prompt": row["question"], "book": row["book"], "task": row["task"]}
+                for row in rows(projects, benchmark)
+            ],
+            "shown": [],
+        }
+    turns = range(places(benchmark, asked_by))
     return {
         "id": benchmark.id,
         "name": benchmark.name,
         "kind": benchmark.kind,
         "variant": PLAIN,
         "sampling": {**SAMPLING, "max_tokens": benchmark.most_tokens},
-        "questions": [{"prompt": asked(benchmark, row), "history": []} for row in rows(projects, benchmark)],
+        "questions": [
+            {"prompt": asked(benchmark, row, turn), "history": []}
+            for row in rows(projects, benchmark)
+            for turn in turns
+        ],
         "shown": [[asked(benchmark, row), row["right"]] for row in shown(projects, benchmark)],
     }
 
 
-def key(projects: Path, benchmark: Benchmark, *, model: str, train_job: str) -> str:
-    """The same key means the same questions, asked and scored the same way, to the same weights."""
-    put = {name: value for name, value in task(projects, benchmark).items() if name != "name"}
-    held = [
-        model,
-        catalogue.model(model).revision,
-        train_job,
-        put,
-        list(rows(projects, benchmark)),
-        GRADING,
-    ]
+def key(
+    projects: Path, benchmark: Benchmark, *, model: str, train_job: str, asked_by: int | None = None
+) -> str:
+    """The same key means the same questions, asked and scored the same way, to the same weights. With `ONCE`
+    it also names what was measured until 27 December 2026, when a question with choices was asked once."""
+    by = asked_by or rule(benchmark)
+    weights = [model, catalogue.model(model).revision, train_job]
+    if benchmark is GENERAL and by == ONCE:
+        held = [*weights, benchmark.id, [list(shown(projects, benchmark)), list(rows(projects, benchmark))]]
+    else:
+        put = {name: value for name, value in task(projects, benchmark, ONCE).items() if name != "name"}
+        held = [*weights, put, list(rows(projects, benchmark)), by]
     return hashlib.sha256(dumps(held).encode()).hexdigest()[:20]
 
 
 def reason(benchmark: Benchmark, row: dict, answer: dict) -> str:
     """Why an answer is wrong, or nothing when it is right."""
     said = answer["answer"]
+    if benchmark.kind == "game":
+        return player.outcome(row["book"], row["task"], said.split("\n")).why
     if not answer["finished"]:
         return CUT
     if benchmark.kind == "choice":
@@ -184,8 +286,34 @@ def reason(benchmark: Benchmark, row: dict, answer: dict) -> str:
     return ". ".join(followed.broken(said, row["rules"]))
 
 
+def _in_every_place(row: dict, answers: list[dict]) -> dict:
+    """One question asked four times is still one question. Its score is the share of right answers, and each
+    letter is brought back to the answer it stood for."""
+    given = [
+        LETTERS[(LETTERS.index(answer["answer"]) + turn) % len(LETTERS)]
+        if answer["answer"] in tuple(LETTERS)
+        else answer["answer"]
+        for turn, answer in enumerate(answers)
+    ]
+    times = sum(letter == row["right"] for letter in given)
+    return {
+        "answer": Counter(given).most_common(1)[0][0],
+        "given": given,
+        "finished": all(answer["finished"] for answer in answers),
+        "share": times / len(given),
+        "why": RIGHT_TIMES[times],
+    }
+
+
 def grade(benchmark: Benchmark, asked_rows: tuple[dict, ...], answers: list[dict]) -> list[dict]:
-    assert len(asked_rows) == len(answers), f"{len(answers)} answers for {len(asked_rows)} questions"
+    """One line for each question, however many times it was asked."""
+    each = places(benchmark)
+    count = each * len(asked_rows)
+    assert len(answers) == count, f"{len(answers)} answers, and {count} were asked"
+    if each > 1:
+        return [
+            _in_every_place(row, answers[each * at : each * (at + 1)]) for at, row in enumerate(asked_rows)
+        ]
     found = []
     for row, answer in zip(asked_rows, answers, strict=True):
         why = reason(benchmark, row, answer)
@@ -193,8 +321,12 @@ def grade(benchmark: Benchmark, asked_rows: tuple[dict, ...], answers: list[dict
     return found
 
 
-def studied(asked_rows: tuple[dict, ...], train: Iterable[dict]) -> list[int]:
-    """The questions that the training examples hold, word for word or almost. They don't count."""
+def studied(benchmark: Benchmark, asked_rows: tuple[dict, ...], train: Iterable[dict]) -> list[int]:
+    """The questions that the training examples hold, word for word or almost. They don't count. Two games
+    start with almost the same words, so only the same game counts as one."""
+    if benchmark.kind == "game":
+        said = {turn["content"] for example in train for turn in example.get("history", ())}
+        return [at for at, row in enumerate(asked_rows) if row["question"] in said]
     held = [(normalise(row["question"]), grams(normalise(row["question"]))) for row in asked_rows]
     found: set[int] = set()
     for example in train:

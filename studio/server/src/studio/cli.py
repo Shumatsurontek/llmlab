@@ -14,10 +14,11 @@ from studio.benchmarks import offered
 from studio.config import HOME_VARIABLE, PREVIEW_VARIABLE, TRAINER_VARIABLE, Paths, load_paths, trainer_name
 from studio.db import initialise, now, session
 from studio.errors import StudioError
+from studio.pipeline.writing import claude_ceiling
 from studio.projects import load_project
 from studio.rescore import bring_up_to_date
 from studio.settings import HERE_MOST_MINUTES, STARTING_SETTINGS, TrainSettings
-from studio.steps import STEPS, claude_ceiling
+from studio.steps import STEPS
 from studio.swarms import models
 from studio.writer import writer_of
 

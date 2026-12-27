@@ -1,4 +1,5 @@
-import type { BenchmarkLine } from "./types";
+import { lower, lasts } from "./format";
+import type { BenchmarkLine, OtherPrompts } from "./types";
 
 /** The versions kept from the tests, on the messages of one data set: two sets are never in the same table. */
 export const asideHref = (dataVersion: number | undefined) => `/benchmark/?view=versions&on=aside${dataVersion === undefined ? "" : `&data=${dataVersion}`}`;
@@ -12,9 +13,29 @@ export function mostUntested(lines: BenchmarkLine[]): number | undefined {
 
 export const isPrompt = (line: BenchmarkLine) => line.kind !== "trained" && line.kind !== "reference";
 
-/** The set-ups to read first, in the order of `lines`: every version, the highest score of the test whoever has it, the best prompt and the original
- * for the model of the title, the set-up picked, and the reference answers. A better prompt is never among the others. */
-export function firstOf(lines: BenchmarkLine[], test: string, best: BenchmarkLine | undefined, picked: BenchmarkLine | undefined): BenchmarkLine[] {
+/** The set-ups to read first, in the order of `lines`: the version of the title, those still being scored, the highest score of the test whoever has it, the best prompt and the original
+ * for the model of the title, the set-up picked, and the reference answers. The highest score is never among the others. */
+export function firstOf(lines: BenchmarkLine[], test: string, best: BenchmarkLine | undefined, picked: BenchmarkLine | undefined, lead = picked): BenchmarkLine[] {
   const highest = lines.find((line) => line.kind !== "reference" && line.tests[test]);
-  return lines.filter((line) => !isPrompt(line) || line === highest || line === best || line === picked || (line.kind === "original" && line.model === best?.model));
+  return lines.filter((line) => line.kind === "reference" || (line.kind === "trained" && !line.tests[test]) || line === lead || line === highest || line === best || line === picked || (line.kind === "original" && line.model === best?.model));
 }
+
+export const isScoring = ({ status }: OtherPrompts) => status === "waiting" || status === "running";
+
+/** Where the search of the best prompt is, and what it still takes. */
+export function leftSaid({ status, stage, reason, way, left, ways, time: takes, messages, cannot }: OtherPrompts): string {
+  const tried = `${ways - left.length} of ${ways} prompts tried on ${messages} messages kept aside`;
+  const time = takes ? lasts(takes) : "";
+  if (stage === "aside") {
+    if (status === "running") return `${tried}. Now “${lower(way)}”, ${time} left in all.`;
+    if (status === "waiting") return `${tried}. The rest waits for this Mac, ${time} in all. What you start goes first.`;
+    return cannot || `${reason ? `${reason} ` : ""}${tried}. Only the best one then meets the test.`;
+  }
+  if (status === "running") return `The best prompt is chosen. “${way}” now meets the test, ${time} left.`;
+  if (status === "waiting") return `The best prompt is chosen. The test waits for this Mac, ${time}. What you start goes first.`;
+  return `${reason ? `${reason} ` : ""}The best prompt is chosen, and not scored on the test yet.`;
+}
+
+/** Whether a best prompt was chosen on the test itself, as the first results were, and can be chosen again. */
+export const chosenOnTest = ({ status, chosen_on }: OtherPrompts) => status === "done" && chosen_on === "test";
+export const CHOSEN_ON_TEST = "Best prompt chosen on the test.";

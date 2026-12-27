@@ -7,12 +7,13 @@ import json
 import random
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from studio.forms import emoji
 from studio.swarms.limits import TALK_MEMORY_CHARS, TALK_MEMORY_MESSAGES
 
-OPENS, LEFT_OUT, NAMED, WAITED = "opens", "left out", "named", "waited"
+OPENS, LEFT_OUT, NAMED, NEW, WAITED = "opens", "left out", "named", "new", "waited"
 WORDS, EMOJI, CALL, LABEL = "words", "emoji", "tool_call", "label"
 LEFT_OUT_AFTER = 2
 SPECIALIST_REST = 4
@@ -38,10 +39,14 @@ bien cela cette comme dans des elle encore être faire faut mais même moins not
 pour quand quoi sans sera sont tout tous très trop une vous
 """
 COMMON = frozenset(COMMON_WORDS.split())
-ASK, LEAVE, BACK, LOOPED, NOTHING = "ask", "leave", "back", "loop", "nothing"
-ASTRAY_AFTER, ASTRAY_TOUCHES, BACK_RESTS = 8, 1, 6
+ASK, LEAVE, LOOPED, NOTHING = "ask", "leave", "loop", "nothing"
+TO_THE_LAST = ("disagree", "detail", "tease", ASK)
 BRIEF_SHARE, BRIEFLY = 0.5, "Ten words at most."
-TOLD_TO_IT = re.compile(r"\b(?:(?:ten|10) words|words only|next message|my character|stage note)\b", re.I)
+TOLD_TO_IT = re.compile(r"\b(?:(?:ten|\d+) words|words only|next message|my character|stage note)\b", re.I)
+A_COUNT = r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+COUNTS_ALOUD = re.compile(
+    rf"\((?:that['\u2019]?s {A_COUNT}(?: words?)?|{A_COUNT} (?:words?|more|left|to go))[.!]?\)", re.I
+)
 RULES = (
     "Write one or two short sentences, the way friends talk in a group chat. Have an opinion. "
     "Say something new, never repeat what was said, and never speak for the others. No emoji."
@@ -61,12 +66,14 @@ QUOTES = re.compile(r"[\"“”]")
 @dataclass(frozen=True, kw_only=True)
 class Agent:
     """`way` is how its training lets it speak. `system` is the prompt of its training, for those
-    that can only answer in one form. The character of such an agent is only read by the others."""
+    that can only answer in one form. The character of such an agent is only read by the others.
+    `here` is false for one that left: its messages stay, and nobody speaks to it any more."""
 
     name: str
     character: str
     way: str
     system: str = ""
+    here: bool = True
 
     @property
     def talks(self) -> bool:
@@ -80,6 +87,15 @@ class Said:
     place: int
     seat: int
     text: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Change:
+    """Somebody joined or left just before the message of this place."""
+
+    before: int
+    seat: int
+    joined: bool
 
 
 HOW = {
@@ -103,27 +119,43 @@ def _cast(agents: list[Agent], seat: int) -> str:
     """Who else is there, in the first sentence of each character."""
     told = []
     for place, one in enumerate(agents):
-        if place != seat:
+        if place != seat and one.here:
             first = SENTENCE_END.split(one.character, maxsplit=1)[0]
             told += [f"{one.name} {HOW[one.way]}."] if one.way in HOW else []
             told += [f"{one.name}: {first}."] if first else []
     return " ".join(told)
 
 
-def remembered(agents: list[Agent], said: list[Said]) -> list[str]:
-    """The end of the thread, within the memory for text. The oldest messages go first."""
+def changed(agents: list[Agent], change: Change) -> str:
+    """How a change of the group looks in the thread: something that happened, that nobody said."""
+    return f"[{agents[change.seat].name} {'joined' if change.joined else 'left'} the group]"
+
+
+def remembered(agents: list[Agent], said: list[Said], changes: Sequence[Change] = ()) -> list[str]:
+    """The end of the thread, within the memory for text. The oldest messages go first, and who joined or left
+    before them goes too."""
     lines, left = [], TALK_MEMORY_CHARS
+    later = len(changes)
     for one in reversed(said[-TALK_MEMORY_MESSAGES:]):
+        since = sum(change.before <= one.place for change in changes)
+        news = [changed(agents, change) for change in changes[since:later]]
         line = f"{agents[one.seat].name}: {as_read(agents[one.seat], one.text)}"
-        left -= len(line)
+        left -= len(line) + sum(map(len, news))
         if left < 0 and lines:
             break
-        lines.append(line)
+        lines += [*reversed(news), line]
+        later = since
     return lines[::-1]
 
 
 def shown_to(
-    agents: list[Agent], seat: int, subject: str, said: list[Said], note: str, start: str = ""
+    agents: list[Agent],
+    seat: int,
+    subject: str,
+    said: list[Said],
+    note: str,
+    start: str = "",
+    changes: Sequence[Change] = (),
 ) -> tuple[list[dict], str]:
     """The messages for one agent, and the words its answer already starts with. A model that talks reads the
     thread with every name, and goes on from its own name. One that was trained to a single form reads what it
@@ -138,11 +170,11 @@ def shown_to(
                 "content": subject if heard is None else as_read(agents[heard.seat], heard.text),
             },
         ], ""
-    names = " and ".join(one.name for place, one in enumerate(agents) if place != seat)
+    names = " and ".join(one.name for place, one in enumerate(agents) if place != seat and one.here)
     who = f"You are {me.name}, in a group chat with {names}."
     who += f" Your character: {me.character}" if me.character else ""
     system = f"{who}\n{_cast(agents, seat)}\n{RULES}"
-    thread = "\n".join(remembered(agents, said)) or "Nobody has spoken yet."
+    thread = "\n".join(remembered(agents, said, changes)) or "Nobody has spoken yet."
     asked = (
         f"The group chat is about: {subject}\n\n{thread}\n\nWrite {me.name}'s next message. {note}".strip()
     )
@@ -162,56 +194,80 @@ def called(agent: Agent, text: str) -> bool:
 
 
 def named_in(agents: list[Agent], text: str, *, but: int) -> list[int]:
-    """The agents that a message names, the one it is for first: the name it opens with, or the last one."""
+    """The agents of the group that a message names, the one it is for first: the name it opens with, or
+    the last one."""
     found = []
     for seat, agent in enumerate(agents):
         places = [match.start() for match in re.finditer(rf"\b{re.escape(agent.name)}\b", text)]
-        if places and seat != but:
+        if places and seat != but and agent.here:
             found.append((called(agent, text), places[-1], seat))
     return [seat for _, _, seat in sorted(found, reverse=True)]
 
 
-def silence(seat: int, said: list[Said]) -> int:
-    """How many messages came since this agent spoke. One that never spoke has waited since the start."""
+def _came_at(seat: int, changes: Sequence[Change]) -> int:
+    """The place where this agent last joined. Those who were there from the start came at the first one."""
+    return max((change.before for change in changes if change.joined and change.seat == seat), default=0)
+
+
+def silence(seat: int, said: list[Said], changes: Sequence[Change] = ()) -> int:
+    """How many messages came since this agent spoke. One that hasn't spoken yet has waited since it came."""
+    came = _came_at(seat, changes)
     for back, one in enumerate(reversed(said)):
+        if one.place < came:
+            return back + 1
         if one.seat == seat:
             return back
     return len(said) + 1
 
 
+def _is_new(seat: int, said: list[Said], changes: Sequence[Change]) -> bool:
+    """Whether this agent joined during the talk and hasn't said a word since."""
+    came = _came_at(seat, changes)
+    return came > 0 and not any(one.seat == seat and one.place >= came for one in said)
+
+
 def next_speaker(
-    agents: list[Agent], said: list[Said], rng: random.Random, *, passed: frozenset[int] = frozenset()
+    agents: list[Agent],
+    said: list[Said],
+    rng: random.Random,
+    *,
+    passed: frozenset[int] = frozenset(),
+    changes: Sequence[Change] = (),
 ) -> tuple[int, str]:
     """Who speaks, and why: first whoever was left out for long, then whoever was just named, then whoever
-    waited the longest. `passed` are those who had nothing to say to the last message. Never the same agent
-    twice in a row."""
+    just joined, then whoever waited the longest. `passed` are those who had nothing to say to the last
+    message. Never the same agent twice in a row."""
     last = said[-1].seat if said else None
-    free = [seat for seat in range(len(agents)) if seat != last and seat not in passed]
+    here = [seat for seat, agent in enumerate(agents) if agent.here]
+    free = [seat for seat in here if seat != last and seat not in passed]
     assert free, "somebody else can always speak"
     if last is None:
         talkers = [seat for seat in free if agents[seat].talks]
         return rng.choice(talkers or free), OPENS
-    waited = {seat: silence(seat, said) for seat in free}
-    limit = LEFT_OUT_AFTER * len(agents)
+    waited = {seat: silence(seat, said, changes) for seat in free}
+    limit = LEFT_OUT_AFTER * len(here)
     forgotten = [seat for seat in free if waited[seat] > limit]
     if forgotten:
         return max(forgotten, key=lambda seat: waited[seat]), LEFT_OUT
     for seat in named_in(agents, said[-1].text, but=last):
         if seat in free and _rested(agents, seat, waited[seat]):
             return seat, NAMED
+    new = [seat for seat in free if _is_new(seat, said, changes)]
+    if new:
+        return new[0], NEW
     ready = [seat for seat in free if _rested(agents, seat, waited[seat])] or free
     return rng.choices(ready, [waited[seat] ** 2 for seat in ready])[0], WAITED
 
 
 def _rested(agents: list[Agent], seat: int, waited: int) -> bool:
     """A specialist comes now and then: several in a row would end the talk of the others."""
-    talkers = sum(agent.talks for agent in agents)
+    talkers = sum(agent.talks and agent.here for agent in agents)
     return agents[seat].talks or talkers < 2 or waited >= SPECIALIST_REST
 
 
 def asks(agents: list[Agent], seat: int, said: list[Said]) -> int:
     """The agent that a question goes to: whoever can talk and has been silent for the longest."""
-    talkers = [place for place, one in enumerate(agents) if one.talks and place != seat]
+    talkers = [place for place, one in enumerate(agents) if one.talks and one.here and place != seat]
     return max(talkers, key=lambda place: silence(place, said), default=said[-1].seat)
 
 
@@ -233,17 +289,6 @@ def worn_out(agents: list[Agent], subject: str, said: list[Said]) -> str:
     )
     word, times = max(counted.items(), key=lambda pair: (pair[1], pair[0]), default=("", 0))
     return word if times >= WORN_TIMES else ""
-
-
-def astray(agents: list[Agent], subject: str, said: list[Said]) -> bool:
-    """Whether the talk has left its subject: its words are almost gone from the latest messages."""
-    about = {word for word in words(subject) if len(word) >= WORN_LETTERS and word not in COMMON}
-    talked = [set(words(one.text)) for one in said if agents[one.seat].talks][-ASTRAY_AFTER:]
-    return (
-        bool(about)
-        and len(talked) == ASTRAY_AFTER
-        and sum(bool(about & one) for one in talked) <= ASTRAY_TOUCHES
-    )
 
 
 def note_for(
@@ -271,19 +316,20 @@ def note_for(
         return "answer", f"{other.name} asks you something: answer it precisely, in your own way."
     kinds = {
         "disagree": f"Disagree with {other.name} on one precise point, and say why.",
-        "detail": f"Answer {other.name} with one concrete detail: a place, a number, a price or an hour.",
+        "detail": f"Answer {other.name} with one concrete detail about what you would do or bring. "
+        "Don't state anything as already known.",
         ASK: f"Ask {agents[asks(agents, seat, said)].name} one short question about this.",
         "example": "Give one short example that proves your point.",
         "tease": f"Tease {other.name} a little about what was just said, then give your own idea.",
         "angle": "Bring up something about the subject that nobody has mentioned yet.",
         "settle": "Pick one of the ideas above and say why it beats the others.",
     }
-    if BACK not in used[-BACK_RESTS:] and astray(agents, subject, said):
-        return BACK, f"The group has lost its subject. Bring everyone back to it, with one idea: {subject}"
     worn = "" if LEAVE in used[-NOTES_REST:] else worn_out(agents, subject, said)
     if worn:
         return LEAVE, f"Enough about {worn}. Bring up something else about the subject, and make it concrete."
-    fresh = [kind for kind in kinds if kind not in used[-NOTES_REST:] and not (spoken_to and kind == ASK)]
+    kinds = {kind: told for kind, told in kinds.items() if other.here or kind not in TO_THE_LAST}
+    resting = used[-NOTES_REST:] if other.here else used[-1:]
+    fresh = [kind for kind in kinds if kind not in resting and not (spoken_to and kind == ASK)]
     kind = rng.choice(fresh)
     return kind, f"{kinds[kind]} {BRIEFLY if rng.random() < BRIEF_SHARE else ''}".strip()
 
@@ -406,7 +452,7 @@ def trouble(agents: list[Agent], seat: int, text: str, said: list[Said]) -> str:
         return "repeat" if own and own[-1] == text else ""
     if FROM_A_MACHINE.search(text):
         return "machine"
-    if TOLD_TO_IT.search(text):
+    if TOLD_TO_IT.search(text) or COUNTS_ALOUD.search(text):
         return "note"
     return "repeat" if _repeats(seat, text, said, agents) else ""
 

@@ -11,6 +11,7 @@ import io
 import json
 import random
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -20,8 +21,9 @@ from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
-from studio import hub_words, licences
+from studio import hub_rows, hub_words, licences
 from studio.errors import Refused, StudioError
 from studio.limits import (
     HUB_ANSWER_BYTES,
@@ -32,6 +34,7 @@ from studio.limits import (
     HUB_ROWS,
     HUB_SAMPLE_BYTES,
     HUB_SECONDS,
+    HUB_TRENDING_ASKED,
     HUB_WHOLE_BYTES,
 )
 from studio.traces import columns
@@ -48,6 +51,7 @@ AT_ONCE = 5
 TOO_MANY = 429
 BUSY = (TOO_MANY, 500, 502, 503, 504)
 WAIT_SECONDS = 1.5
+ONLY_THE_CARD = {"expand[]": ("tags", "downloads", "gated", "sha")}
 TEST_NAMES = ("test", "validation", "valid", "dev", "eval")
 SIZES = {
     "n<1K": "Under 1,000 rows",
@@ -104,10 +108,14 @@ LONG_CODES = {
 }
 OTHER_SENSES = {"audio", "image", "video", "3d"}
 NOT_THERE = "No dataset at this address, or it is private"
-SAMPLES_HELD = 6
+SAMPLES_HELD = 3
 MOST_DRAWN = 3 * HUB_ROWS
 progress: ContextVar[Callable[[int, int], None] | None] = ContextVar("progress", default=None)
-FILES_HELD = 2
+FILES_HELD, FILES_AT_ONCE = 2, 10
+
+
+class TooMuch(StudioError):
+    """One answer holds more than the studio reads at once."""
 
 
 class _Absent(StudioError):
@@ -139,11 +147,11 @@ def _open(address: str, headers: dict[str, str]):
     raise AssertionError("the last attempt returns or raises")
 
 
-def _json(address: str, **asked: str | int) -> dict | list:
-    with _open(f"{address}?{urllib.parse.urlencode(asked)}", {}) as reply:
+def _json(address: str, **asked: str | int | tuple[str, ...]) -> dict | list:
+    with _open(f"{address}?{urllib.parse.urlencode(asked, doseq=True)}", {}) as reply:
         body = reply.read(HUB_ANSWER_BYTES + 1)
     if len(body) > HUB_ANSWER_BYTES:
-        raise StudioError("Hugging Face sent more than the studio reads at once")
+        raise TooMuch("Hugging Face sent more than the studio reads at once")
     return json.loads(body)
 
 
@@ -226,16 +234,18 @@ def search(text: str) -> dict:
     if _is_address(text):
         found = [_card(_entry(_known(text)))]
         return {"found": found, "hidden": 0, "by_address": True, "searched": [], "language": "", "goal": ""}
-    wanted, more, searched = hub_words.read(text, LANGUAGES), {}, []
+    wanted, more, searched, closest = hub_words.read(text, LANGUAGES), {}, [], set()
     only_a_goal = wanted.goal and not wanted.terms
     typed = {} if only_a_goal else {entry["id"]: entry for entry in _named(text, "")}
     written = [entry for entry in typed.values() if not _with_sound(entry)]
     if wanted.terms and (wanted.language or len(written) < ENOUGH):
         more, searched = _gather(wanted.terms, wanted.language)
-        if not typed and not more and wanted.apart:
-            more, searched = _gather(wanted.apart, wanted.language)
+        if wanted.apart and len(typed | more) < ENOUGH:
+            wider, words = _gather(wanted.apart, wanted.language)
+            closest, more, searched = set(more), more | wider, [*searched, *words]
     others = [entry for name, entry in more.items() if name not in typed]
     others.sort(key=lambda entry: -(entry.get("downloads") or 0))
+    others.sort(key=lambda entry: entry["id"] not in closest)
     everyone = sorted([*typed.values(), *others], key=_with_sound)
     kept = [_card(entry) for entry in everyone if not _without_text(entry)]
     said = [term for term in searched if term != text.casefold()] if others else []
@@ -251,24 +261,36 @@ def search(text: str) -> dict:
 
 def _entry(name: str) -> dict:
     try:
-        return _json(f"{SITE}/api/datasets/{name}")
+        return _json(f"{SITE}/api/datasets/{name}", **ONLY_THE_CARD)
     except _Absent as error:
         raise StudioError(NOT_THERE) from error
 
 
+def trending() -> list[dict]:
+    """The text datasets in the trending order of Hugging Face, from one request that says nothing about the
+    person. Those that also hold images, sounds or videos are left out."""
+    asked = {"sort": "trendingScore", "direction": -1, "limit": HUB_TRENDING_ASKED, "filter": "modality:text"}
+    listed = _json(f"{SITE}/api/datasets", **asked, **ONLY_THE_CARD)
+    return [entry for entry in listed if not _with_sound(entry)]
+
+
 def about(dataset: str) -> dict:
     """The parts of a dataset, their sizes, and what stops the studio from reading it."""
-    entry = _entry(_known(dataset))
-    card = {**_card(entry), "revision": entry.get("sha") or "", "parts": [], "problem": ""}
-    if card["gated"]:
+    return about_entry(_entry(_known(dataset)))
+
+
+def about_entry(entry: dict) -> dict:
+    """The same, for a dataset that Hugging Face has already described."""
+    told = {**_card(entry), "revision": entry.get("sha") or "", "parts": [], "problem": ""}
+    if told["gated"]:
         problem = (
             "The studio has no Hugging Face account, so it can't open it. Accept the terms on its page, "
             "download the files, then drop them on the first page."
         )
-        return {**card, "problem": problem}
+        return {**told, "problem": problem}
     try:
-        told = _json(f"{VIEWER}/size", dataset=card["id"])["size"]["splits"]
-        sizes = [part for part in told if part["num_rows"]]
+        held = _json(f"{VIEWER}/size", dataset=told["id"])["size"]["splits"]
+        sizes = [part for part in held if part["num_rows"]]
     except _Absent:
         sizes = []
     if not sizes:
@@ -276,11 +298,17 @@ def about(dataset: str) -> dict:
             "Hugging Face has no table of rows for it. It may hold files of another kind, or need its own "
             "program. The studio never runs a program that comes with a dataset."
         )
-        return {**card, "problem": problem}
+        return {**told, "problem": problem}
     parts: dict[str, list] = {}
     for part in sizes:
         parts.setdefault(part["config"], []).append({"name": part["split"], "rows": part["num_rows"]})
-    return {**card, "parts": _described(parts)}
+    return {**told, "parts": _described(parts)}
+
+
+def names_a_language(part: str) -> bool:
+    """fr, French, en-US and eng_Latn do. Code-Agent doesn't."""
+    first = re.split(r"[-_]", part)[0].casefold()
+    return LONG_CODES.get(first, first) in LANGUAGES or first.capitalize() in LANGUAGES.values()
 
 
 def _described(parts: dict[str, list[dict]]) -> list[dict]:
@@ -306,21 +334,46 @@ def columns_of(dataset: str, config: str, split: str) -> list[Column]:
 
 def columns_and_row(dataset: str, config: str, split: str) -> tuple[list[Column], dict]:
     """The columns, and what the first row holds in each of them."""
+    found, rows = first_rows(dataset, config, split)
+    return found, rows[0]["row"]
+
+
+def first_rows(dataset: str, config: str, split: str) -> tuple[list[Column], list[dict]]:
+    """The columns and the first rows, a hundred at most. `truncated_cells` names what was cut short."""
     try:
         found = _json(f"{VIEWER}/first-rows", dataset=_known(dataset), config=config, split=split)
     except _Absent as error:
         raise StudioError("Hugging Face can't show the columns of this part") from error
-    rows = found.get("rows") or [{"row": {}}]
-    return [columns.described(entry["name"], entry["type"]) for entry in found["features"]], rows[0]["row"]
+    held = [columns.described(entry["name"], entry["type"]) for entry in found["features"]]
+    return held, found.get("rows") or [{"row": {}, "truncated_cells": []}]
+
+
+class _Budget:
+    """The bytes and the time that one reading may take, shared by all that is read at once."""
+
+    def __init__(self, most: int) -> None:
+        self.used, self._most, self._lock = 0, most, threading.Lock()
+        self._until = time.monotonic() + HUB_READING_SECONDS
+
+    def take(self, wanted: int) -> None:
+        with self._lock:
+            self.used += wanted
+            used = self.used
+        if used > self._most:
+            most = HUB_SAMPLE_BYTES // 1_000_000
+            raise Refused(f"A sample of this dataset is over {most} MB: its rows are too long")
+        if time.monotonic() > self._until:
+            raise Refused(
+                f"This dataset takes over {HUB_READING_SECONDS} seconds to read. Try a smaller one."
+            )
 
 
 class _Remote(io.RawIOBase):
     """A file read by pieces, so that a sample doesn't cost the whole download."""
 
-    def __init__(self, address: str, size: int, budget: list[int]) -> None:
+    def __init__(self, address: str, size: int, budget: _Budget) -> None:
         super().__init__()
         self._address, self._size, self._budget, self._at = address, size, budget, 0
-        self._until = time.monotonic() + HUB_READING_SECONDS
 
     def readable(self) -> bool:
         return True
@@ -340,14 +393,7 @@ class _Remote(io.RawIOBase):
         if end <= self._at:
             return b""
         wanted = end - self._at
-        self._budget[0] -= wanted
-        if self._budget[0] < 0:
-            most = HUB_SAMPLE_BYTES // 1_000_000
-            raise Refused(f"A sample of this dataset is over {most} MB: its rows are too long")
-        if time.monotonic() > self._until:
-            raise Refused(
-                f"This dataset takes over {HUB_READING_SECONDS} seconds to read. Try a smaller one."
-            )
+        self._budget.take(wanted)
         with _open(self._address, {"range": f"bytes={self._at}-{end - 1}"}) as reply:
             if reply.status != 206 and wanted != self._size:
                 raise StudioError("Hugging Face no longer gives this file by pieces")
@@ -361,7 +407,7 @@ class _Remote(io.RawIOBase):
 @lru_cache(maxsize=FILES_HELD)
 def _whole(address: str, size: int) -> bytes:
     """A small file is kept in memory while the person tries its columns."""
-    return _Remote(address, size, [HUB_WHOLE_BYTES]).read()
+    return _Remote(address, size, _Budget(HUB_WHOLE_BYTES)).read()
 
 
 def _files(dataset: str, config: str, split: str) -> list[dict]:
@@ -377,8 +423,22 @@ def _files(dataset: str, config: str, split: str) -> list[dict]:
     return files
 
 
-def _groups(files: list[dict], rng: random.Random, budget: list[int]) -> Iterator[tuple[int, object, int]]:
-    """Every part of a small dataset, or a draw among the parts of a large one."""
+def _weight(file: object, wanted: tuple[str, ...]) -> int:
+    """What these columns weigh in a file, from its last lines."""
+    held = file.metadata
+    return sum(
+        column.total_compressed_size
+        for group in range(held.num_row_groups)
+        for column in map(held.row_group(group).column, range(held.num_columns))
+        if column.path_in_schema.split(".")[0] in wanted
+    )
+
+
+def _groups(
+    files: list[dict], rng: random.Random, budget: _Budget, wanted: tuple[str, ...]
+) -> Iterator[tuple[int, int, list[dict]]]:
+    """The rows of every part when the wanted columns are light enough, or of a draw among the parts. A few
+    parts are read at once, and they come in their own order."""
     import pyarrow.parquet
 
     small = sum(entry["size"] for entry in files) <= HUB_WHOLE_BYTES
@@ -386,22 +446,42 @@ def _groups(files: list[dict], rng: random.Random, budget: list[int]) -> Iterato
     if not small:
         rng.shuffle(order)
         order = order[:HUB_FILES]
-    opened = []
-    for number, entry in order:
+    entries = dict(order)
+
+    def opening(entry: dict) -> object:
         held = _Remote(entry["url"], entry["size"], budget)
         source = io.BytesIO(_whole(entry["url"], entry["size"])) if small else held
-        opened.append((number, pyarrow.parquet.ParquetFile(source, pre_buffer=False)))
-    every = [(number, file, group) for number, file in opened for group in range(file.num_row_groups)]
-    if not small:
+        return pyarrow.parquet.ParquetFile(source, pre_buffer=False)
+
+    with ThreadPoolExecutor(FILES_AT_ONCE) as pool:
+        files_open = pool.map(opening, [entry for _, entry in order])
+        opened = {number: file for (number, _), file in zip(order, files_open, strict=True)}
+    every = [(number, group) for number, file in opened.items() for group in range(file.num_row_groups)]
+    light = len(order) == len(files) and sum(_weight(f, wanted) for f in opened.values()) <= HUB_WHOLE_BYTES
+    few = sum(file.metadata.num_rows for file in opened.values()) <= MOST_DRAWN
+    if not small and not (light and few):
         rng.shuffle(every)
         every = every[:HUB_PARTS]
-    told = progress.get()
-    for done, entry in enumerate(every):
-        if told is not None:
-            told(done, len(every))
-        yield entry
-    if told is not None:
-        told(len(every), len(every))
+
+    def read(place: tuple[int, int]) -> list[dict]:
+        number, group = place
+        file, entry = opened[number], entries[number]
+        if not small:
+            source = _Remote(entry["url"], entry["size"], budget)
+            file = pyarrow.parquet.ParquetFile(source, metadata=file.metadata, pre_buffer=False)
+        return file.read_row_group(group, columns=list(wanted)).to_pylist()
+
+    told = progress.get() or (lambda done, of: None)
+    with ThreadPoolExecutor(1 if small else AT_ONCE) as pool:
+        waiting = [pool.submit(read, place) for place in every]
+        try:
+            for done, (place, rows) in enumerate(zip(every, waiting, strict=True)):
+                told(done, len(every))
+                yield *place, rows.result()
+        finally:
+            for one in waiting:
+                one.cancel()
+    told(len(every), len(every))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -414,18 +494,29 @@ class Sample:
 
 @lru_cache(maxsize=SAMPLES_HELD)
 def sample(
-    dataset: str, config: str, split: str, wanted: tuple[str, ...], rows: int, revision: str
+    dataset: str,
+    config: str,
+    split: str,
+    wanted: tuple[str, ...],
+    rows: int,
+    revision: str,
+    kept_in: Path | None = None,
 ) -> Sample:
-    """A fixed draw of rows: asked twice, it gives the same ones. A new `revision` is read again."""
+    """A fixed draw of rows: asked twice, it gives the same ones. A new `revision` is read again. `kept_in`
+    is the folder where the draw stays for the next start of the studio."""
     assert 1 <= rows <= MOST_DRAWN, f"{rows} rows is out of the limits"
     name = _known(dataset)
-    rng, budget = random.Random(f"{name} {config} {split}"), [HUB_SAMPLE_BYTES]
-    files, found = _files(name, config, split), []
-    for number, file, group in _groups(files, rng, budget):
-        table = file.read_row_group(group, columns=list(wanted))
-        found += [(f"{number}-{group}-{place}", row) for place, row in enumerate(table.to_pylist())]
-    if not found:
-        raise StudioError("This part of the dataset is empty")
-    kept = found if len(found) <= rows else rng.sample(found, rows)
-    size = sum(entry["size"] for entry in files)
-    return Sample(rows=tuple(kept), bytes=size if size <= HUB_WHOLE_BYTES else HUB_SAMPLE_BYTES - budget[0])
+
+    def draw() -> dict:
+        rng, budget = random.Random(f"{name} {config} {split}"), _Budget(HUB_SAMPLE_BYTES)
+        files, found = _files(name, config, split), []
+        for number, group, rows_of in _groups(files, rng, budget, wanted):
+            found += [[f"{number}-{group}-{place}", row] for place, row in enumerate(rows_of)]
+        if not found:
+            raise StudioError("This part of the dataset is empty")
+        kept = found if len(found) <= rows else rng.sample(found, rows)
+        size = sum(entry["size"] for entry in files)
+        return {"rows": kept, "bytes": size if size <= HUB_WHOLE_BYTES else budget.used}
+
+    held = hub_rows.once(kept_in, ["draw", name, config, split, wanted, rows, revision], draw)
+    return Sample(rows=tuple((place, row) for place, row in held["rows"]), bytes=held["bytes"])

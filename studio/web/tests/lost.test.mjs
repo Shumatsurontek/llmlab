@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -28,6 +28,29 @@ test("a loss is named too when the version is not ahead", () => {
 
 test("nothing is added when nothing was surely lost", () => {
   assert.equal(withLoss("Version 3 is ahead", "Version 3", null, true), "Version 3 is ahead");
+});
+
+test("before another version, one line gives the best prompt and the last version, and never hides that they are close", async () => {
+  const { soFar } = await import("../lib/verdict.ts");
+  const told = (kind, share, more) => ({ kind, model: "m", tests: { main: { metrics: { success: share } } }, ...more });
+  const version = (number, share, gain, certain) => told("trained", share, { label: `Version ${number}`, version: number, verdicts: { main: { best: "thinking", versus: versus(gain, certain), less_right: number === 2 ? "Version 2 learnt the format." : "" } } });
+  const data = { main_test: "main", main_metric: "success", game: null, tests: [{ id: "main", name: "Dataset test", questions: 150 }], lines: [told("thinking", 0.93), version(2, 0.65, -0.28), version(1, 0.8, -0.13)] };
+  const said = soFar(data, "m", "the best prompt");
+  assert.equal(said.closed, "The best prompt gets 93%, version 2 gets 65%");
+  assert.match(said.open, /^On the dataset test, 150 questions\. Version 2 is 28 points behind the best prompt\..*Version 2 learnt the format\.$/);
+  assert.match(soFar({ ...data, lines: [data.lines[0], version(3, 0.91, -0.02, false)] }, "m", "the best prompt for LFM3").closed, /^The best prompt for LFM3 gets 93%, version 3 gets 91%, too close to call$/);
+  assert.equal(soFar(data, "another", "the best prompt"), null);
+  const played = { ...version(1, 0.5, 0.1), games: { played: true, said: "Version 1 wins 46 of 60 games, and the original won 5" } };
+  assert.equal(soFar({ ...data, game: { id: "craft" }, lines: [data.lines[0], played] }, "m", "the best prompt").closed, "Version 1 wins 46 of 60 games, and the original won 5");
+});
+
+test("inside a sentence, the name of a dataset keeps its capitals and a common name loses its own", async () => {
+  const { lower } = await import("../lib/format.ts");
+  const shipped = readdirSync("../projects").filter((id) => existsSync(`../projects/${id}/project.toml`)).flatMap((id) => readFileSync(`../projects/${id}/project.toml`, "utf8").split("[[tests]]").slice(1).map((part) => /^name = "(.+)"$/m.exec(part)[1]));
+  const imported = ["Dataset test", "Traces test", "GSM8K"];
+  const said = { "First test": "first test", "Harder test": "harder test", "Tool call test": "tool call test", "Renamed tables": "renamed tables", "Spider test": "Spider test", "MASSIVE test, in French": "MASSIVE test, in French", "Dataset test": "dataset test", "Traces test": "traces test", GSM8K: "GSM8K" };
+  assert.deepEqual(Object.fromEntries([...shipped, ...imported].map((name) => [name, lower(name)])), said, "a new test must be added here, as a dataset or as a common name");
+  assert.doesNotMatch(readFileSync("app/training/page.tsx", "utf8"), /toLowerCase/);
 });
 
 test("every version with a real loss is named, whatever its place on the test", () => {

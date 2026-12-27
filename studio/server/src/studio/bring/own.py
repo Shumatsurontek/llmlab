@@ -38,7 +38,15 @@ def _reads(record: dict) -> list[Read]:
         hidden = any("kind" in piece for entry in (said, messages[place]) for piece in entry["pieces"])
         shown = (marked(said), marked(messages[place]).strip()) if hidden else None
         answer = messages[place]["text"].strip()
-        found.append(Read(message=said["text"], asked=asked, answer=answer, marked=shown))
+        found.append(
+            Read(
+                message=said["text"],
+                asked=asked,
+                answer=answer,
+                marked=shown,
+                about=record.get("about", ""),
+            )
+        )
     return found
 
 
@@ -50,6 +58,14 @@ def _why_none(records: list[dict]) -> list[str]:
     """The reason of each conversation, when none of them can be learned."""
     said = {share.TOO_LONG: teach.TOO_LONG, share.NO_ANSWER: "It holds no answer"}
     return [record["problem"] or said[record["group"]] for record in records if record["group"] in WHY_NONE]
+
+
+def _over_length(origin: dict) -> list[tuple[int, str]]:
+    """The rows of a dataset that the import left behind for their length. Those rows are not in the drop."""
+    if not origin.get("too_long"):
+        return []
+    among = "" if origin["every"] else f", among the {origin['read']:,} rows read"
+    return [(origin["too_long"], f"longer than {origin['tokens']:,} tokens{among}")]
 
 
 def _because(why: str, count: int) -> str:
@@ -75,7 +91,8 @@ def of(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
         refusal = usecase.plan(paths, drop_id, **choices, system="")["refusal"]
     if told["project"]:
         refusal = ""
-    left = [(told["groups"][name], why) for name, why in LEFT_OUT.items()]
+    left = _over_length(told["origin"] or {})
+    left += [(told["groups"][name], why) for name, why in LEFT_OUT.items()]
     left += [(count, _because(why, count)) for why, count in told["unreadable"].items()]
     return {
         "import": drop_id,

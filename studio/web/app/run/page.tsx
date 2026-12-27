@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Minus, Pause, Square, X } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Button, ButtonLink, Confirm, Loading, Notice, Switch } from "@/components/kit";
-import { Page, RunFrameContext } from "@/components/page";
+import { Answer, Button, ButtonLink, Confirm, Loading, Notice, Switch } from "@/components/kit";
+import { Page, RunFrameContext, StepPage } from "@/components/page";
 import { SideBySidePage, type SidePart } from "@/components/side-by-side";
 import { PARTS, STEP_VIEWS } from "@/components/steps";
 import { eventsOf, savedAt } from "@/components/steps/events";
 import { messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
-import { count, ordinal, usd } from "@/lib/format";
+import { count, ended, ordinal, usd } from "@/lib/format";
 import { TITLE } from "@/lib/preview";
 import { asideHref } from "@/lib/setups";
 import type { Comparison, Pipeline, Plan, RunEvent, Step, StepName } from "@/lib/types";
@@ -211,14 +211,16 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
       {!online && !off && <Notice tone="error">Connection lost. The run continues without this page, which catches up when it is back.</Notice>}
       {unreachable && <Notice tone="error">The studio can&apos;t reach the training machine and keeps trying. The job continues there, up to its time limit, and its result is kept.</Notice>}
       {paused && <Notice tone="waits">{paused}</Notice>}
-      {halted && <Notice tone={pipeline.status === "failed" ? "error" : "quiet"} action={<Button kind="main" onClick={() => void resume()}>{againOf(now, plan, saved)}</Button>}>{now.error || pipeline.reason} {now.name === "train" ? "Your examples are kept." : "What was done before is kept."}</Notice>}
+      {halted && <Notice tone={pipeline.status === "failed" ? "error" : "quiet"} action={<Button kind="main" onClick={() => void resume()}>{againOf(now, plan, saved)}</Button>}>{ended(now.error || pipeline.reason)} {now.name === "train" ? "Your examples are kept." : "What was done before is kept."}</Notice>}
       {problem && <Notice tone="error">{problem}</Notice>}
       {active.status === "skipped" && active.error && <Notice tone="quiet">{active.error}</Notice>}
     </>
   );
   return (
     <RunFrameContext value={{ tabs: parts, inside, notices, actions }}>
-      <View key={`${active.loop}-${active.name}`} step={active} run={run} follow={follow} />
+      {pipeline.held_by && active === now
+        ? <StepPage><Answer title="Your run waits for its turn">{pipeline.held_by}. It then starts by itself.</Answer></StepPage>
+        : <View key={`${active.loop}-${active.name}`} step={active} run={run} follow={follow} />}
     </RunFrameContext>
   );
 }

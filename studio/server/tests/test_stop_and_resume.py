@@ -10,15 +10,15 @@ import threading
 from contextlib import contextmanager
 
 import pytest
-from conftest import PROJECTS, wait_until
+from conftest import MODEL, PROJECTS, wait_until
 from studio.db import session
-from studio.errors import Refused, StepFailed
+from studio.errors import Refused, StepFailed, StudioError
 from studio.limits import MAX_FAILURES_PER_STEP, MAX_RESUMES_PER_STEP
 from studio.process import signal_group
 from studio.trainer import Job
 from studio.trainer.local import KILLED, alive
 
-from studio import catalogue, engine, gpu_job, ledger
+from studio import catalogue, engine, gpu_job, ledger, other_prompts
 
 
 def gpu_process(studio, pipeline_id: str, step: str = "train") -> int | None:
@@ -367,10 +367,15 @@ def test_loops_reuse_the_baselines_and_carry_the_proposal(studio):
 def test_baselines_are_measured_again_when_the_set_up_changes(studio):
     first = studio.to_training()
     assert studio.advance(first) == "done"
-    studio.connection.execute("UPDATE measurements SET key = key || '-old' WHERE variant = 'examples'")
-    second = studio.to_training()
-    assert studio.advance(second) == "done"
-    assert studio.step(second, "score")["inputs"]["measured"] == ["examples", "trained"]
+    studio.score_every_prompt()
+    for changed, measured in (("prompt", ["prompt", "trained"]), ("examples", ["trained"])):
+        studio.connection.execute("UPDATE measurements SET key = key || '-old' WHERE variant = ?", (changed,))
+        second = studio.to_training()
+        assert studio.advance(second) == "done"
+        assert studio.step(second, "score")["inputs"]["measured"] == measured
+    assert other_prompts.left(studio.connection, studio.project, MODEL) == ["examples"]
+    studio.score_every_prompt()
+    assert other_prompts.left(studio.connection, studio.project, MODEL) == []
 
 
 def test_a_low_battery_stops_the_job_and_the_run_can_resume(studio, monkeypatch):
@@ -397,7 +402,7 @@ def test_a_machine_that_is_just_exiting_still_counts_as_stopped(monkeypatch):
 
 
 def test_a_full_disk_pauses_the_worker_and_does_not_end_it(studio, monkeypatch):
-    pipeline_id = studio.create(examples=0)
+    pipeline_id = studio.create()
     monkeypatch.setattr(engine, "TROUBLE_SECONDS", 0.01)
     monkeypatch.setattr(engine, "LOCK_RETRY_SECONDS", 0.01)
     real, health, quit_event, seen = engine.session, engine.Health(), threading.Event(), []
@@ -419,6 +424,30 @@ def test_a_full_disk_pauses_the_worker_and_does_not_end_it(studio, monkeypatch):
     quit_event.set()
     worker.join(5)
     assert "can't save its work" in seen[1], "the page says what is wrong while it lasts"
+    assert health.trouble == ""
+
+
+def test_a_damaged_use_case_says_so_and_the_worker_goes_on_once_it_is_repaired(studio, monkeypatch):
+    monkeypatch.setattr(engine, "TROUBLE_SECONDS", 0.01)
+    real, seen = engine._work_once, []
+
+    def damaged_twice(paths, trainer):
+        seen.append(health.trouble)
+        if len(seen) <= 2:
+            raise StudioError("The file test.jsonl is damaged")
+        real(paths, trainer)
+
+    monkeypatch.setattr(engine, "_work_once", damaged_twice)
+    pipeline_id = studio.create()
+    health, leave = engine.Health(), threading.Event()
+    worker = threading.Thread(
+        target=engine.work, args=(studio.paths, studio.trainer, leave, health), daemon=True
+    )
+    worker.start()
+    wait_until(lambda: studio.pipeline(pipeline_id)["status"] != "running")
+    leave.set()
+    worker.join(5)
+    assert "test.jsonl is damaged" in seen[1], "the page names the file"
     assert health.trouble == ""
 
 

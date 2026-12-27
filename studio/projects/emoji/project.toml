@@ -77,7 +77,7 @@ examples = [
 
 [baselines.labels]
 original = "Original, no prompt"
-prompt = "Prompt only"
+prompt = "Plain prompt"
 grammar = "Forced emoji"
 examples = "Examples, forced emoji"
 thinking = "Examples, forced emoji, thinking"

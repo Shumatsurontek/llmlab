@@ -8,8 +8,6 @@ import urllib.error
 from collections import Counter
 
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.bring import chosen as shelf
 from studio.bring import line, summary, taking, teach, watch
 from studio.errors import StudioError
@@ -49,10 +47,10 @@ def hugging(monkeypatch):
     made = Counting()
     monkeypatch.setattr(hub, "_json", made.json)
     monkeypatch.setattr(hub, "_open", made.open)
-    for held in (hub.sample, hub._whole):
+    for held in (hub.sample, hub._whole, summary._source, summary._about):
         held.cache_clear()
     yield made
-    for held in (hub.sample, hub._whole):
+    for held in (hub.sample, hub._whole, summary._source, summary._about):
         held.cache_clear()
 
 
@@ -79,7 +77,8 @@ def test_labels_become_hills_and_the_page_says_how_many_rows_were_counted(huggin
     assert finer["says"] == "One of 8 finer labels", "each one belongs to a single label of the first list"
 
 
-def test_a_count_of_the_whole_dataset_is_preferred_to_the_rows_read(hugging, paths):
+def test_a_count_of_the_whole_dataset_is_preferred_to_the_rows_read(hugging, paths, monkeypatch):
+    monkeypatch.setattr(hub, "MOST_DRAWN", 4_000)
     hugging.add("made/reasons", {"train": _reasons(4_500)}, {"text": TEXT, "category": TEXT})
     counted = {"column_name": "category", "column_type": "string_label"}
     counted["column_statistics"] = {"frequencies": {"order": 9_000, "refund": 40}}
@@ -90,6 +89,39 @@ def test_a_count_of_the_whole_dataset_is_preferred_to_the_rows_read(hugging, pat
     hugging.counts["made/reasons"]["partial"] = True
     again = summary.made(summary.source_of(hub.about("made/reasons"), "main", "train", None), "")
     assert again["answers"][0]["counted"]["whole"] is False
+
+
+def test_a_count_that_hugging_face_fails_to_make_does_not_stop_the_page(hugging, paths, monkeypatch):
+    hugging.add("made/reasons", {"train": _reasons(800)}, {"text": TEXT, "category": TEXT, "intent": TEXT})
+    answers = hugging.json
+
+    def broken(address, **asked):
+        if address.endswith("/statistics"):
+            raise StudioError("Hugging Face answered with an error (500). Try again.")
+        return answers(address, **asked)
+
+    monkeypatch.setattr(hub, "_json", broken)
+    first = _of(paths, "made/reasons")["summary"]["answers"][0]
+    assert first["counted"] == {"rows": 800, "whole": True}
+
+
+def test_a_page_too_heavy_is_asked_for_by_pieces_and_what_is_still_too_heavy_counts_as_too_long(
+    hugging, paths, monkeypatch
+):
+    hugging.add("made/heavy", {"train": _sums(1, 400)}, {"question": TEXT, "answer": TEXT})
+    monkeypatch.setattr(summary, "HUB_WHOLE_BYTES", 1)
+    monkeypatch.setattr(hub, "MOST_DRAWN", 300)
+    answers = hugging.json
+
+    def heavy(address, **asked):
+        if address.endswith("/rows") and (asked["length"] > 25 or asked["offset"] == 325):
+            raise hub.TooMuch("Hugging Face sent more than the studio reads at once")
+        return answers(address, **asked)
+
+    monkeypatch.setattr(hub, "_json", heavy)
+    answer = _of(paths, "made/heavy")["summary"]["answers"][0]
+    assert (answer["counted"]["rows"], answer["read"]) == (375, 375)
+    assert answer["watch"] == ["1 row in 16 is too long"]
 
 
 def test_each_type_has_its_own_examples(hugging, paths):
@@ -110,6 +142,19 @@ def test_a_number_is_shown_as_its_result_and_counted_by_steps(hugging, paths):
     answer = page["summary"]["answers"][0]
     assert (answer["kind"], page["tests"]) == (usecase.NUMBERS, ["test"])
     assert all(row["answer"].isdigit() for row in answer["examples"])
+
+
+def test_two_parts_with_the_same_problems_are_told_apart(hugging, paths):
+    asked = [{**row, "answer": f"How many in all? {row['answer']}"} for row in _sums(1, 600)]
+    known = {"question": TEXT, "answer": TEXT}
+    hugging.add("made/plain", {"train": _sums(1, 600)}, known)
+    hugging.add("made/asking", {"train": asked}, known)
+    said = [_of(paths, f"made/{one}")["summary"]["answers"][0] for one in ("plain", "asking")]
+    assert [one["says"] for one in said] == [
+        "The steps, then a number",
+        "A question before each step, then a number",
+    ]
+    assert {one["why"] for one in said} == {"Easy to check: code compares each number."}
 
 
 def test_columns_that_cannot_be_guessed_are_asked_for(hugging, paths):
@@ -184,14 +229,12 @@ def test_a_crude_row_is_never_shown_and_its_share_is_said(hugging, paths):
     ],
 )
 def test_blanks_are_seen_and_links_are_not(texts, said):
-    assert watch.blanks(texts, "message") == said
+    assert watch.blanks([watch.blank_in(text) for text in texts], "message") == said
 
 
-def test_the_first_page_needs_no_connection(hugging, paths, trainer):
+def test_the_first_page_needs_no_connection(hugging, client):
     hugging.off = True
-    app, origin = create_app(paths, trainer, None, with_worker=False), "http://127.0.0.1"
-    with TestClient(app, base_url=origin) as client:
-        told = client.get("/api/datasets/chosen").json()
+    told = client.get("/api/datasets/chosen").json()
     assert {entry["goal"] for entry in told["datasets"]} == set(told["goals"])
     assert all(entry["message"] and entry["answer"] and len(entry["hills"]) > 1 for entry in told["datasets"])
 
@@ -278,7 +321,7 @@ def test_a_first_verb_gives_the_goal_and_the_other_words_the_subject(typed, goal
     assert (wanted.goal, wanted.terms[0]) == (goal, first)
 
 
-def test_a_dataset_of_calls_becomes_a_use_case_that_code_can_score(hugging, paths, trainer):
+def test_a_dataset_of_calls_becomes_a_use_case_that_code_can_score(hugging, client, paths):
     rows = []
     for number in range(700):
         asked = [
@@ -287,17 +330,15 @@ def test_a_dataset_of_calls_becomes_a_use_case_that_code_can_score(hugging, path
         ]
         rows.append({"query": _said(number), "tools": TOOLS, "answers": json.dumps(asked[: 1 + number % 2])})
     hugging.add("made/calls", {"train": rows}, {"query": TEXT, "tools": TEXT, "answers": TEXT})
-    app, origin = create_app(paths, trainer, None, with_worker=False), "http://127.0.0.1"
-    with TestClient(app, base_url=origin, headers={"origin": origin}) as client:
-        place = {"dataset": "made/calls", "config": "main", "split": "train"}
-        seen = client.post("/api/datasets/summary", json={**place, "chosen": None}).json()
-        chosen = seen["summary"]["answers"][0]["chosen"]
-        report = client.post("/api/datasets/import", json={**place, "chosen": chosen, "rows": 700}).json()
-        shares = {**report["usual"], "kind": None}
-        plan = client.post(f"/api/traces/{report['id']}/plan", json={**shares, "system": ""}).json()
-        assert plan["refusal"] == "", plan["refusal"]
-        named = {"name": "Calls", "goal": plan["goal"], "training_prompt": plan["training_prompt"]}
-        made = client.post(f"/api/traces/{report['id']}/use-case", json={**shares, **named}).json()
+    place = {"dataset": "made/calls", "config": "main", "split": "train"}
+    seen = client.post("/api/datasets/summary", json={**place, "chosen": None}).json()
+    chosen = seen["summary"]["answers"][0]["chosen"]
+    report = client.post("/api/datasets/import", json={**place, "chosen": chosen, "rows": 700}).json()
+    shares = {**report["usual"], "kind": None}
+    plan = client.post(f"/api/traces/{report['id']}/plan", json={**shares, "system": ""}).json()
+    assert plan["refusal"] == "", plan["refusal"]
+    named = {"name": "Calls", "goal": plan["goal"], "training_prompt": plan["training_prompt"]}
+    made = client.post(f"/api/traces/{report['id']}/use-case", json={**shares, **named}).json()
     held = load_project(paths.own_projects, made["project"])
     assert held.form.name == "tool_calls", "no judge is needed to compare calls"
     right = held.tests[0].rows[0]
@@ -305,10 +346,9 @@ def test_a_dataset_of_calls_becomes_a_use_case_that_code_can_score(hugging, path
 
 
 @pytest.fixture
-def client(hugging, paths, trainer):
-    app, origin = create_app(paths, trainer, None, with_worker=False), "http://127.0.0.1"
-    with TestClient(app, base_url=origin, headers={"origin": origin}) as opened:
-        yield opened
+def client(hugging, client):
+    """The stand-in for Hugging Face is always there first: no test here can reach the network."""
+    return client
 
 
 def _drop(client, name: str, rows: list[dict]) -> dict:
@@ -429,11 +469,12 @@ def test_each_result_shows_an_example_or_says_why_it_can_not(hugging, paths):
     hugging.add("made/closed", {"train": _reasons(80)}, {"text": TEXT, "category": TEXT}, gated="auto")
     good = line.of(paths, "made/good", "")
     assert good["line"]["says"] == "One of 2 labels" and good["line"]["message"] and not good["why"]
-    why = {
-        name: line.of(paths, f"made/{name}", "")["why"] for name in ("bare", "odd", "alone", "closed", "gone")
-    }
+    bare = line.of(paths, "made/bare", "")
+    assert bare["line"]["care"] == [] and not bare["why"], (
+        "a dataset without a licence is used like any other"
+    )
+    why = {name: line.of(paths, f"made/{name}", "")["why"] for name in ("odd", "alone", "closed", "gone")}
     assert why == {
-        "bare": line.NO_LICENCE,
         "odd": line.TO_CHOOSE,
         "alone": line.NOTHING,
         "closed": line.TERMS,
@@ -522,7 +563,7 @@ def test_a_file_with_ordinary_column_names_asks_which_column_is_which(client):
     assert refused.status_code == 400 and refused.json()["columns"] is True
     seen = _send(client, "/api/traces/files/columns", rows).json()
     assert [column["name"] for column in seen["columns"]] == ["Subject", "Body", "Team", "Note"]
-    assert seen["columns"][-1] == {"name": "Note", "kind": "other", "first": "Empty in every row"}
+    assert seen["columns"][-1] == {"name": "Note", "kind": "other", "firsts": ["Empty in every row"]}
     assert seen["stop"] and seen["answers"] == [], "nothing is guessed when a name says nothing"
     chosen = json.dumps({**seen["chosen"], "question": "Body", "answer": "Team"})
     told = _send(client, "/api/traces/files/columns", rows, chosen=chosen).json()
@@ -604,16 +645,27 @@ def test_texts_too_long_are_not_counted_as_usable_and_others_are_drawn_instead(c
     page = _of(paths, "made/news")
     answer = page["summary"]["answers"][0]
     assert answer["watch"] == ["1 row in 2 is too long"]
-    assert sum(hill["count"] for hill in answer["hills"]) == answer["counted"]["rows"] < 2_300
+    assert sum(hill["count"] for hill in answer["hills"]) == answer["counted"]["rows"]
+    assert answer["counted"] == {"rows": 2_500, "whole": True}, "every row was read, and half can be used"
     asked = {"dataset": "made/news", "config": "main", "split": "train", "chosen": answer["chosen"]}
     taken = client.post("/api/datasets/import", json={**asked, "rows": 1_000}).json()
     assert taken["groups"]["usable"] == 1_000, "it gives as many as it offered"
 
 
+def test_rows_too_long_are_never_told_as_repeats(hugging, paths):
+    rows = [{"question": _said(n), "answer": _long(n)} for n in range(446)]
+    rows += [{"question": _said(1_000 + n % 115), "answer": f"Reply {n % 115}"} for n in range(196)]
+    hugging.add("made/pairs", {"train": rows}, {"question": TEXT, "answer": TEXT})
+    held = _of(paths, "made/pairs")["summary"]
+    assert held["watch"][0] == "115 of the 196 that can be learned are different. The others repeat them."
+    assert held["examples"] == 115
+    assert held["answers"][0]["watch"][0] == "2 rows in 3 are too long"
+
+
 def test_a_file_of_texts_too_long_says_so(client):
     report = _drop(client, "long.csv", [{"question": _long(n), "answer": "yes"} for n in range(30)])
     answer = client.get(f"/api/traces/{report['id']}/summary").json()["answer"]
-    assert answer["stop"] == "Every example is too long. The studio takes about 700 words, with the answer."
+    assert answer["stop"] == "Every example is too long. The studio takes about 2,800 words, with the answer."
 
 
 def test_one_answer_everywhere_teaches_nothing(client, hugging, paths):

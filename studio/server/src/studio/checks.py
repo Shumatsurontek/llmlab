@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
 from studio.asked import PERSON
@@ -17,10 +17,20 @@ QUOTED_WORDS = 4
 SAME_MEANING = "Same meaning as a test question"
 
 
+class _Letters(dict):
+    """What each character becomes, found once: itself, a space, or nothing for an accent."""
+
+    def __missing__(self, code: int) -> str | None:
+        letter = chr(code)
+        self[code] = None if unicodedata.combining(letter) else letter if letter.isalnum() else " "
+        return self[code]
+
+
+_LETTERS = _Letters()
+
+
 def normalise(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    kept = (c if c.isalnum() else " " for c in decomposed if not unicodedata.combining(c))
-    return " ".join("".join(kept).split())
+    return " ".join(unicodedata.normalize("NFKD", text.casefold()).translate(_LETTERS).split())
 
 
 def grams(text: str) -> frozenset[str]:
@@ -105,15 +115,22 @@ class Checker:
         return quoted or self.overlap(text) is not None
 
     def problems(
-        self, question: str, answer: str, earlier: Iterable[str], history: Iterable[dict] = ()
+        self,
+        question: str,
+        answer: str,
+        earlier: Iterable[str],
+        history: Sequence[dict] = (),
+        learned: Sequence[int] = (),
     ) -> list[str]:
-        """`earlier` holds normalised questions already kept."""
+        """`earlier` holds normalised questions already kept. `learned` says which earlier answers are taught
+        too: they follow the same rules as the last one."""
         found = []
         if not question.strip():
             found.append("The message is empty")
         if len(question) > self._project.question_chars:
             found.append(f"Message over {self._project.question_chars} characters")
-        if len(answer) > self._project.answer_chars:
+        taught = [history[place]["content"] for place in learned]
+        if max(map(len, [answer, *taught])) > self._project.answer_chars:
             found.append(f"Answer over {self._project.answer_chars} characters")
         if self.overlap(question, history) is not None:
             found.append("Too close to a test question")
@@ -121,4 +138,5 @@ class Checker:
             found.append(f"{SAME_MEANING}: {asked}")
         if normalise(everything_asked(question, history)) in earlier:
             found.append("Duplicate message")
-        return found + self._project.problems(question, answer)
+        wrong = [problem for said in (answer, *taught) for problem in self._project.problems(question, said)]
+        return [*found, *dict.fromkeys(wrong)]

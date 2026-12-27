@@ -25,6 +25,7 @@ TOO_LONG = "too long"
 STOPPED = "stopped"
 STOPPING = "stopping"
 NOT_STOPPED = "not stopped"
+STILL_RUNS = "Modal still shows it as running."
 ERROR_CHARS = 200
 
 
@@ -184,10 +185,19 @@ def _tell(store, job_id: str, told: dict) -> bool:
         return False
 
 
+def _end_app(modal, watch: dict) -> None:
+    """Ends everything in the app of this training, this guard included."""
+    assert watch["app"].endswith(f"-{watch['id']}"), f"{watch['app']} can hold other trainings"
+    modal.App.lookup(watch["app"]).stop()
+
+
 def _stop(modal, store, watch: dict, name: str, why: str) -> dict:
-    """Ends the training and its machines, and leaves what happened where the studio can read it."""
-    told = {"why": why, "at": time.time(), "state": NOT_STOPPED, "error": "Modal still shows it as running."}
-    until = time.time() + PATIENCE_SECONDS
+    """Ends the training and its machines, and leaves what happened where the studio can read it.
+
+    Modal takes the cancel of a machine that crashes while starting, and starts it again all the same. So what
+    a cancel did not end is ended with its app. This guard goes off with it, and says so first."""
+    told = {"why": why, "at": time.time(), "state": NOT_STOPPED, "error": STILL_RUNS}
+    until, warned = time.time() + PATIENCE_SECONDS, False
     for pause in _pauses():
         time.sleep(pause)
         try:
@@ -195,8 +205,13 @@ def _stop(modal, store, watch: dict, name: str, why: str) -> dict:
             call.cancel(terminate_containers=True)
             if _over(modal, watch, call):
                 told = {**told, "at": time.time(), "state": STOPPED, "error": ""}
+            else:
+                told = {**told, "at": time.time(), "state": STOPPING, "error": ""}
+                if _tell(store, watch["id"], told) or warned:
+                    _end_app(modal, watch)
+                warned = True
         except Exception as error:
-            told = {**told, "error": _describe(error)}
+            told = {**told, "state": NOT_STOPPED, "error": _describe(error)}
         if (_tell(store, watch["id"], told) and told["state"] == STOPPED) or time.time() >= until:
             break
     return told
@@ -218,7 +233,7 @@ def _stop_app(modal, store, watch: dict) -> dict:
                 return _follow(modal, store, watch, holder)
             told = {**told, "at": time.time()}
             store.put(guard_key(watch["id"]), told)
-            modal.App.lookup(watch["app"]).stop()
+            _end_app(modal, watch)
         except modal.exception.NotFoundError:
             break
         except Exception as error:

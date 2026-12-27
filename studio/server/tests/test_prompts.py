@@ -61,6 +61,7 @@ def test_the_scores_of_a_model_that_was_never_cut_keep_their_name(project):
 def test_an_old_run_follows_the_prompt_measured_again_and_says_so(studio, project):
     pipeline_id = studio.to_training(model=QWEN)
     studio.advance(pipeline_id)
+    studio.as_before_the_choice(pipeline_id)
     connection = studio.connection
     outputs = {name: studio.step(pipeline_id, name, loop=1)["outputs"] for name in ("score", "compare")}
     whole, trained = {}, {}
@@ -82,7 +83,9 @@ def test_an_old_run_follows_the_prompt_measured_again_and_says_so(studio, projec
                     whole[test.id],
                 ),
             )
-        old = measure.comparison(connection, studio.paths.projects, project, [outputs["score"]])
+        old = measure.comparison(
+            connection, studio.paths.projects, project, [outputs["score"]], chosen={"on": measure.ON_TEST}
+        )
         old["general"] = outputs["compare"]["general"]
         for name, value in (("score", outputs["score"]), ("compare", old)):
             connection.execute(

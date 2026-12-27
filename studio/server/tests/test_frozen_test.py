@@ -9,7 +9,8 @@ import pytest
 from studio.errors import Refused
 from studio.examples import STAND_IN
 from studio.pilot import PILOTS
-from studio.steps import KEPT_ASIDE, by_topic
+from studio.pipeline.figures import by_topic
+from studio.pipeline.proposing import KEPT_ASIDE
 
 from studio import engine, library, measure, pilot, saphira, tools
 
@@ -111,7 +112,7 @@ def test_a_proposal_made_from_test_types_can_no_longer_be_accepted(studio, detai
 def test_an_earlier_answer_that_used_test_types_is_not_repeated_to_her():
     answer = {"lead": "Alarms are the weakest at 64%.", "text": "", "rows": [], "next": []}
     old = {"title": f"{saphira.READ_TEST_TYPES} 2"}
-    new = {"title": "Read version 2: settings, curve and scores"}
+    new = {"title": "Read version 2: its settings, curve and scores"}
     turn = {"question": "What is weak?", "about": {}, "answer": answer}
     assert "64%" not in json.dumps(saphira._said({**turn, "looked": [old]}))
     assert "64%" in json.dumps(saphira._said({**turn, "looked": [new]}))

@@ -9,20 +9,29 @@ import shutil
 import sqlite3
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from studio_gpu.train import WHOLE_TOKENS
+
 from studio import catalogue, examples
-from studio.asked import before
+from studio.asked import before, marked, taught
 from studio.checks import normalise
 from studio.config import Paths
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
 from studio.forms import number, tool_call, tool_calls
 from studio.judging import rules as judging
-from studio.limits import JUDGE_ANSWER_TOKENS, LONG_TOKENS, SHORT_TOKENS
+from studio.limits import (
+    LEAST_THOUGHT_TOKENS,
+    LONG_TOKENS,
+    SHORT_TOKENS,
+    THOUGHT_TOKENS,
+    WRITTEN_ANSWER_TOKENS,
+)
+from studio.llama import CONTEXT_TOKENS, PARALLEL
 from studio.projects import EXACT, PROJECT_ID, RULED, load_project
 from studio.traces import drops, lengths, share
 
@@ -72,7 +81,7 @@ TEXT_LINE = "Answer the message, and write nothing else."
 SUM_LINE = "Work step by step. End with a last line: {} and the number."
 BASELINE_LABELS = {
     "original": "Original, no prompt",
-    "prompt": "Prompt only",
+    "prompt": "Plain prompt",
     "grammar": "Forced format",
     "examples": "Examples, forced format",
     "thinking": "Examples, forced format, thinking",
@@ -202,8 +211,8 @@ def shape_of(answers: list[str], messages: list[str] | None = None) -> Shape:
             "Choose which kind to learn."
         )
         return Shape(kind=TEXT, tools={}, values={}, labels=(), problem=problem)
-    used = Counter(normalise(answer) for answer in answers)
     short = all(len(answer) <= MOST_LABEL_CHARS for answer in answers)
+    used = Counter(normalise(answer) for answer in answers) if short else Counter()
     repeated = len(answers) >= EACH_LABEL_AT_LEAST * len(used)
     if 2 <= len(used) <= MOST_LABELS and short and repeated:
         labels = {}
@@ -224,7 +233,7 @@ def shape_of(answers: list[str], messages: list[str] | None = None) -> Shape:
 
 def one_answer(answers: list[str]) -> str:
     """Why nothing can be learned when each answer says the same thing. Empty when they differ."""
-    if len(answers) < 2 or len({normalise(answer) for answer in answers}) > 1:
+    if len(answers) < 2 or any(normalise(answer) != normalise(answers[0]) for answer in answers[1:]):
         return ""
     said = " ".join(answers[0].split())
     said = said if len(said) <= MOST_LABEL_CHARS else f"{said[:MOST_LABEL_CHARS].rsplit(' ', 1)[0]}…"
@@ -235,6 +244,46 @@ def most_common_labels(held: dict[str, int]) -> list[str]:
     """The labels that the studio keeps when there are too many. None when they would leave out most rows."""
     ordered = sorted(held, key=lambda name: (-held[name], name))[:MOST_LABELS]
     return ordered if sum(held[name] for name in ordered) >= LEAST_KEPT * sum(held.values()) else []
+
+
+def answer_room(shape: Shape, longest: int) -> int:
+    """The tokens that an answer may take before it is stopped, and then counts as wrong. The steps before a
+    final number aren't judged and prompts write more of them than the examples do, so they get all the room.
+    A label, a call or a number alone that runs on isn't one, and stops early."""
+    if shape.kind == NUMBERS and shape.marker:
+        return WRITTEN_ANSWER_TOKENS
+    most = WRITTEN_ANSWER_TOKENS if shape.kind == TEXT else MOST_ANSWER_TOKENS
+    return min(most, math.ceil(longest * ANSWER_MARGIN) + 8)
+
+
+def thought_room(
+    prompt: str, shown: list[tuple[str, str]], *, message: int, answer: int
+) -> tuple[int, list[tuple[str, str]]]:
+    """The tokens that a thought may take, and the solved examples that leave it enough. The prompt, the
+    longest `message`, the thought and the `answer` share what llama.cpp holds for one answer. No room at all
+    when a thought would have too little: cut short, it makes the best prompt look weaker than it is. The
+    examples then only leave its place to the answer."""
+    free = CONTEXT_TOKENS // PARALLEL - message - answer
+    left, kept = _leaving(LEAST_THOUGHT_TOKENS, free, prompt, shown)
+    if left >= LEAST_THOUGHT_TOKENS:
+        return min(THOUGHT_TOKENS, left), kept
+    return 0, _leaving(0, free, prompt, shown)[1]
+
+
+def _leaving(
+    least: int, free: int, prompt: str, shown: list[tuple[str, str]]
+) -> tuple[int, list[tuple[str, str]]]:
+    """What stays free, and the examples once the longest ones went to leave `least` tokens. One stays."""
+    kept = list(shown)
+    while True:
+        said = [("system", prompt)]
+        for question, reply in kept:
+            said += [("user", question), ("assistant", reply)]
+        counts = lengths.most([text for _, text in said])
+        taken = lengths.of_messages([(role, count) for (role, _), count in zip(said, counts, strict=True)])
+        if free - taken >= least or len(kept) <= 1:
+            return free - taken, kept
+        kept.remove(max(kept, key=lambda pair: len(pair[0]) + len(pair[1])))
 
 
 def suggested_goal(shape: Shape) -> str:
@@ -327,6 +376,11 @@ def kind_of_answer(shape: Shape, answer: str) -> str:
     return next((label for label in shape.named if normalise(label) == normalise(answer)), OTHER_LABELS)
 
 
+def type_of(shape: Shape, answer: str, about: str) -> str:
+    """The subject of a written reply says more than its length. Other answers have types of their own."""
+    return about if about and shape.kind == TEXT else kind_of_answer(shape, answer)
+
+
 def _toml(value: object) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -348,7 +402,7 @@ def _document(tables: dict[str, dict]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def _shares_of(topics: list[str]) -> list[dict]:
+def shares_of(topics: list[str]) -> list[dict]:
     """Whole percents that add up to 100, for a list that only describes the examples."""
     used = Counter(topics)
     floor = {name: 100 * count // len(topics) for name, count in used.items()}
@@ -430,15 +484,17 @@ def _often_enough(shape: Shape, test: list[share.Item]) -> tuple[str, ...]:
     return tuple(label for label in shape.labels if asked[normalise(label)] >= EACH_SCORED_LABEL_AT_LEAST)
 
 
-def _asked(item: share.Item) -> str:
-    return "\n".join([*(turn["content"] for turn in item.history), item.question])
+def _asked(item: share.Item) -> list[str]:
+    """What was said before each answer to learn."""
+    turns = [turn["content"] for turn in item.history]
+    return ["\n".join(turns[:place]) for place in item.learned] + ["\n".join([*turns, item.question])]
 
 
 def _with_common_labels(
     split: Callable[[Callable[[str], bool]], share.Shares], wanted: Callable[[str], bool], first: share.Shares
 ) -> share.Shares:
     """The same split with the most common labels only, in what is learned and in the test."""
-    held = Counter(normalise(item.answer) for item in (*first.learn, *first.aside, *first.test))
+    held = Counter(map(normalise, _answers((*first.learn, *first.aside, *first.test))))
     kept = set(most_common_labels(held))
     if not kept:
         return first
@@ -465,8 +521,8 @@ def prepared(
         )
 
     def read(shares: share.Shares) -> Shape:
-        everything = [*shares.learn, *shares.aside, *shares.test]
-        return shape_of([item.answer for item in everything], [_asked(item) for item in everything])
+        everything = (*shares.learn, *shares.aside, *shares.test)
+        return shape_of(_answers(everything), [said for item in everything for said in _asked(item)])
 
     shares = split(_of_kind(kind))
     shape = read(shares)
@@ -477,7 +533,7 @@ def prepared(
         shares = share.evened(shares)
     if shape.kind == LABELS:
         return shares, replace(shape, named=_often_enough(shape, shares.test))
-    return shares, with_usual_values(shape, [item.answer for item in (*shares.learn, *shares.aside)])
+    return shares, with_usual_values(shape, _answers((*shares.learn, *shares.aside)))
 
 
 def _refused(shares: share.Shares, shape: Shape) -> str:
@@ -488,9 +544,9 @@ def _refused(shares: share.Shares, shape: Shape) -> str:
 def _by_label(shares: share.Shares) -> list[dict]:
     """How many examples of each label the model learns from, the most common first."""
     names, held = {}, Counter()
-    for item in shares.learn:
-        label = normalise(item.answer)
-        names.setdefault(label, item.answer.strip())
+    for answer in _answers(shares.learn):
+        label = normalise(answer)
+        names.setdefault(label, answer.strip())
         held[label] += 1
     return [{"name": names[label], "count": count} for label, count in held.most_common()]
 
@@ -512,9 +568,11 @@ def plan(
     suggested = "" if shape.problem or not shares.test else short_prompt(shape)
     if suggested and not system:
         shares, shape = prepared(paths, drop_id, **asked, system=suggested)
-    calls = sum(is_call(item.answer) for item in (*shares.learn, *shares.aside, *shares.test))
+    parts = {"learn": shares.learn, "aside": shares.aside, "test": shares.test}
+    calls = sum(is_call(answer) for part in parts.values() for answer in _answers(part))
     return {
-        "answers": {"learn": len(shares.learn), "aside": len(shares.aside), "test": len(shares.test)},
+        "answers": {part: len(_answers(items)) for part, items in parts.items()},
+        "cut": shares.cut,
         "conversations": shares.conversations,
         "left_out": {name: count for name, count in shares.left_out.items() if count},
         "learns": _by_label(shares) if shape.kind == LABELS else [],
@@ -562,7 +620,7 @@ def create(
     refused = _refused(shares, shape)
     if refused:
         raise Refused(refused)
-    learned = [*shares.learn, *shares.aside]
+    learned = [_tidied(shape, item) for item in (*shares.learn, *shares.aside)]
     with new_folder(paths, name) as (folder, project_id):
         _write(folder, shape, shares, learned, name=name, goal=goal, system=system, origin=held["origin"])
     target = paths.own_projects / project_id
@@ -571,11 +629,12 @@ def create(
         rows = [
             {
                 "question": item.question,
-                "answer": in_form(shape, item.answer),
+                "answer": item.answer,
                 **before(vars(item)),
+                **marked(vars(item)),
                 "conversation": item.conversation,
                 "language": "",
-                "topic": kind_of_answer(shape, in_form(shape, item.answer)),
+                "topic": type_of(shape, item.answer, item.about),
             }
             for item in learned
         ]
@@ -679,16 +738,22 @@ def _write(
             "languages": [],
             "instructions": goal,
             "themes": [],
-            "topics": _shares_of([kind_of_answer(shape, in_form(shape, item.answer)) for item in learned]),
+            "topics": shares_of([type_of(shape, item.answer, item.about) for item in learned]),
         },
         question_chars=max(len(item.question) for item in everything),
-        tokens=LONG_TOKENS if any(item.tokens >= SHORT_TOKENS for item in everything) else SHORT_TOKENS,
+        tokens=room_for(max(item.tokens for item in everything)),
         system=system,
         prompt=long_prompt(shape, goal),
-        shown=shown_from(shape, [replace(item, answer=in_form(shape, item.answer)) for item in learned]),
-        learnt=[in_form(shape, item.answer) for item in learned],
+        shown=shown_from(shape, learned),
+        types=[type_of(shape, item.answer, item.about) for item in learned],
+        learnt=_answers(learned),
         test=[
-            {"prompt": item.question, **before(vars(item)), "reference": in_form(shape, item.answer)}
+            {
+                "prompt": item.question,
+                **before(vars(item)),
+                "reference": in_form(shape, item.answer),
+                "cat": type_of(shape, item.answer, item.about),
+            }
             for item in shares.test
         ],
         source="the dataset" if origin else "your traces",
@@ -717,13 +782,17 @@ def save(
     test_name: str,
     note: str,
     caution: str,
+    types: list[str] | None = None,
 ) -> None:
-    """Writes `project.toml`, the grammar and the test. `learnt` holds the answers of the examples."""
+    """Writes `project.toml`, the grammar and the test. `learnt` holds the answers of the examples, and
+    `types` those of the examples when their answers don't tell them."""
     answers = [*learnt, *(row["reference"] for row in test)]
     longest = max(lengths.count(answers, catalogue.DEFAULT_MODEL))
+    room = answer_room(shape, longest)
+    thought, shown = thought_room(prompt, shown, message=tokens, answer=room)
     labels, rule = _score(shape, source)
     tests = [
-        {"id": number, **row, "cat": kind_of_answer(shape, row["reference"])}
+        {"id": number, "cat": kind_of_answer(shape, row["reference"]), **row}
         for number, row in enumerate(test, 1)
     ]
     tables = {
@@ -737,10 +806,7 @@ def save(
         },
         "form": _form(shape),
         "answer": {
-            "max_tokens": min(
-                JUDGE_ANSWER_TOKENS if shape.kind == TEXT else MOST_ANSWER_TOKENS,
-                math.ceil(longest * ANSWER_MARGIN) + 8,
-            ),
+            "max_tokens": room,
             "temperature": 0.1,
             "top_k": 50,
             "repetition_penalty": 1.0,
@@ -749,7 +815,7 @@ def save(
         "baselines": {
             "system_prompt": prompt,
             "grammar": "answers.gbnf",
-            "thinking_tokens": 2048,
+            "thinking_tokens": thought,
             "examples": shown,
             "labels": {
                 key: said.replace(", forced format", "") if shape.kind == TEXT else said
@@ -764,7 +830,12 @@ def save(
             "rule_version": 1,
             "correction": "",
             "rule": rule,
-            "categories": {kind: kind for kind in sorted({kind_of_answer(shape, a) for a in answers})},
+            "categories": {
+                kind: kind
+                for kind in sorted(
+                    {*(types or (kind_of_answer(shape, a) for a in answers)), *(row["cat"] for row in tests)}
+                )
+            },
             "labels": labels,
         },
         **({"judge": judging.MODEL} if shape.kind == TEXT else {}),
@@ -778,3 +849,21 @@ def save(
         _document(tables) + "\n[[tests]]\n" + "\n".join(f"{k} = {_toml(v)}" for k, v in entry.items()) + "\n"
     )
     (folder / "project.toml").write_text(text, encoding="utf-8")
+
+
+def _tidied(shape: Shape, item: share.Item) -> share.Item:
+    """Every answer to learn is written in the same way, the earlier ones of a conversation included."""
+    said = [
+        {**message, "content": in_form(shape, message["content"])} if place in item.learned else message
+        for place, message in enumerate(item.history)
+    ]
+    return replace(item, history=tuple(said), answer=in_form(shape, item.answer))
+
+
+def _answers(items: Iterable[share.Item]) -> list[str]:
+    return [answer for item in items for answer in taught(vars(item))]
+
+
+def room_for(tokens: int) -> int:
+    """The smallest size of text that a training is prepared for and that holds the longest example."""
+    return next(size for size in (SHORT_TOKENS, LONG_TOKENS, WHOLE_TOKENS) if tokens < size)

@@ -3,13 +3,13 @@
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.checks import Checker
 from studio.errors import StudioError
+from studio.pipeline.writing import claude_ceiling
+from studio.reader import READERS
 from studio.settings import STARTING_SETTINGS
 
-from studio import forms, library, measure, projects, steps
+from studio import forms, library, measure, projects
 from studio.projects import load_project
 
 TOOLS = {"set_timer": {"minutes": "integer"}, "send": {"to": "text", "text": "text"}, "nothing": {}}
@@ -123,34 +123,39 @@ def test_an_example_with_the_same_call_as_a_test_is_a_copy_whatever_its_words(st
 
 
 def test_every_use_case_of_the_studio_loads(studio):
-    assert [project.id for project in projects.list_projects(studio.paths.projects)] == ["emoji", "tool-call"]
+    found = [project.id for project in projects.list_projects(studio.paths.projects)]
+    assert found == ["emoji", "french-requests", "sql", "tool-call"]
+
+
+def test_data_taken_from_elsewhere_always_shows_its_licence(studio):
+    for project in projects.list_projects(studio.paths.projects):
+        if project.source.get("id"):
+            licence = project.source["licence"]
+            assert all(licence.get(part) for part in ("name", "line", "link")), project.id
 
 
 def test_the_examples_that_come_with_a_use_case_need_no_claude_and_still_wait_for_approval(
-    paths, trainer, studio, monkeypatch
+    client, paths, studio, monkeypatch
 ):
-    origin = "http://127.0.0.1:4600"
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=origin, headers={"origin": origin}) as client:
-        added = client.post("/api/projects/tool-call/starters", json={}).json()
-        assert added["added"] == added["pending"] == 1000 and added["flagged"] <= 5, added["problems"]
-        assert "already here" in client.post("/api/projects/tool-call/starters", json={}).json()["error"]
-        known = next(p for p in client.get("/api/studio").json()["projects"] if p["id"] == "tool-call")
-        assert (known["starters"], known["waiting"]["claude"], known["approved"]["claude"]) == (1000, 1000, 0)
-        models = dict.fromkeys(("writer_model", "pilot_model"), "claude-sonnet-5-6")
-        asked = {"project": "tool-call", "new_examples": 0, "max_loops": 1, "writer": "claude", **models}
-        most = client.get("/api/ceiling", params={**STARTING_SETTINGS.model_dump(), **asked}).json()[
-            "claude_ceiling_usd"
-        ]
-        assert most == steps.claude_ceiling(
-            new_examples=0, max_loops=1, writer="claude", waiting=0, **models
-        ), "only the proposal is left to pay"
-        assert "without examples" in client.post("/api/projects/emoji/starters", json={}).json()["error"]
+    added = client.post("/api/projects/tool-call/starters", json={}).json()
+    assert added["added"] == added["pending"] == 1000 and added["flagged"] <= 5, added["problems"]
+    assert "already here" in client.post("/api/projects/tool-call/starters", json={}).json()["error"]
+    known = next(p for p in client.get("/api/studio").json()["projects"] if p["id"] == "tool-call")
+    assert (known["starters"], known["waiting"]["claude"], known["approved"]["claude"]) == (1000, 1000, 0)
+    models = dict.fromkeys(("writer_model", "pilot_model"), "claude-sonnet-5-6")
+    asked = {"project": "tool-call", "new_examples": 0, "max_loops": 1, "writer": "claude", **models}
+    most = client.get("/api/ceiling", params={**STARTING_SETTINGS.model_dump(), **asked}).json()[
+        "claude_ceiling_usd"
+    ]
+    assert most == claude_ceiling(new_examples=0, max_loops=1, writer="claude", waiting=0, **models), (
+        "only the proposal is left to pay"
+    )
+    assert "without examples" in client.post("/api/projects/emoji/starters", json={}).json()["error"]
 
     def never(*_, **__):
         raise AssertionError("no model has to check an answer that code wrote")
 
-    monkeypatch.setattr(steps.READERS["stand-in"], "review", never)
+    monkeypatch.setattr(READERS["stand-in"], "review", never)
     monkeypatch.setattr(studio, "project", load_project(paths.projects, "tool-call"))
     pipeline_id = studio.create(project="tool-call", examples=0)
     assert studio.advance(pipeline_id) == "waiting"

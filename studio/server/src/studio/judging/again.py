@@ -75,7 +75,8 @@ def tasks(connection: sqlite3.Connection, paths: Paths, new: Project) -> list[di
         if key == old or measure.find(connection, key) is not None:
             continue
         entry, test = measure.find(connection, old), tests[test_id]
-        assert entry is not None, "a score in use is always saved"
+        if entry is None:
+            continue
         made.append(
             {
                 "key": key,
@@ -155,7 +156,8 @@ def move(
         outputs = json.loads(row["outputs"])
         if outputs:
             loops = [found[row["pipeline_id"], loop] for loop in range(1, row["loop"] + 1)]
-            fresh = measure.comparison(connection, paths.projects, new, loops)
+            chosen = measure.how_chosen(outputs["tests"][0])
+            fresh = measure.comparison(connection, paths.projects, new, loops, chosen=chosen)
             _write(
                 connection,
                 row,

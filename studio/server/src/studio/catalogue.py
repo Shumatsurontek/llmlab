@@ -10,17 +10,27 @@ from studio.errors import StudioError
 
 @dataclass(frozen=True, kw_only=True)
 class Model:
+    """`forgets_thoughts` is true when its template drops the empty thought of an answer once the
+    conversation goes on. Each earlier answer to learn is then read a second time, as it was given.
+    `answering_time` and `training_time` compare it with LFM3 1.7B, for the same text.
+    `weights` counts its numbers once: both Qwen files hold the table of the vocabulary twice."""
+
     id: str
     name: str
     parameters: str
+    weights: int
+    blocks: int
+    width: int
     revision: str
     download_gb: float
     licence: str
     licence_note: str
     note: str
-    relative_speed: float
+    answering_time: float
+    training_time: dict[str, float]
     thinking_switch: bool
     after_thinking: str
+    forgets_thoughts: bool
     lora_modules: tuple[str, ...]
     tried: bool
     checked_on: str
@@ -82,14 +92,19 @@ MODELS = (
         id="LiquidAI/LFM3-1.7B",
         name="LFM3 1.7B",
         parameters="1.73B",
+        weights=1_728_801_536,
+        blocks=24,
+        width=2048,
         revision="f72dfe953f534820b0cbbbff63b003fd2d43ced5",
         download_gb=3.5,
         licence="LFM Open License 1.0",
         licence_note="Commercial use only for companies under $10M of yearly revenue",
         note="Reasons before answering by default. The studio turns that off.",
-        relative_speed=1.0,
+        answering_time=1.0,
+        training_time={"mac": 1.1, "modal": 1.0},
         thinking_switch=True,
         after_thinking="",
+        forgets_thoughts=False,
         lora_modules=LFM_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -99,14 +114,19 @@ MODELS = (
         id="LiquidAI/LFM2.5-1.2B-Instruct",
         name="LFM2.5 1.2B Instruct",
         parameters="1.17B",
+        weights=1_170_340_608,
+        blocks=16,
+        width=2048,
         revision="b9d816ab510f9a28dca37cb182e9da8b0226e13c",
         download_gb=2.4,
         licence="LFM Open License 1.0",
         licence_note="Commercial use only for companies under $10M of yearly revenue",
         note="The previous generation, without reasoning.",
-        relative_speed=0.7,
+        answering_time=0.7,
+        training_time={"mac": 0.8, "modal": 0.7},
         thinking_switch=False,
         after_thinking="",
+        forgets_thoughts=False,
         lora_modules=LFM2_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -116,14 +136,19 @@ MODELS = (
         id="Qwen/Qwen3-0.6B",
         name="Qwen3 0.6B",
         parameters="0.6B",
+        weights=596_049_920,
+        blocks=28,
+        width=1024,
         revision="c1899de289a04d12100db370d81485cdf75e47ca",
         download_gb=1.5,
         licence="Apache 2.0",
         licence_note="Commercial use allowed",
         note="The smallest and cheapest to try. The studio turns its reasoning off.",
-        relative_speed=0.4,
+        answering_time=0.4,
+        training_time={"mac": 0.75, "modal": 0.4},
         thinking_switch=True,
         after_thinking="\n\n",
+        forgets_thoughts=True,
         lora_modules=QWEN_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -133,14 +158,19 @@ MODELS = (
         id="Qwen/Qwen3-1.7B",
         name="Qwen3 1.7B",
         parameters="1.7B",
+        weights=1_720_574_976,
+        blocks=28,
+        width=2048,
         revision="70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
         download_gb=4.1,
         licence="Apache 2.0",
         licence_note="Commercial use allowed",
         note="Same size as LFM3, with a licence that allows any use.",
-        relative_speed=1.0,
+        answering_time=1.0,
+        training_time={"mac": 1.0, "modal": 1.0},
         thinking_switch=True,
         after_thinking="\n\n",
+        forgets_thoughts=True,
         lora_modules=QWEN_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -166,7 +196,7 @@ GPUS = (
         place="modal",
         memory_gb=24,
         usd_per_second=0.000206,
-        seconds_per_1k_tokens=1.2,
+        seconds_per_1k_tokens=0.8,
         overhead_seconds=180,
         batch_size=16,
         tried=True,
@@ -283,7 +313,7 @@ METHODS = (
     Method(
         id="full",
         name="Full fine-tuning",
-        line="Changes every weight. It can forget other skills.",
+        line="Changes every weight. It can score lower elsewhere.",
         uses_rank=False,
         learning_rate=2e-5,
         time={"mac": 3.6, "modal": 1.4},

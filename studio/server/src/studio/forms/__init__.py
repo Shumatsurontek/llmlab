@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from studio.errors import StudioError
-from studio.forms import emoji, number, text, tool_call, tool_calls
+from studio.forms import emoji, number, sql, text, tool_call, tool_calls
 from studio.forms.looks import Looks
 
 
@@ -16,7 +16,10 @@ class Form:
     """`problems` checks one example, `notices` checks a set, `shown` is what a judge may see, `score` grades
     answers, `settled` compares an answer with the right one, or returns None when only a judge can,
     `same_request` says whether two right answers can only come from the same request, and `looks` is what can
-    be counted inside a model, or None when it takes a judge."""
+    be counted inside a model, or None when it takes a judge. `content` says whether one graded answer, with
+    its `reference`, holds what was asked however it is written, or is None when the form never counts
+    that. `filled` says whether an answer took all the room of a forced format, or is None when that room has
+    no end to reach."""
 
     name: str
     problems: Callable[[str, str], list[str]]
@@ -27,13 +30,15 @@ class Form:
     same_request: Callable[[str, str], bool]
     metrics: frozenset[str]
     looks: Looks | None
+    content: Callable[[dict], bool] | None
+    filled: Callable[[str], bool] | None = None
 
 
 def _emoji(options: dict) -> dict:
     if options:
         raise StudioError(f"The emoji form has no options, found {sorted(options)}")
     names = ("problems", "notices", "shown", "score", "settled", "same_request")
-    return {**{name: getattr(emoji, name) for name in names}, "looks": emoji.LOOKS}
+    return {**{name: getattr(emoji, name) for name in names}, "looks": emoji.LOOKS, "content": None}
 
 
 BUILDERS: dict[str, tuple[Callable[[dict], dict], frozenset[str]]] = {
@@ -42,6 +47,7 @@ BUILDERS: dict[str, tuple[Callable[[dict], dict], frozenset[str]]] = {
     "tool_calls": (tool_calls.build, tool_calls.METRICS),
     "text": (text.build, text.METRICS),
     "number": (number.build, number.METRICS),
+    "sql": (sql.build, sql.METRICS),
 }
 
 

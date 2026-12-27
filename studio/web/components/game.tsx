@@ -1,16 +1,16 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Big, Buttons, Columns, Race, Way } from "@/components/home";
-import { Answer, Axis, Bar, Button, ButtonLink, Cell, Confirm, CopyButton, Empty, Facts, Fold, Loading, Note, Notice, OutLink, Pair, Paragraph, PickCell, Picker, Row, Section, Table } from "@/components/kit";
+import { Answer, Axis, Bar, Button, ButtonLink, Cell, Choices, Confirm, CopyButton, Empty, Facts, Fold, Loading, Note, Notice, OutLink, Pair, Paragraph, PickCell, Picker, Plot, Row, Section, Table } from "@/components/kit";
 import { Page } from "@/components/page";
 import { Replay } from "@/components/replay";
 import { messageOf, post, remove } from "@/lib/api";
-import { count, day, percent, plural, size } from "@/lib/format";
+import { count, day, inPoints, percent, plural, size } from "@/lib/format";
 import type { SavedGame } from "@/lib/replay";
-import { useGame } from "@/lib/studio-context";
+import { useGame, useStudio } from "@/lib/studio-context";
 import type { GameResult, GameScore, Lesson } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 
@@ -150,6 +150,25 @@ function Played({ result }: Own) {
   );
 }
 
+/** The training that the studio did itself. Its games aren't those above, so the two never share a table. */
+function Through({ through, result }: Own & { through: NonNullable<GameResult["through"]> }) {
+  const { scores, against_original: gained, against_outside: behind, deepest } = through;
+  const share = (score: GameScore) => score.won / score.of;
+  const rows = [["Trained by the studio", scores.trained], ["Trained outside the studio", scores.outside], ["Original", scores.original]] as const;
+  const best = Math.max(...rows.map(([, score]) => share(score)));
+  const between = ({ low, high }: { low: number; high: number }) => `95% range ${inPoints(low)} to ${inPoints(high)}`;
+  return (
+    <Section title={`Trained by the studio, the model wins ${of(scores.trained)}`}>
+      <Note>These are {scores.trained.of} other games, made by code. {scores.trained.won >= through.needed ? `The bar, set before the training, was ${through.needed}: it passes by ${plural(scores.trained.won - through.needed, "game")}.` : `The bar, set before the training, was ${through.needed}: it doesn't pass.`}</Note>
+      <Table label="Games won by the training done in the studio" least={0} columns={[{ label: "Model", width: 208, narrow: 116 }, { label: <Axis />, name: "Share of games won" }, { label: "Games won", width: 96, narrow: 90, end: true }]}>
+        {rows.map(([name, score]) => <Row key={name}><Cell wrap strong={score === scores.trained}>{name}</Cell><td><Plot value={share(score)} low={score.low} high={score.high} best={best} own={score === scores.trained} /></td><Cell end num strong={score === scores.trained}>{of(score)}</Cell></Row>)}
+      </Table>
+      <Note>Training adds {inPoints(gained.gain)} points, {between(gained)}. The weak point is the deepest recipes: {of(deepest)} at depth {deepest.depth}.</Note>
+      <Note>It scores {inPoints(Math.abs(behind.gain))} points lower than the version trained outside, {between({ low: Math.abs(behind.high), high: Math.abs(behind.low) })}. The studio used {count(through.games)} games {through.passes} times, the other {count(result.training.games)} games once, so this doesn&apos;t tell whether the trainer or the data is the cause.</Note>
+    </Section>
+  );
+}
+
 function Results({ result }: Own) {
   const { scores, versus, version, benchmark, training } = result;
   const waits = result.playing !== null || !(scores.original || scores.trained);
@@ -162,6 +181,7 @@ function Results({ result }: Own) {
           <Depths result={result} />
           <Note>{result.note}{versus && ` Game by game, training wins ${versus.better} that the best prompt lost, and loses ${versus.worse || "none"} that it won.`}</Note>
           <Played result={result} />
+          {result.through && <Through result={result} through={result.through} />}
           {scores.trained && <Fold title="What this test shows">
             <Paragraph>{result.model_name} learned this game by copying a perfect player, on {count(training.games)} games of the same kind with other names. It isn&apos;t a better agent in general.</Paragraph>
             <Paragraph>One training, one seed: another training could score a little higher or lower. The original has its best prompt and may think before each turn. The trained model doesn&apos;t think.</Paragraph>
@@ -172,6 +192,37 @@ function Results({ result }: Own) {
         </>
       )}
     </Page>
+  );
+}
+
+/** Makes a use case from these games, which then trains and scores like any other. */
+function Teach({ result }: Own) {
+  const { studio, choose, reload } = useStudio();
+  const router = useRouter();
+  const [amount, setAmount] = useState(String(result.amounts[1]));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const open = (id: string) => { choose(id); router.push("/data/"); };
+  if (result.use_case) return <Section title="Train on these games"><Note>They already made a use case.</Note><Buttons><Button kind="main" onClick={() => open(result.use_case!)}>Open it</Button></Buttons></Section>;
+  const make = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const { project } = await post<{ project: string }>(`/games/${result.id}/use-case`, { games: Number(amount) });
+      await reload();
+      open(project);
+    } catch (problem) {
+      setError(messageOf(problem));
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="Train on these games">
+      <Note>Each game is one example, and the model learns every call in it. You choose the model and approve the examples next.</Note>
+      <Choices label="How many games" value={amount} onChange={setAmount} options={result.amounts.map((games) => ({ value: String(games), label: `${count(games)} games` }))} />
+      {error && <Notice tone="error">{error}</Notice>}
+      <Buttons><Button kind="main" disabled={busy || !studio} onClick={() => void make()}>{busy ? "Making the examples" : "Make the use case"}</Button></Buttons>
+    </Section>
   );
 }
 
@@ -192,7 +243,7 @@ function Data({ result }: Own) {
   return (
     <Page title="Data" notices={wrong && <Notice tone="error">{wrong}</Notice>}>
       <Answer title={`${count(result.training.games)} games to learn from`}>Made by code and won by a perfect player, so every call is right. Their items have other names than those of the {result.games} test games.</Answer>
-      <Notice tone="quiet">{result.cannot_train}</Notice>
+      <Teach result={result} />
       <Replay key={shown.id} title={`Game ${count(number + 1)}`} game={shown} names={TEACHER} picks={null} />
       <Section title="All the games" aside={<Bar><Picker label="Recipe depth" value={depth} onChange={(next) => { setDepth(next); setPage(0); }} options={[{ value: "", label: "Every depth" }, ...known.depths.map((entry) => ({ value: String(entry), label: `Depth ${entry}` }))]} /><Button disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button><span className="num quiet">{page + 1} of {known.pages}</span><Button disabled={page + 1 >= known.pages} onClick={() => setPage(page + 1)}>Next</Button></Bar>}>
         <Table label="Games to learn from" pick top least={0} columns={[{ label: "Game" }, { label: "Recipe depth", width: 104, end: true }, { label: "Items", width: 64, end: true }, { label: "Turns", width: 64, end: true }]}>
@@ -234,7 +285,7 @@ function Models({ result }: Own) {
 }
 
 const Training = ({ result }: Own) => (
-  <Page title="Training"><Empty title="The studio can't train on whole games yet" action={<ButtonLink kind="main" href="/data/">See the games to learn from</ButtonLink>}>{result.cannot_train.split(". ").slice(1).join(". ")} {originOf(result)}</Empty></Page>
+  <Page title="Training"><Empty title="No training here yet" action={<ButtonLink kind="main" href="/data/">Train on its games</ButtonLink>}>Make a use case from the games first. The version you see here was {originOf(result).replace(/^T/, "t")}</Empty></Page>
 );
 
 const PAGES: Record<string, (own: Own) => React.ReactNode> = { "/": Home, "/data/": Data, "/benchmark/": Results, "/models/": Models };

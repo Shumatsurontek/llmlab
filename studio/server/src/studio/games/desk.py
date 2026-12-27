@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sqlite3
 import subprocess
 import threading
 import tomllib
@@ -17,13 +18,16 @@ from functools import lru_cache
 from pathlib import Path
 
 from studio import catalogue, measure
+from studio.benchmarks import offered
 from studio.config import GAME_FILE, Paths
 from studio.errors import Refused, StudioError
-from studio.games import rules, worlds
+from studio.games import rules, teach, worlds
 from studio.model_file import SPARE_BYTES
-from studio.projects import PROJECT_ID, WHOLE_GAMES, read_lines
+from studio.projects import PROJECT_ID, read_lines
 
 SIDES = ("original", "trained")
+THROUGH = "through-the-studio"
+THROUGH_SIDES = (*SIDES, "outside")
 LOOP, TURNS, WRONG, FINISHED = "loop", "turns", "format", "finished"
 PAGE = 50
 COPY_SECONDS = 120
@@ -130,9 +134,13 @@ def listed(root: Path) -> list[dict]:
 
 
 def _score(plays: list[Play]) -> dict:
-    won = sum(play.won for play in plays)
-    low, high = measure.interval(won, len(plays))
-    return {"won": won, "of": len(plays), "low": round(low, 4), "high": round(high, 4)}
+    return _share([play.won for play in plays])
+
+
+def _share(games: list[bool]) -> dict:
+    won = sum(games)
+    low, high = measure.interval(won, len(games))
+    return {"won": won, "of": len(games), "low": round(low, 4), "high": round(high, 4)}
 
 
 def _guesses(plays: list[Play]) -> dict:
@@ -142,6 +150,31 @@ def _guesses(plays: list[Play]) -> dict:
         "lost_after_a_guess": sum(play.guessed for play in lost),
         "won": len(won),
         "won_after_a_guess": sum(play.guessed for play in won),
+    }
+
+
+@lru_cache(maxsize=4)
+def through_the_studio(root: Path, game_id: str) -> dict | None:
+    """The training that the studio did itself, against the original and against the version trained outside.
+    The three played the same games."""
+    folder, about = root / game_id / THROUGH, load(root, game_id).about.get("through_the_studio")
+    if about is None:
+        return None
+    lessons = {one["task"]["id"]: one for one in worlds.batch(offered.GAMES_SEED, offered.GAMES)}
+    won: dict[str, dict[str, bool]] = {}
+    for side in THROUGH_SIDES:
+        rows = {row["id"]: row["calls"] for row in read_lines(folder / f"{side}.jsonl")}
+        assert set(rows) == set(lessons), f"{side} doesn't hold every game once"
+        won[side] = {id_: replayed(one["book"], one["task"], rows[id_]).won for id_, one in lessons.items()}
+    shares = {side: [{"share": float(each)} for each in found.values()] for side, found in won.items()}
+    deepest = max(one["task"]["depth"] for one in lessons.values())
+    last = [won["trained"][id_] for id_, one in lessons.items() if one["task"]["depth"] == deepest]
+    return {
+        **about,
+        "scores": {side: _share(list(found.values())) for side, found in won.items()},
+        "against_original": measure.versus(shares["trained"], shares["original"]),
+        "against_outside": measure.versus(shares["trained"], shares["outside"]),
+        "deepest": {"depth": deepest, **_share(last)},
     }
 
 
@@ -199,7 +232,8 @@ def result(paths: Paths, game_id: str) -> dict:
         "id": example.id,
         **{key: example.about[key] for key in ("name", "goal", "note", "model", "benchmark")},
         "model_name": catalogue.model(example.about["model"]).name,
-        "cannot_train": WHOLE_GAMES,
+        "use_case": teach.made(paths),
+        "amounts": teach.AMOUNTS,
         "games": len(example.tasks),
         "playing": None,
         "scores": {side: _score(plays) if plays else None for side, plays in sides.items()},
@@ -220,6 +254,7 @@ def result(paths: Paths, game_id: str) -> dict:
         ],
         "first": shown_first(example),
         "training": example.about["training"],
+        "through": through_the_studio(paths.projects, game_id),
         "version": version(paths, example),
     }
 
@@ -304,6 +339,12 @@ def training_game(paths: Paths, game_id: str, number: int) -> dict:
     play = replayed(book, task, [json.dumps(call) for call in rules.solve(book, task)])
     assert play.won, f"{task['id']}: a perfect game is won"
     return _told(book, task, {"original": None, "trained": play})
+
+
+def make_use_case(connection: sqlite3.Connection, paths: Paths, game_id: str, games: int) -> dict:
+    """The first games of those to learn from, as the examples of a use case of its own."""
+    seed = load(paths.projects, game_id).about["training"]["seed"]
+    return teach.create(connection, paths, seed=seed, games=games)
 
 
 def outside_file(paths: Paths, game_id: str) -> Path:

@@ -1,19 +1,20 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Answer, Bar, Button, Cell, Key, Kinds, Loading, MessageCell, More, NoRow, Note, Notice, PlainField, ReplyCell, Row, Search, Split, Switch, Table, TextButton, WideOnly } from "@/components/kit";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Answer, Bar, Button, Cell, ExampleCells, Key, Kinds, Loading, More, NoRow, Note, Notice, PlainField, Row, Search, Split, Switch, Table, TextButton, WholeExample, WideOnly } from "@/components/kit";
 import { StepPage } from "@/components/page";
 import type { StepProps } from "@/components/steps";
 import { get, messageOf, patch, post } from "@/lib/api";
 import { byDoubt, doubtOf, DOUBTS, type Doubt } from "@/lib/doubts";
-import { count } from "@/lib/format";
+import { count, plural } from "@/lib/format";
 import { useTopics } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
 import type { Example } from "@/lib/types";
 
 const FIRST_ROWS = 5;
 const PAGE = 100;
+const IMPORTED = ["games", "traces", "dataset"];
 const VIEWS = { ready: "To read", problem: "Doubtful", approved: "Kept", rejected: "Left out" };
 type View = keyof typeof VIEWS;
 type Change = { question?: string; answer?: string; status?: Example["status"] };
@@ -21,7 +22,7 @@ type Change = { question?: string; answer?: string; status?: Example["status"] }
 /** Once a run is approved, its own doubtful examples are left out, but they can still be corrected for the next version. */
 const viewOf = (example: Example, batch: string | null): View => {
   if (example.status === "pending") return example.problems.length > 0 ? "problem" : "ready";
-  return example.status === "rejected" && example.problems.length > 0 && example.batch_id === batch ? "problem" : example.status;
+  return example.status === "rejected" && example.problems.length > 0 && (IMPORTED.includes(example.source) || example.batch_id === batch) ? "problem" : example.status;
 };
 
 function EditRow({ example, onSave, onCancel }: { example: Example; onSave: (change: Change) => void; onCancel: () => void }) {
@@ -58,6 +59,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [whole, setWhole] = useState<number | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
@@ -112,7 +114,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
       else if (event.key === "k") move(Math.max(0, current - 1));
       else if (example && event.key === "a" && example.problems.length === 0) void change(example, { status: "approved" });
       else if (example && event.key === "x") void change(example, { status: "rejected" });
-      else if (example && event.key === "e") setEditing(example.id);
+      else if (example && event.key === "e" && !example.learned?.length) setEditing(example.id);
       else return;
       event.preventDefault();
     };
@@ -160,7 +162,8 @@ export function ApproveStep({ step, run, follow }: StepProps) {
   const all = Number(step.outputs.train ?? 0) + Number(step.outputs.validation ?? 0);
   const doubtful = view === "problem" && totals.problem > 0;
   const title = doubtful ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "example" : "examples"} ${waiting ? (totals.problem === 1 ? "stays" : "stay") : "stayed"} out` : waiting ? `${count(ready)} examples are ready for training` : all > 0 ? `${count(all)} examples used` : step.status === "running" ? "Preparing the examples" : "Nothing to approve yet";
-  const text = doubtful ? `Fix the ones you want to keep. ${waiting ? `The other ${count(ready)} are ready, and nothing trains before you approve them.` : "This run does not use them: the next one asks you to approve what you fix."}` : waiting
+  const editable = !(examples ?? []).some((entry) => entry.learned?.length);
+  const text = doubtful ? !editable ? "Whole conversations can't be edited. These don't train anything." : `Fix the ones you want to keep. ${waiting ? `The other ${count(ready)} are ready, and nothing trains before you approve them.` : "This run does not use them: the next one asks you to approve what you fix."}` : waiting
     ? `${totals.problem > 0 ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "one stays" : "ones stay"} out. ` : ""}${totals.problem > 0 ? "The others" : ready === 1 ? "It" : "They"} passed the automatic checks. Approving here doesn't say that you read them.`
     : all > 0 ? (byPerson === 0 ? "Checked automatically. No person has read them." : `${count(byPerson)} of them approved by a person.`) : "The examples come here once they are written and checked.";
   const views = (Object.keys(VIEWS) as View[]).filter((name) => totals[name] > 0 || name === view);
@@ -170,20 +173,22 @@ export function ApproveStep({ step, run, follow }: StepProps) {
         if (editing === example.id) return <EditRow key={example.id} example={example} onSave={(body) => void change(example, body)} onCancel={() => setEditing(null)} />;
         const why = view === "problem" ? doubtOf(example) : null;
         return (
-          <Row key={example.id} selected={acts && index === current} onPoint={() => setActive(index)}>
-            <MessageCell history={example.history} speaker={example.speaker}>{example.question}</MessageCell>
-            <ReplyCell>{example.answer}</ReplyCell>
+          <Fragment key={example.id}>
+          <Row selected={acts && index === current} open={whole === example.id} onPoint={() => setActive(index)}>
+            <ExampleCells onOpen={() => setWhole(whole === example.id ? null : example.id)} history={example.history} learned={example.learned} speaker={example.speaker} answer={example.answer}>{example.question}</ExampleCells>
             <Cell tone="quiet" tip={why?.all ?? example.topic}>{why?.reason ?? labels[example.topic] ?? example.topic}</Cell>
             <Cell>
               {acts && (
                 <span className="row-actions">
-                  <button type="button" onClick={() => setEditing(example.id)}>Edit</button>
+                  {!example.learned?.length && <button type="button" onClick={() => setEditing(example.id)}>Edit</button>}
                   {example.status !== "rejected" && <button type="button" onClick={() => void change(example, { status: "rejected" })}>Leave out</button>}
                   {(example.status !== "approved" || example.approved_by === "checks") && example.problems.length === 0 && <button type="button" onClick={() => void change(example, { status: "approved" })}>Approve</button>}
                 </span>
               )}
             </Cell>
           </Row>
+          {whole === example.id && <tr className="whole"><td colSpan={4}><WholeExample history={example.history} learned={example.learned} speaker={example.speaker} answer={example.answer}>{example.question}</WholeExample></td></tr>}
+          </Fragment>
         );
       })}
       {rows.length === 0 && <NoRow span={4}>{search ? "Nothing matches this search." : "None here."}</NoRow>}
@@ -195,7 +200,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
       actions={waiting && (
         <>
           {ready > 0 && !opened && <TextButton onClick={read}>Read them first</TextButton>}
-          <Button kind="main" disabled={busy || ready === 0} onClick={() => void approve()}>Approve {count(ready)} {ready === 1 ? "example" : "examples"}</Button>
+          <Button kind="main" disabled={busy || ready === 0} onClick={() => void approve()}>{ready === 0 ? "Approve" : `Approve ${plural(ready, "example")}`}</Button>
         </>
       )}
     >
@@ -214,14 +219,14 @@ export function ApproveStep({ step, run, follow }: StepProps) {
             )}
             <Switch label="Examples" value={view} onChange={(name) => show(name as View)} options={views.map((name) => ({ value: name, label: `${count(totals[name])} ${VIEWS[name].toLowerCase()}` }))} />
           </Bar>}
-          {acts && view !== "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>A</Key> approve, <Key>X</Key> leave out, <Key>E</Key> edit</Note></WideOnly>}
+          {acts && view !== "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>A</Key> approve, <Key>X</Key> leave out{editable && <>, <Key>E</Key> edit</>}</Note></WideOnly>}
           {view === "problem" ? (
             <Split>
               <Kinds label="Problem" value={doubt} onChange={(name) => { setDoubt(name as Doubt | ""); setActive(0); setLimit(PAGE); }} options={[{ value: "", label: "All problems", count: count(doubts.length) }, ...(Object.keys(DOUBTS) as Doubt[]).flatMap((kind) => { const amount = doubts.filter((entry) => doubtOf(entry)!.kind === kind).length; return amount > 0 ? [{ value: kind, label: DOUBTS[kind], count: count(amount) }] : []; })]} />
               <div>{table}</div>
             </Split>
           ) : table}
-          {open && view === "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>X</Key> leave out, <Key>E</Key> edit</Note></WideOnly>}
+          {open && view === "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>X</Key> leave out{editable && <>, <Key>E</Key> edit</>}</Note></WideOnly>}
           {reading && rows.length > limit && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, rows.length - limit)} more of {count(rows.length)}</More>}
         </section>
       )}

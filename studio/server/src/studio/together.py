@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from itertools import combinations
 
 from studio import catalogue, ledger, library, measure
+from studio.benchmarks import offered
 from studio.config import Paths
 from studio.db import add_event, dumps, now, transaction
 from studio.errors import Refused, StudioError
@@ -22,21 +23,21 @@ from studio.limits import (
     MAX_CURVE_POINTS,
     MAX_SIDE_BY_SIDE,
 )
-from studio.projects import Project, load_project
-from studio.settings import TrainSettings, Version, saved
-from studio.steps import (
+from studio.pipeline.context import Context
+from studio.pipeline.figures import metrics
+from studio.pipeline.pricing import (
     ASKED_TOGETHER,
     NOT_TOGETHER_HERE,
     SAME_USD,
     STAYS_HERE,
-    STEP_NAMES,
-    Context,
     guesser,
     make_plan,
-    metrics,
     next_number,
     plan_together,
 )
+from studio.projects import Project, load_project
+from studio.settings import TrainSettings, Version, saved
+from studio.steps import STEP_NAMES
 
 BEFORE_THE_PRICE = STEP_NAMES[: STEP_NAMES.index("price")]
 ALIVE = ("running", "waiting")
@@ -505,6 +506,8 @@ def verdict(connection: sqlite3.Connection, paths: Paths, group_id: str) -> dict
     ]
     seen = {one["id"]: {name: made[one["id"]][name] for name in ("aside", "lost")} for one in scored}
     found = {**decide(scored), "seen": seen}
+    if offered.game_of(project.suggested_benchmarks) and len(scored) > 1:
+        found = {**found, "pick": None, "games_decide": True}
     connection.execute(
         "UPDATE side_by_side SET verdict = ? WHERE id = ? AND verdict = 'null'", (dumps(found), group_id)
     )

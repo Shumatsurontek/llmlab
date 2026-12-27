@@ -41,7 +41,8 @@
   .tile { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 6px; background: var(--tile); color: #fff; }
   .dot { width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--primary); }
   .side-title { margin: 22px 8px 6px; font-size: var(--size-small); line-height: var(--lead-small); font-weight: 400; letter-spacing: 0; color: var(--side-quiet); }
-  .place[data-version] { height: calc(32px + var(--painting) * 12px); gap: calc(var(--painting) * 10px); }
+  .place[data-version] { height: calc(32px + var(--painting) * 12px); gap: calc(var(--painting) * 8px); }
+  .place[data-version] .num { font-size: var(--size-small); }
   .thumb { flex: none; width: calc(var(--painting) * 44px); height: 32px; border-radius: 4px; background: var(--track); }
   .budget { padding: 0 8px 12px; font-size: var(--size-small); line-height: var(--lead-small); color: var(--side-quiet); }
   .budget div { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--side-line); }
@@ -150,7 +151,7 @@
   .plot i { position: absolute; top: calc(50% - 4px); height: 8px; border-radius: 4px; background: var(--best); }
   .plot b { position: absolute; top: calc(50% - 4px); width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--mark); }
   .plot[data-own="true"] i { background: var(--primary); }
-  .plot[data-own="true"] b { background: var(--primary-foreground); }
+  .plot[data-own="true"] b { background: var(--primary-foreground); box-shadow: 0 0 0 2px var(--primary); }
   .plot u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
   .plot-wait { display: flex; align-items: center; color: var(--ink-quiet); }
   .axis { position: relative; display: block; height: 20px; }

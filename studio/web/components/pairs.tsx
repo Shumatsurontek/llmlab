@@ -44,6 +44,8 @@ export function Gives({ answer, code, most = MOST_FIELDS }: { answer: string; co
   return code ? <code className="call-line">{answer}</code> : <WithBlanks>{answer}</WithBlanks>;
 }
 
+export const nameOf = (id: string) => (id.split("/").at(-1) ?? id).replace(/[-_]+/g, " ");
+export const publisherOf = (id: string) => (id.includes("/") ? id.split("/")[0]! : "Hugging Face");
 /** `from` holds the words of the search to go back to. */
 export const hrefOfDataset = (id: string, part = "", from = "") => `/dataset/?${new URLSearchParams({ id, ...(part && { part }), ...(from && { q: from }) })}`;
 /** What is already on this Mac: a file or conversations. */

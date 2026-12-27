@@ -3,19 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Composer, Ideas } from "@/components/saphira";
-import { highestOf, leadOf, promptOf } from "@/components/benchmark";
+import { higherOf, highestOf, leadOf, promptOf } from "@/components/benchmark";
 import { Big, Buttons, Columns, type Done, Painted, Race, Way, Work } from "@/components/home";
 import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
 import { Examples, Starts } from "@/components/starts";
-import { beforeTraining, count, duration, firstSentence, lower, minutes, modelName, perAnswer, percent, size, usd } from "@/lib/format";
+import { beforeTraining, count, duration, firstSentence, lasts, lower, modelName, perAnswer, percent, size, spanOf, usd } from "@/lib/format";
 import { nowOf, versionOf } from "@/lib/now";
 import { besideOf, firstRun } from "@/lib/runs";
 import { inSmallWords } from "@/lib/side";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import type { Benchmark, BenchmarkLine, Pipeline, PipelineSummary, Plan, Project, Proposal, Step, StepName, Studio } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
+import { CHOSEN_ON_TEST } from "@/lib/setups";
 import { scoreOf, shortGap } from "@/lib/verdict";
 
 const ASKED_FOR = 150;
@@ -49,16 +50,29 @@ function workOf(run: Pipeline, studio: Studio, progress: string): Done[] {
     train: { done: (step) => `Trained, step ${count(Number(step.outputs.kept_step ?? 0))} is kept`, now: () => `Training${progress}` },
     export: { done: (step) => `Saved as one file of ${size(Number(step.outputs.bytes ?? 0))}`, now: () => "Saving it as one file" },
     score: { done: () => "Scored its answers", now: () => "Scoring its answers, on this Mac" },
-    compare: { done: () => "Compared it with the best prompt", now: () => "Comparing it with the best prompt" },
+    compare: { done: (step) => `Compared it with the ${(step.outputs as { tests?: { best?: string }[] }).tests?.every((test) => test.best) ? "best" : "plain"} prompt`, now: () => "Comparing it with the prompts" },
     propose: { done: (step) => <><OutLink href={`/run/?id=${run.id}&loop=${step.loop}&step=propose`}>{(step.outputs as Partial<Proposal>).action === "stop" ? "Claude advises to stop here" : "Claude proposed the next version"}</OutLink></>, now: () => "Claude is reading the results" },
   };
   return own.flatMap((step): Done[] => {
     if (step.status === "todo" || (step.status === "skipped" && step.name !== "approve")) return [];
     const { done, now } = said[step.name];
     if (step.status === "done" || step.status === "skipped") return [{ icon: "check", text: done(step), cost: step.name === "approve" || step.name === "price" || step.name === "compare" ? "" : costs(step) }];
-    const waits = step.name === "price" && plan?.expected_seconds ? `about ${minutes(plan.expected_seconds)}, ${plan.worst_usd ? `up to ${usd(plan.worst_usd)}` : "free"}` : "";
+    const waits = step.name === "price" && plan?.expected_seconds ? `${lasts(spanOf({ ...plan, expected_seconds: plan.expected_seconds }))}, ${plan.worst_usd ? `up to ${usd(plan.worst_usd)}` : "free"}` : "";
     return [{ icon: step.status === "waiting" ? "eye" : step.status === "running" ? "dots" : "cross", text: now(step), cost: waits, now: true }];
   });
+}
+
+/** A player is judged on whole games. The next call stays on the pages that give the details. */
+function LatestPlayer({ line, newer }: { line: BenchmarkLine; newer: boolean }) {
+  const games = line.games!;
+  return (
+    <section>
+      <h2>{line.label}, {newer ? "the latest tested" : "the latest"}</h2>
+      {games.played && <Big value={`${games.won} of ${games.of}`}>whole games won, and the original won {games.original}</Big>}
+      <Note>{games.said}. {line.lost?.fell} {line.flattered && "This score may be flattered."}</Note>
+      <Buttons><ButtonLink href={`/models/?version=${line.version}`}>Talk to it</ButtonLink><ButtonLink href="/benchmark/?view=versions">See the benchmark</ButtonLink></Buttons>
+    </section>
+  );
 }
 
 function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
@@ -66,6 +80,7 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
   const verdict = line.verdicts[test.id];
   const best = data.lines.find((entry) => entry.model === line.model && entry.kind === verdict?.best);
   const newer = data.lines.some((entry) => (entry.version ?? 0) > line.version!);
+  if (data.game) return <LatestPlayer line={line} newer={newer} />;
   const racer = (entry: BenchmarkLine, name: string, own: boolean) => {
     const found = entry.tests[test.id]!;
     return { name, own, score: found.metrics[data.main_metric]!, low: found.low, high: found.high, each: perAnswer(found.seconds, test.questions) };
@@ -75,7 +90,8 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
       <h2>{line.label}, {newer ? "the latest tested" : "the latest"}</h2>
       <Big value={percent(scoreOf(line, test.id, data.main_metric)!)}>on the {lower(test.name)}, {test.questions} messages</Big>
       <Race racers={[racer(line, line.label, true), ...(best ? [racer(best, "Best prompt, same model", false)] : [])]} />
-      {verdict && best && <Note>{shortGap(verdict.versus, line.lost, promptOf(data, line.model))} {highestOf(data, test.id, line)} {line.flattered ? "This score may be flattered." : firstSentence(test.caution)[0]}</Note>}
+      {verdict && best && <Note>{shortGap(verdict.versus, line.lost, promptOf(data, line.model))} {highestOf(data, test.id, line)} {verdict.chosen_on === "test" && CHOSEN_ON_TEST} {line.changed[test.id]} {line.flattered ? "This score may be flattered." : firstSentence(test.caution)[0]}</Note>}
+      {line.so_far[test.id] && <Note>{line.so_far[test.id]}. {higherOf(data, test.id, line)} {line.lost?.fell} {highestOf(data, test.id, line)}</Note>}
       <Buttons><ButtonLink href={`/models/?version=${line.version}`}>Talk to it</ButtonLink><ButtonLink href="/benchmark/">See the benchmark</ButtonLink></Buttons>
     </section>
   );

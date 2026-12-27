@@ -33,6 +33,8 @@ export function nowOf(run: PipelineSummary, studio: Studio, data: Benchmark | nu
     return { title: `${inWords(beside.filter((one) => one.status === "done").length)} versions wait for your choice`, text: "They were trained side by side, and none is kept yet.", action: { label: "Compare them", href } };
   if (run.status === "running" && training.length > 1)
     return { title: `${namesOf(training.map((one) => versionOf(data, one)).sort((a, b) => a - b))} are training`, text: "They continue when this page is closed.", action: { label: "Follow them", href } };
+  if (run.status === "running" && run.held_by)
+    return { title: "Your run waits for its turn", text: `${run.held_by}. It then starts by itself.`, action: { label: "Open the run", href } };
   if (run.status === "running")
     return { title: run.at ? WORK[run.at](`Version ${versionOf(data, run)}`) : "The run is ending", text: "It continues when this page is closed.", action: { label: "Follow the run", href } };
   if (run.status === "failed") return { title: "The last run failed", text: "What was done before is kept. Open it to see why, and to resume.", action: { label: "Open the run", href } };

@@ -10,10 +10,10 @@ import { Page } from "@/components/page";
 import { Seat, SideChart } from "@/components/side-chart";
 import { get, messageOf, post } from "@/lib/api";
 import { curveOf } from "@/lib/curves";
-import { count, errorOf, minutes, modelName, percent, plural, upper, usd } from "@/lib/format";
+import { count, errorOf, minutes, modelName, percent, planned, plural, upper, usd } from "@/lib/format";
 import { answeredAt, flatterySaid, gapSaid, headlineOf, homeOf, inSmallWords, inWords, isAtWork, isOver, leftOf, listed, methodOf, moneyOf, priceIsReady, progressOf, reasonsOf, verdictSaid, waitsForPrice } from "@/lib/side";
 import { useStudio } from "@/lib/studio-context";
-import type { SideBySide, SideRun } from "@/lib/types";
+import type { SideBySide, SideRun, Span } from "@/lib/types";
 import { useCase } from "@/lib/use-case";
 
 const EVERY_MS = 1500;
@@ -223,7 +223,7 @@ function Result({ group, choice, onChoose }: { group: SideBySide; choice: string
                 <Cell end num strong>{percent(run.scores.score)}</Cell>
                 <Cell><Plot tight own={own} value={run.scores.score} low={run.scores.low} high={run.scores.high} best={best} /></Cell>
                 <Cell end num tone={gap?.certain ? undefined : "quiet"} name={mine && `Against version ${mine.version}`} none={!gap}>{gap ? gapSaid(gap) : "–"}</Cell>
-                <Cell end name="Lost elsewhere">{run.lost ? <span className="lost" data-tip={run.lost.fell}>{upper(run.lost.said.replace("lost points on ", ""))}</span> : <span className="quiet">Nothing seen</span>}</Cell>
+                <Cell end name="Lost elsewhere">{run.lost ? <span className="lost" data-tip={run.lost.fell}>{upper(run.lost.said.replace("lost points on ", ""))}</span> : <span className="quiet">No sure loss</span>}</Cell>
                 <Cell end num name="Training">{minutes(run.seconds)}</Cell>
                 <Cell end num name="Cost">{usd(run.usd)}</Cell>
               </Row>
@@ -262,7 +262,7 @@ function Price({ group }: { group: SideBySide }) {
 
 type Line = { key: string; version: number; method: SideRun["method"]; seconds: number; expected: number; most: number };
 /** One row for each version, then the work on this Mac and the total when the page knows it. */
-export function SumsTable({ rows, machine, home, onTakeOut }: { rows: Line[]; machine: string; home?: number; onTakeOut?: (key: string) => void }) {
+export function SumsTable({ rows, machine, home, onTakeOut }: { rows: Line[]; machine: string; home?: Span; onTakeOut?: (key: string) => void }) {
   const sum = (key: "expected" | "most") => rows.reduce((total, row) => total + row[key], 0);
   const longest = Math.max(...rows.map((row) => row.seconds));
   return (
@@ -274,8 +274,8 @@ export function SumsTable({ rows, machine, home, onTakeOut }: { rows: Line[]; ma
           {onTakeOut && <Cell end><PlainButton aria-label={`Take out ${methodOf(row)}`} onClick={() => onTakeOut(row.key)}>Take out</PlainButton></Cell>}
         </Row>
       ))}
-      {home !== undefined && <Row><Cell>Model files and scores</Cell><Cell tone="quiet">This Mac</Cell><Cell end num>{minutes(home)}</Cell><Cell end num name="Expected">Free</Cell><Cell end num name="At most">Free</Cell>{onTakeOut && <Cell />}</Row>}
-      <Row total><Cell>Total</Cell><Cell /><Cell end num>{minutes(longest + (home ?? 0))}</Cell><Cell end num name="Expected">{usd(sum("expected"))}</Cell><Cell end num name="At most">{usd(sum("most"))}</Cell>{onTakeOut && <Cell />}</Row>
+      {home !== undefined && <Row><Cell>Model files and scores</Cell><Cell tone="quiet">This Mac</Cell><Cell end num>{planned(home)}</Cell><Cell end num name="Expected">Free</Cell><Cell end num name="At most">Free</Cell>{onTakeOut && <Cell />}</Row>}
+      <Row total><Cell>Total</Cell><Cell /><Cell end num>{planned({ least: longest + (home?.least ?? 0), most: longest + (home?.most ?? 0) })}</Cell><Cell end num name="Expected">{usd(sum("expected"))}</Cell><Cell end num name="At most">{usd(sum("most"))}</Cell>{onTakeOut && <Cell />}</Row>
     </Table>
   );
 }

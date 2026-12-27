@@ -7,7 +7,7 @@ import { TO_START } from "@/components/bringing";
 import { USUAL, writingCost } from "@/components/drafts";
 import { Button, ButtonLink, Notice, PlainButton } from "@/components/kit";
 import { Page } from "@/components/page";
-import { DatasetPair, hrefOfDataset } from "@/components/pairs";
+import { DatasetPair, hrefOfDataset, nameOf, publisherOf } from "@/components/pairs";
 import { get } from "@/lib/api";
 import { plural, usd } from "@/lib/format";
 import { addressIn, isAbout, SILENT, together, withoutExample } from "@/lib/path";
@@ -19,8 +19,6 @@ import { useLoaded } from "@/lib/use-loaded";
 const AT_ONCE = 4;
 const WAITING = 3;
 const COLUMNS_NAMED = 4;
-const nameOf = (id: string) => (id.split("/").at(-1) ?? id).replace(/[-_]+/g, " ");
-const publisherOf = (id: string) => (id.includes("/") ? id.split("/")[0]! : "Hugging Face");
 export const hrefOfSearch = (text: string) => (addressIn(text) ? hrefOfDataset(addressIn(text)) : `/dataset/?${new URLSearchParams({ q: text })}`);
 
 /** One real example of each dataset, a few read at once. They keep the order of the search. Another try reads only those that didn't answer. */
@@ -85,8 +83,8 @@ export function Results({ text }: { text: string }) {
   const read = ids.flatMap((id) => lines[id] ?? []);
   const reading = !data || read.length < ids.length;
   const cards = new Map((data?.found ?? []).map((entry) => [entry.id, entry]));
-  const useful = read.flatMap(({ dataset, line }) => (line ? [{ ...line, dataset, name: nameOf(dataset), by: publisherOf(dataset), warned: cards.get(dataset)?.licence.care ?? false, downloads: cards.get(dataset)?.downloads ?? 0 }] : []));
-  const shown = together([...checked.map((entry) => ({ ...entry, warned: false, downloads: Infinity })), ...useful]);
+  const useful = read.flatMap(({ dataset, line }) => (line ? [{ ...line, dataset, name: nameOf(dataset), by: publisherOf(dataset), downloads: cards.get(dataset)?.downloads ?? 0 }] : []));
+  const shown = together([...checked.map((entry) => ({ ...entry, downloads: Infinity })), ...useful]);
   const { toChoose, late, unread } = withoutExample(read);
   const total = shown.length;
   const none = !reading && total === 0;

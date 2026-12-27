@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import re
 import threading
+from pathlib import Path
 
 import pytest
+from studio.benchmarks import offered
 from studio.trainer import score_job
 from studio.trainer.score_job import Lines, _answer, judge, judgement_key
 
@@ -96,7 +98,7 @@ def test_a_judgement_is_reused_only_when_everything_is_the_same(spec, question, 
     assert judgement_key(spec, question, asked) != judgement_key(SPEC, TASK["questions"][0], "A. x")
 
 
-def test_the_general_check_shows_the_same_solved_questions_to_every_model():
+def test_the_general_check_shows_the_same_solved_questions_to_every_model(tmp_path):
     seen = []
 
     class Checked:
@@ -104,6 +106,75 @@ def test_the_general_check_shows_the_same_solved_questions_to_every_model():
             seen.append(shown)
             return "A"
 
-    rows = [{"question": f"q{index}", "options": ["a", "b", "c", "d"], "right": "A"} for index in range(3)]
-    assert score_job.general(Checked(), rows, rows[:2]) == 3
-    assert all(len(shown) == 2 and shown[0][1] == "A" for shown in seen)
+    task = offered.task(Path(__file__).parents[2] / "projects", offered.GENERAL)
+    task["questions"] = task["questions"][:12]
+    told = score_job.choose(Checked(), task, Lines(tmp_path / "letters.jsonl"), Gate())
+    assert [answer["answer"] for answer in told["answers"]] == ["A"] * 12
+    assert all(shown == seen[0] and len(shown) == 8 for shown in seen)
+
+
+def test_a_letter_already_on_disk_is_never_asked_again(tmp_path):
+    asked = []
+
+    class Letters:
+        def choose(self, question: str, letters: str, shown: tuple = ()) -> str:
+            if len(asked) == 5:
+                raise ConnectionError("stopped")
+            asked.append(question)
+            return "B"
+
+    task = {"shown": [], "questions": [{"prompt": f"q{index}"} for index in range(8)]}
+    with pytest.raises(ConnectionError):
+        score_job.choose(Letters(), task, Lines(tmp_path / "letters.jsonl"), Gate())
+    first, asked[:] = list(asked), []
+    score_job.choose(Letters(), task, Lines(tmp_path / "letters.jsonl"), Gate())
+    assert sorted(first + asked) == [f"q{index}" for index in range(8)]
+
+
+class Report:
+    def __init__(self) -> None:
+        self.phases: list[str] = []
+
+    def send(self, kind: str, **told) -> None:
+        if kind == "phase":
+            self.phases.append(told["name"])
+
+
+class Loaded(Server):
+    def warm_up(self) -> None: ...
+
+    def close(self) -> None: ...
+
+
+@pytest.mark.parametrize("first", [0, 12])
+def test_the_first_messages_go_to_every_prompt_so_that_the_time_is_soon_known(tmp_path, monkeypatch, first):
+    loaded = Loaded()
+    monkeypatch.setattr(score_job, "LlamaServer", lambda *_, **__: loaded)
+    monkeypatch.setattr(score_job, "_judge_all", lambda *_: None)
+    names = ("plain", "thinking")
+    tasks = [
+        {
+            **{"key": name, "part": name, "label": "30 messages", "rows": []},
+            "variant": {"trained": False, "label": name},
+            "questions": [{"prompt": f"{name} {at}"} for at in range(30)],
+        }
+        for name in names
+    ]
+    spec = {
+        **{
+            "parts": str(tmp_path / "parts"),
+            "server": "",
+            "trained_gguf": "",
+            "base_gguf": "",
+            "sampling": {},
+        },
+        **{"tasks": tasks, "general": {"keys": {"original": "", "trained": ""}, "subjects": []}},
+        "timed_first": first,
+    }
+    report = Report()
+    found = score_job.score(spec, tmp_path, report, max_seconds=60)["measured"]
+    begun = {call.split()[0] for call in loaded.calls[:24]}
+    assert begun == (set(names) if first else {"plain"})
+    assert len(loaded.calls) == len(set(loaded.calls)) == 60, "no message is asked twice"
+    assert [one["answers"][29]["answer"] for one in found] == ["PLAIN 29", "THINKING 29"]
+    assert (score_job.TIMING in report.phases) == bool(first)

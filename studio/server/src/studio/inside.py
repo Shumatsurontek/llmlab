@@ -14,6 +14,7 @@ from pathlib import Path
 
 from studio import catalogue, examples, library, local_job, measure, memory
 from studio.asked import before
+from studio.checks import everything_asked
 from studio.config import Paths
 from studio.db import dumps, now
 from studio.errors import Refused, StudioError
@@ -25,6 +26,7 @@ from studio.limits import (
     INSIDE_MESSAGES,
     INSIDE_SHOWN,
     INSIDE_WAITING,
+    LONG_TOKENS,
     SHORT_TOKENS,
 )
 from studio.projects import Project
@@ -46,10 +48,13 @@ LEAST_SECONDS = 45
 USUAL_MESSAGES = 96
 LONG_TEXT_TIME = 20
 LONG_TEXT_MEMORY = 2.0
+LEAST_CHARS_PER_TOKEN = 2
+ALL_TOO_LONG = "Its messages kept aside are too long for this view."
 ENDED = "The measure ended before it was complete."
 NEEDS_A_JUDGE = (
     "The answers of this use case take a reader, and this measure only counts what code can check."
 )
+NOT_THIS_FORM = "This view can't read these answers yet: telling a right one takes more than its text."
 NO_WEIGHTS = (
     "Its trained weights are not on this Mac, only the file made from them. After a full fine-tuning, the "
     "studio keeps the weights only when you ask for it before the training."
@@ -98,16 +103,17 @@ def _version(connection: sqlite3.Connection, paths: Paths, project: Project, pip
     return found, everyone
 
 
+def blocks_in(config: dict) -> dict:
+    kinds = config.get("layer_types") or ["full_attention"] * config["num_hidden_layers"]
+    return {"kinds": kinds, "window": config.get("sliding_window"), "conv": config.get("conv_L_cache")}
+
+
 def blocks_of(model_id: str) -> dict | None:
     """The blocks of a model, read in the original's own configuration when it is on this Mac."""
     model = catalogue.model(model_id)
     folder = measure.HUB / f"models--{model.id.replace('/', '--')}" / "snapshots" / model.revision
     path = folder / "config.json"
-    if not path.is_file():
-        return None
-    config = json.loads(path.read_text(encoding="utf-8"))
-    kinds = config.get("layer_types") or ["full_attention"] * config["num_hidden_layers"]
-    return {"kinds": kinds, "window": config.get("sliding_window"), "conv": config.get("conv_L_cache")}
+    return blocks_in(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else None
 
 
 def estimate(connection: sqlite3.Connection, project: Project, model_id: str, messages: int) -> dict:
@@ -147,10 +153,16 @@ def _no_memory(needed_gb: float) -> str:
 
 def _cannot(paths: Paths, project: Project, version: dict) -> str:
     """Why this version can never be measured, or nothing."""
+    if project.form.looks is None and not project.judge:
+        return NOT_THIS_FORM
     if project.form.looks is None:
         return NEEDS_A_JUDGE
     adapter = _adapter(paths, version["pipeline_id"], version["loop"])
-    return "" if any(adapter.glob("*.safetensors")) else NO_WEIGHTS
+    if not any(adapter.glob("*.safetensors")):
+        return NO_WEIGHTS
+    if project.most_tokens <= LONG_TOKENS:
+        return ""
+    return "" if _messages(paths, project, version["pipeline_id"], version["loop"])[0] else ALL_TOO_LONG
 
 
 def _not_now(trainer: Trainer, needed_gb: float) -> str:
@@ -161,10 +173,19 @@ def is_long(project: Project) -> bool:
     return project.most_tokens > SHORT_TOKENS
 
 
+def _short_enough(project: Project, row: dict) -> bool:
+    said = everything_asked(row["question"], row.get("history", ()))
+    return (len(project.training_prompt) + len(said)) / LEAST_CHARS_PER_TOKEN < LONG_TOKENS
+
+
 def _messages(paths: Paths, project: Project, pipeline_id: str, loop: int) -> tuple[list[dict], int]:
     """Long conversations take much more time, so a few are read. They are spread over all of them, because
     the answers of one conversation follow each other."""
-    everyone = examples.kept_aside(paths.run_dir(pipeline_id, loop))
+    everyone = [
+        row
+        for row in examples.kept_aside(paths.run_dir(pipeline_id, loop))
+        if project.most_tokens <= LONG_TOKENS or _short_enough(project, row)
+    ]
     if not is_long(project) or len(everyone) <= INSIDE_LONG_MESSAGES:
         return everyone[:INSIDE_MESSAGES], len(everyone)
     places = [index * len(everyone) // INSIDE_LONG_MESSAGES for index in range(INSIDE_LONG_MESSAGES)]

@@ -25,3 +25,10 @@ general_low = -0.005
 general_high = 0.064
 file_bytes = 1834426208
 file_sha256 = "49e4c714463a64b282afa7e0bb7e251c24e93b23cddcdd21d9e946de452c61b7"
+
+# The same kind of training, done by the studio itself from 1,000 of those games, on 60 games made with another seed.
+[through_the_studio]
+trained_on = "2026-12-27"
+games = 1000
+passes = 3
+needed = 45

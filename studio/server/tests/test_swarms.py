@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.db import now, session
 from studio.errors import Refused, StudioError
-from studio.swarms import cast, desk, limits, old, thread
+from studio.swarms import cast, desk, group, limits, old, thread
 from studio.swarms.thread import Agent, Said
 from studio.trainer import swarm_job
 from studio.trainer.swarm_job import Talk
@@ -182,15 +182,6 @@ def test_what_is_said_again_or_not_in_its_form_stays_out(seat, text, why):
     assert thread.trouble(FOUR, seat, text, said) == why
 
 
-def test_a_talk_that_left_its_subject_is_brought_back_to_it():
-    subject = "How do we make our street nicer?"
-    away = thread_of(*((place % 3, f"The pump number {place} leaks.") for place in range(8)))
-    assert thread.note_for(FOUR, 0, subject, away, [], random.Random(1))[0] == thread.BACK
-    assert thread.note_for(FOUR, 0, subject, away, [thread.BACK], random.Random(1))[0] != thread.BACK
-    near = thread_of(*((place % 3, f"The street needs {place} trees.") for place in range(8)))
-    assert not thread.astray(FOUR, subject, near)
-
-
 def test_an_emoji_agent_does_not_copy_another_one():
     pair = [OTTO, MOMO, agent("Vivi", thread.EMOJI)]
     said = thread_of((0, "Benches?"), (1, "👍🎨"))
@@ -207,6 +198,27 @@ def test_a_message_loses_what_small_models_put_around_it():
     ]
     for text, whole, expected in told:
         assert thread.tidy(OTTO, text, whole=whole) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Skip the light show, I\'ll just seal it fast. (8 words) Wait, count: "Skip the light show."',
+        "I'll just seal the leak fast. That's 15 words. Need ten or less.",
+        "How much will a gutter kit cost? I\u2019ll grab the quote. (That\u2019s ten.)",
+        "Let's see if the roof's more severe than we think. (one more)",
+    ],
+)
+def test_a_message_that_counts_its_words_aloud_is_refused(text):
+    assert thread.trouble(FOUR, 0, text, []) == "note"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["That's ten euros for one more pot.", "Two pots (one for rice) and twelve plates.", "Bring (10) tents."],
+)
+def test_a_number_that_is_part_of_the_talk_stays(text):
+    assert thread.trouble(FOUR, 0, text, []) == ""
 
 
 def talking(agents, answers, said=(), seed=1) -> tuple[Talk, list]:
@@ -285,15 +297,29 @@ def test_a_tool_that_has_nothing_to_do_passes_after_one_try():
 # Limits, on a clock that the test holds
 
 
+class Always:
+    """Models that are all open."""
+
+    def look_ahead(self, _agents: list[dict]) -> None:
+        pass
+
+    def ready(self, _agents: list[dict]) -> bool:
+        return True
+
+    def settle(self, _agents: list[dict]) -> None:
+        pass
+
+
 def spoken(
     most_messages=200, most_seconds=1800, answers=None, agents=("Otto", "Mira")
 ) -> tuple[dict, list[dict], list[float]]:
     sent, clock, count = [], [0.0], itertools.count()
     spec = {
         "agents": [
-            {"name": name, "character": "Calm.", "way": thread.WORDS, "system": ""} for name in agents
+            {"name": name, "character": "Calm.", "way": thread.WORDS, "system": "", "here": True}
+            for name in agents
         ],
-        **{"subject": SUBJECT, "said": [], "seed": 1},
+        **{"subject": SUBJECT, "said": [], "changes": [], "seed": 1},
         **{"most_messages": most_messages, "most_seconds": most_seconds},
     }
     vocabulary = [
@@ -313,6 +339,8 @@ def spoken(
         wait,
         lambda: None,
         lambda: clock[0],
+        list,
+        Always(),
     )
     return ended, sent, clock
 
@@ -344,8 +372,17 @@ def test_who_writes_and_whom_it_answers_are_known_before_the_first_word():
 # The whole way, with the simulated models
 
 
-def ask(studio, agents=ORIGINALS, subject=SUBJECT) -> str:
-    return desk.ask(studio.connection, studio.paths, studio.trainer, subject=subject, agents=list(agents))
+def ask(studio, agents=ORIGINALS, subject=SUBJECT, places=None) -> str:
+    seats = seated(studio, agents, places)
+    return desk.ask(studio.connection, studio.paths, studio.trainer, subject=subject, seats=seats)
+
+
+def seated(studio, agents, places=None) -> list[dict]:
+    known = {
+        one["id"]: one["color"] for one in cast.everyone(studio.connection, studio.paths, studio.trainer)
+    }
+    given = zip(agents, places or range(len(agents)), strict=True)
+    return [{"agent": name, "place": place, "color": known.get(name, "blue")} for name, place in given]
 
 
 def read(studio, name: str) -> dict:
@@ -548,21 +585,21 @@ class Mac:
 
 
 def test_models_that_do_not_fit_together_are_refused_before_the_start_with_the_figures(monkeypatch):
-    chosen = [{"memory_gb": 2.2}, {"memory_gb": 3.3}]
+    chosen = [{"file": size, "memory_gb": size, "here": True} for size in (2.2, 3.3)]
     needed = 5.5
-    monkeypatch.setattr(desk.memory, "available_gb", lambda _: needed + desk.KEPT_FREE_GB - 0.5)
+    monkeypatch.setattr("studio.memory.available_gb", lambda _: needed + group.KEPT_FREE_GB - 0.5)
     with pytest.raises(
         Refused, match=f"need {needed:.1f} GB of memory and this Mac has {needed - 0.5:.1f} GB"
     ):
         desk._refuse_if_no_room(Mac(), chosen)
-    monkeypatch.setattr(desk.memory, "available_gb", lambda _: needed + desk.KEPT_FREE_GB)
+    monkeypatch.setattr("studio.memory.available_gb", lambda _: needed + group.KEPT_FREE_GB)
     desk._refuse_if_no_room(Mac(), chosen)
 
 
 def test_a_conversation_that_goes_on_is_checked_for_memory_again(studio, monkeypatch):
     name = ask(studio)
     desk.work_one(studio.connection, studio.trainer, name)
-    monkeypatch.setattr(desk.memory, "available_gb", lambda _: 5.0)
+    monkeypatch.setattr("studio.memory.available_gb", lambda _: 5.0)
     with pytest.raises(Refused, match=r"has 1\.0 GB free"):
         desk.go_on(studio.connection, Mac(), name)
 
@@ -575,7 +612,9 @@ def test_the_stream_brings_each_message_and_closing_it_stops_nothing(studio, mon
     monkeypatch.setattr("studio.limits.STREAM_MAX_SECONDS", 1.5)
     app = create_app(studio.paths, studio.trainer, None, with_worker=True)
     with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
-        name = client.post("/api/conversations", json={"subject": SUBJECT, "agents": ORIGINALS}).json()["id"]
+        name = client.post(
+            "/api/conversations", json={"subject": SUBJECT, "seats": seated(studio, ORIGINALS)}
+        ).json()["id"]
         wait_until(lambda: said(studio, name) >= 1)
         seen: dict[int, dict] = {}
         with client.stream("GET", f"/api/conversations/{name}/stream") as reply:
@@ -656,7 +695,7 @@ def test_the_example_of_an_agent_is_an_answer_it_really_gave(studio):
     pipeline_id = studio.to_training(examples=100)
     assert studio.advance(pipeline_id) == "done"
     given = {
-        (one["question"], one["answer"])
+        (one.get("question"), one["answer"])
         for row in studio.connection.execute("SELECT answers FROM measurements").fetchall()
         for one in json.loads(row["answers"])
     }
@@ -669,6 +708,25 @@ def test_the_example_of_an_agent_is_an_answer_it_really_gave(studio):
     talker = desk.start_page(studio.connection, studio.paths, studio.trainer)["agents"][0]
     own = [one["text"] for one in read(studio, name)["messages"] if one["seat"] == 0]
     assert talker["heard"] == {"asked": SUBJECT, "answered": own[0]}
+
+
+def test_the_example_on_a_card_is_in_plain_words_when_there_is_one(studio):
+    def shown(*answers: str) -> str | None:
+        told = [{"question": "Hi?", "answer": answer, "finished": True} for answer in answers]
+        studio.connection.execute("DELETE FROM measurements")
+        columns = [row["name"] for row in studio.connection.execute("PRAGMA table_info(measurements)")]
+        given = {"variant": "original", "model": "small", "answers": json.dumps(told), "metrics": "{}"}
+        values = [given.get(name, 1 if name in ("loop", "rule") else "x") for name in columns]
+        marks = ", ".join("?" * len(columns))
+        studio.connection.execute(f"INSERT INTO measurements VALUES ({marks})", values)
+        agent = {"id": "original:small", "version": None, "way": thread.WORDS}
+        return (cast._scored(studio.connection, agent) or {}).get("answered")
+
+    code = "```python\nprint('hi')\n```"
+    plain = "It snows, so bring a coat."
+    for marked in (code, "- a coat\n- a hat", "**Bring** a coat", "Use `print`.", "1. A coat"):
+        assert shown(marked, plain, marked) == plain
+    assert shown(code, "$x^2$ is it") is None, "no example is better than marks nobody can read"
 
 
 def test_what_steered_a_message_is_kept_with_it(studio):

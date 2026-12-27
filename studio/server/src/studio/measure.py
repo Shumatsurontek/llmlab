@@ -5,44 +5,61 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import sqlite3
 from pathlib import Path
 from statistics import NormalDist
 
 from studio import catalogue
 from studio.asked import before
+from studio.benchmarks import offered
 from studio.db import dumps
 from studio.errors import StepFailed
 from studio.judging import rules as judging
-from studio.projects import Judge, Project, Test, read_lines
+from studio.limits import LEAST_THOUGHT_TOKENS
+from studio.projects import Judge, Project, Test
 
-WANTED_FIRST = ("trained", "thinking", "examples", "grammar", "prompt", "original")
 BASELINES = ("original", "prompt", "grammar", "examples", "thinking")
 WITHOUT_THINKING = ("original", "prompt", "grammar", "examples")
 TRAINED = "trained"
+PLAIN = "prompt"
+SCORED_IN_A_RUN = (TRAINED, PLAIN)
+SCORED_AFTER = ("examples", "grammar", "original", "thinking")
+AGAINST_PLAIN = {
+    "ahead": "Better than the plain prompt",
+    "behind": "Behind the plain prompt",
+    "unsure": "Too close to the plain prompt to tell",
+}
+NOT_YET = "not yet compared with the best prompt"
+ASIDE, ON_TEST = "aside", "test"
+CHOSEN_ON_TEST = "Best prompt chosen on the test"
 REFERENCE = "reference"
 REFERENCE_LABEL = "Reference answers"
 TRAINED_LABEL = "Trained"
 COMPARED = "Compared by code, without a judge"
 VARIANTS = (*BASELINES, TRAINED)
-GENERAL_FILE = Path("checks") / "arc-easy.jsonl"
-GENERAL_SHOWN_FILE = Path("checks") / "arc-easy-shown.jsonl"
-GENERAL_TEST = "arc-easy"
-GENERAL_NAME = "General questions"
-GENERAL_GUESSING = 0.25
+GENERAL_TEST = offered.GENERAL.id
+GENERAL_NAME = offered.GENERAL.name
+GENERAL_GUESSING = offered.GENERAL.guessing
 BENCHMARK_PREFIX = "benchmark:"
 GENERAL_NOTE = (
-    "200 school science questions from ARC-Easy, with four choices. Both models first see the same 8 solved "
-    "questions, so that neither loses points on the form of its answer. A fall means the model lost other "
-    "abilities. It says nothing about conversation, long texts, code or French."
+    "200 school science questions from ARC-Easy, each asked four times, so that every answer stands once at "
+    "A, B, C and D. Both models first see the same 8 solved questions, so that neither loses points on the "
+    "form of its answer. A fall means that the version scores lower on such questions. It says nothing about "
+    "conversation, long texts, code or French."
 )
 Z_95 = 1.96
+FEW_CUT = 0.05
+FORCED = ("grammar", "examples", "thinking")
 Z_80 = 0.84
 CHANCE = 0.05
 IMAGINED = 2
+IMAGINED_GAP = IMAGINED / 2
 ASIDE_RULE = 2
 FIRST_RULE = 1
 LIMIT_DECIMALS = (0, 1, 2)
+NO_ROOM_TO_THINK = "The set-up that thinks first isn't tried: the longest messages leave it too little room."
+PROPER = re.compile(r"Spider\b")
 HUB = Path.home() / ".cache" / "huggingface" / "hub"
 
 
@@ -52,10 +69,17 @@ def label(project: Project, name: str) -> str:
 
 
 def baselines(project: Project, model: str) -> tuple[str, ...]:
-    """The ways to use an original model. One that never reasons has no line with thinking, and free answers
-    have no format to force."""
-    used = BASELINES if catalogue.model(model).thinking_switch else WITHOUT_THINKING
+    """The ways to use an original model. One that never reasons has no line with thinking, nor has a use case
+    whose messages leave a thought too little room. Free answers have no format to force."""
+    thinks = catalogue.model(model).thinking_switch and not left_out(project, model)
+    used = BASELINES if thinks else WITHOUT_THINKING
     return tuple(name for name in used if name != "grammar" or project.grammar)
+
+
+def left_out(project: Project, model: str) -> str:
+    """Why a model that can think isn't tried that way here, or nothing."""
+    short = project.baseline_thinking_tokens < LEAST_THOUGHT_TOKENS
+    return NO_ROOM_TO_THINK if short and catalogue.model(model).thinking_switch else ""
 
 
 def after_thinking(name: str, model: str) -> str:
@@ -80,7 +104,7 @@ def variant(project: Project, name: str) -> dict:
         "examples": [list(pair) for pair in project.baseline_examples]
         if name in ("examples", "thinking")
         else [],
-        "grammar": project.grammar if name in ("grammar", "examples", "thinking") else "",
+        "grammar": project.grammar if name in FORCED else "",
         "thinking_tokens": project.baseline_thinking_tokens if name == "thinking" else 0,
     }
 
@@ -102,6 +126,33 @@ def require_judge(judge: Judge) -> Path:
 
 def questions(test: Test) -> list[dict]:
     return [{"prompt": row["prompt"], **before(row)} for row in test.rows]
+
+
+def test_task(project: Project, test: Test, name: str, model: str, *, part: str, scored: str) -> dict:
+    """One way to use a model, on one whole test. `part` names its answers on this disk, and `scored` its
+    score."""
+    return {
+        "part": part,
+        "label": test.name,
+        "variant": set_up(project, name, model),
+        "questions": questions(test),
+        "rows": test_rows(project, test),
+        "rules": project.rules,
+        "read_as": scored if project.ruled else part,
+        "right": [row.get("reference", "") for row in test.rows],
+    }
+
+
+def test_rows(project: Project, test: Test) -> list[dict]:
+    """What a judge needs to read each answer. Nothing when code compares."""
+    if project.ruled:
+        return [{"id": row["id"], "reference": row["reference"]} for row in test.rows]
+    if not project.judged:
+        return []
+    return [
+        {**{key: row[key] for key in ("id", "meaning", "wrong")}, "reference": row.get("reference", "")}
+        for row in test.rows
+    ]
 
 
 def _named(parts: list, rule: int) -> str:
@@ -172,20 +223,24 @@ def reference_key(project: Project, test: Test, rule: int) -> str:
     return _named([REFERENCE, list(test.rows), _reader(project), *_owner(project)], rule)
 
 
-def general_key(projects: Path, *, model: str, train_job: str) -> str:
-    asked = [list(general_shown(projects)), list(general_rows(projects))]
-    parts = [model, catalogue.model(model).revision, train_job, GENERAL_TEST, asked]
-    return hashlib.sha256(dumps(parts).encode()).hexdigest()[:20]
+def general_key(projects: Path, *, model: str, train_job: str, asked_by: int | None = None) -> str:
+    return offered.key(projects, offered.GENERAL, model=model, train_job=train_job, asked_by=asked_by)
+
+
+def general_share(entry: dict) -> float:
+    """What was measured when each question was asked once kept only this share, under another name."""
+    metrics = entry["metrics"]
+    return metrics["share"] if "share" in metrics else metrics["general"]
 
 
 def general_rows(projects: Path) -> tuple[dict, ...]:
-    return read_lines(projects / GENERAL_FILE)
+    return offered.rows(projects, offered.GENERAL)
 
 
 def general_shown(projects: Path) -> tuple[dict, ...]:
     """Solved questions put before each question. Without them the original wants to reason first, and a
     single letter then measures its form and not its knowledge."""
-    return read_lines(projects / GENERAL_SHOWN_FILE)
+    return offered.shown(projects, offered.GENERAL)
 
 
 def find(connection: sqlite3.Connection, measurement: str) -> dict | None:
@@ -250,6 +305,7 @@ def grade(
             **before(question),
             "answer": answer["answer"],
             "finished": answer["finished"],
+            **{name: answer[name] for name in ("thought_cut",) if name in answer},
             "meaning": share,
         }
         for question, answer, share in zip(asked, given, found, strict=True)
@@ -322,6 +378,36 @@ def by_category(project: Project, test: Test, answers: list[dict]) -> dict[str, 
     }
 
 
+def thoughts_cut(answers: list[dict]) -> int | None:
+    """The thoughts stopped by their own limit, after which the model had to answer at once. None for an
+    answer without thoughts, and for those made before 27 December 2026, when it wasn't written down."""
+    told = [answer["thought_cut"] for answer in answers if "thought_cut" in answer]
+    return sum(told) if len(told) == len(answers) else None
+
+
+def stopped(answers: list[dict]) -> int:
+    return sum(not answer["finished"] for answer in answers)
+
+
+def cut(answers: list[dict], limit: int) -> dict | None:
+    """The answers stopped by the length limit, once there are more than a few. Each counts as wrong, whatever
+    it was about to say, so the score alone would blame the model for the studio's limit."""
+    count = stopped(answers)
+    if count <= FEW_CUT * len(answers):
+        return None
+    said = f"{count} answers were cut at {limit:,} pieces of text and count as wrong"
+    return {"count": count, "said": said}
+
+
+def filled(project: Project, name: str, answers: list[dict]) -> int | None:
+    """The answers of a forced format that ran on to its last character, once there are more than a few. The
+    model hadn't chosen to stop, so the score can say more about the format than about the model."""
+    if project.form.filled is None or name not in FORCED:
+        return None
+    count = sum(answer["finished"] and project.form.filled(answer["answer"]) for answer in answers)
+    return count if count > FEW_CUT * len(answers) else None
+
+
 def outcome(answer: dict, right: str) -> tuple[str, str]:
     """right, half or wrong, then the reason in a few words."""
     others = list(dict.fromkeys(meaning for meaning in answer.get("read", []) if meaning != right))
@@ -374,6 +460,7 @@ def versus(trained: list[dict], other: list[dict], *, checks: int = 1) -> dict:
     `low` and `high` hold the true gain 95% of the time. A gain is `certain` when this range excludes zero.
     One imagined win and one imagined loss of half a point each widen the range, so that a handful of
     disagreements is not enough. `detectable` only describes the test: the gap it would reveal 8 times in 10.
+    A smaller one can go unseen. A question asked several times is one question here, with one share.
     """
     total = len(trained)
     assert total > 0, "a test has at least one question"
@@ -383,10 +470,11 @@ def versus(trained: list[dict], other: list[dict], *, checks: int = 1) -> dict:
     gain = sum(gaps) / total
     count = total + IMAGINED
     centre = sum(gaps) / count
-    variance = (sum(gap * gap for gap in gaps) + IMAGINED / 2) / count - centre**2
+    squares = sum(gap * gap for gap in gaps)
+    variance = (squares + IMAGINED_GAP) / count - centre**2
     spread = spread_for(checks) * math.sqrt(variance / count)
     low, high = max(-1.0, centre - spread), min(1.0, centre + spread)
-    detectable = (Z_95 + Z_80) * math.sqrt(better + worse) / total
+    detectable = (spread_for(checks) + Z_80) * math.sqrt(max(squares, IMAGINED_GAP)) / total
     return {
         "better": better,
         "worse": worse,
@@ -403,12 +491,14 @@ def apart(share: float, other: float, total: int, *, checks: int = 1) -> dict:
     """The gap between two shares when only totals are kept. Wider than a comparison question by question."""
     assert total > 0, "a test has at least one question"
     gain = share - other
-    spread = spread_for(checks) * math.sqrt((share * (1 - share) + other * (1 - other)) / total)
+    error = math.sqrt((share * (1 - share) + other * (1 - other)) / total)
+    spread = spread_for(checks) * error
     low, high = max(-1.0, gain - spread), min(1.0, gain + spread)
     return {
         "gain": round(gain, 4),
         "low": round(low, 4),
         "high": round(high, 4),
+        "detectable": round((spread_for(checks) + Z_80) * error, 4),
         "certain": abs(gain) > spread,
     }
 
@@ -420,6 +510,12 @@ def verdict(gain: float, *, certain: bool) -> str:
     if not certain:
         return f"The gap of {points(gain)} could be chance"
     return f"The trained model is {'ahead' if gain > 0 else 'behind'} by {points(gain)}, and the gap is real"
+
+
+def unseen(detectable: float) -> str:
+    """What "could be chance" leaves open. Rounded up, so that no page promises more than was measured."""
+    size = max(1, math.ceil(round(detectable * 100, 2)))
+    return f"A gap under {size} point{'' if size == 1 else 's'} can go unseen"
 
 
 def surely_weak(groups: dict[str, list[float]]) -> list[str]:
@@ -448,8 +544,17 @@ def points(share: float) -> str:
     return f"{said} point{'' if said == '1' else 's'}"
 
 
+def lower(text: str) -> str:
+    """A name or a sentence put inside another one. The pages follow the same rule, in `web/lib/format.ts`."""
+    acronym = len(text) > 1 and text[0].isupper() and text[1].isupper()
+    return text if acronym or PROPER.match(text) else text[:1].lower() + text[1:]
+
+
 def general_gap(general: dict) -> dict:
-    """Comparisons made before a version could take several checks had only this one."""
+    """Question by question. Runs scored when each question was asked once kept only totals, and the first
+    ones had only this check."""
+    if "gap" in general:
+        return general["gap"]
     return apart(
         general["trained"], general["original"], general["questions"], checks=general.get("checks", 1)
     )
@@ -465,13 +570,21 @@ def general_checks(connection: sqlite3.Connection, pipeline_id: str, loop: int) 
     return 1 + row["n"]
 
 
-def comparison(connection: sqlite3.Connection, projects: Path, project: Project, scored: list[dict]) -> dict:
+def comparison(
+    connection: sqlite3.Connection,
+    projects: Path,
+    project: Project,
+    scored: list[dict],
+    *,
+    chosen: dict | None,
+) -> dict:
     """The last of these trained versions against the original, question by question. `scored` holds what the
-    score step of each loop saved."""
+    score step of each loop saved, and `chosen` how the best prompt was chosen, once it is."""
     main, last = project.main_metric, scored[-1]
     tests = []
     for test in project.tests:
-        found = {name: find(connection, key) for name, key in last["tests"][test.id].items()}
+        named = {name: find(connection, key) for name, key in last["tests"][test.id].items()}
+        found = {name: entry for name, entry in named.items() if entry is not None}
         total, rows = len(test.rows), []
         for name, entry in found.items():
             low, high = interval(entry["metrics"][main] * total, total)
@@ -486,7 +599,7 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
                     "seconds": entry["seconds"],
                 }
             )
-        verdict = against_original(project, found)
+        verdict = against_prompts(project, found, tuple(named), chosen)
         tests.append(
             {
                 "id": test.id,
@@ -498,7 +611,9 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
                 **verdict,
                 "categories": {
                     name: by_category(project, test, found[name]["answers"])
-                    for name in dict.fromkeys((TRAINED, verdict["best"], verdict["fast"]))
+                    for name in dict.fromkeys(
+                        (TRAINED, verdict.get("best", PLAIN), verdict.get("fast", PLAIN))
+                    )
                 },
             }
         )
@@ -510,9 +625,13 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
         for loop, entry in enumerate(scored, start=1)
     ]
     checked = {name: find(connection, key) for name, key in last["general"].items()}
-    shares = {name: entry["metrics"]["general"] for name, entry in checked.items()}
-    made = checked[TRAINED]
+    shares = {name: general_share(entry) for name, entry in checked.items()}
+    made, whole_test = checked[TRAINED], all(entry["answers"] for entry in checked.values())
     total = len(general_rows(projects))
+    checks = general_checks(connection, made["pipeline_id"], made["loop"])
+    by_question = (
+        {"gap": versus(made["answers"], checked["original"]["answers"], checks=checks)} if whole_test else {}
+    )
     return {
         "main_metric": main,
         "main_test": project.main_test,
@@ -522,7 +641,9 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
             "name": GENERAL_NAME,
             "note": GENERAL_NOTE,
             "questions": total,
-            "checks": general_checks(connection, made["pipeline_id"], made["loop"]),
+            "checks": checks,
+            "asked_by": offered.FOUR_WAYS if whole_test else offered.ONCE,
+            **by_question,
             "original": shares["original"],
             "trained": shares[TRAINED],
             "ranges": {name: interval(share * total, total) for name, share in shares.items()},
@@ -532,21 +653,56 @@ def comparison(connection: sqlite3.Connection, projects: Path, project: Project,
     }
 
 
-def against_original(project: Project, found: dict[str, dict]) -> dict:
-    """A trained model against the best that the original can do, and the best it can do as fast."""
+def against_plain(found: dict[str, dict]) -> dict:
+    """What can be said before every prompt is scored. It never holds a gap in points: a version that beats
+    the plain prompt often loses to the best one."""
+    gap = versus(found[TRAINED]["answers"], found[PLAIN]["answers"])
+    side = "unsure" if not gap["certain"] else "ahead" if gap["gain"] > 0 else "behind"
+    return {"so_far": {"side": side, "said": f"{AGAINST_PLAIN[side]}, {NOT_YET}"}}
 
-    def strongest(names: tuple[str, ...]) -> str:
-        rank = {
-            name: (found[name]["metrics"][project.main_metric], -found[name]["seconds"]) for name in names
-        }
-        return max(rank, key=rank.__getitem__)
 
-    tried = tuple(name for name in BASELINES if name in found)
-    alike = tuple(name for name in WITHOUT_THINKING if name in found)
-    trained, best, fast = found[TRAINED]["answers"], strongest(tried), strongest(alike)
+def compared_with_best(test: dict) -> bool:
+    return "best" in test
+
+
+def how_chosen(test: dict) -> dict | None:
+    """How the best prompt of a saved comparison was chosen. The first ones chose it on the test itself."""
+    if not compared_with_best(test):
+        return None
+    if test.get("chosen_on", ON_TEST) == ON_TEST:
+        return {"on": ON_TEST}
+    return {"on": ASIDE, **{name: test[name] for name in ("best", "fast", "messages")}}
+
+
+def _strongest(project: Project, found: dict[str, dict], names: tuple[str, ...]) -> str:
+    return max(names, key=lambda name: (found[name]["metrics"][project.main_metric], -found[name]["seconds"]))
+
+
+def against_prompts(
+    project: Project, found: dict[str, dict], names: tuple[str, ...], chosen: dict | None
+) -> dict:
+    """A trained model against the best prompt of its original, and the best one as fast. Before both are
+    known and scored on this test, only the plain prompt is compared, in words."""
+    if chosen is None:
+        return against_plain(found)
+    if chosen["on"] == ASIDE:
+        best, fast, told = chosen["best"], chosen["fast"], {"messages": chosen["messages"]}
+        missing = {best, fast} - found.keys()
+    else:
+        missing = set(names) - found.keys()
+        if not missing:
+            tried, alike = (
+                tuple(name for name in some if name in found) for some in (BASELINES, WITHOUT_THINKING)
+            )
+            best, fast, told = *(_strongest(project, found, some) for some in (tried, alike)), {}
+    if missing:
+        return against_plain(found)
+    trained = found[TRAINED]["answers"]
     return {
         "best": best,
         "versus": versus(trained, found[best]["answers"]),
         "fast": fast,
         "versus_fast": versus(trained, found[fast]["answers"]),
+        "chosen_on": chosen["on"],
+        **told,
     }

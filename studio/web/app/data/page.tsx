@@ -1,13 +1,14 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { ByType } from "@/components/by-type";
 import { Changes } from "@/components/changes";
-import { Answer, Bar, Button, ButtonLink, Cell, Count, Empty, Loading, MessageCell, More, NoRow, Note, Notes, Notice, OutLink, Picker, ReplyCell, Row, Search, Switch, Table, Tabs, TextButton } from "@/components/kit";
+import { LicenceLine } from "@/components/datasets";
+import { claudeCanWrite, FirstExamples } from "@/components/first-examples";
+import { Answer, Bar, ButtonLink, Cell, Count, Empty, ExampleCells, Loading, MessageCell, More, NoRow, Note, Notes, Notice, OutLink, Picker, ReplyCell, Row, Search, Switch, Table, Tabs, TextButton } from "@/components/kit";
 import { Page } from "@/components/page";
-import { count, date, percent, upper } from "@/lib/format";
-import { messageOf, post } from "@/lib/api";
+import { byAmount, count, date, percent, taughtBy, upper } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import type { DataRow, DataVersion, ProjectData, Speaker } from "@/lib/types";
 import { useChanges } from "@/lib/changes";
@@ -20,7 +21,7 @@ const NEXT = "next";
 const LANGUAGES: Record<string, string> = { en: "English", fr: "French" };
 const NOT_GIVEN = "not given";
 type Use = "" | "learn" | "aside";
-type Line = { message: string; history?: { role: string; content: string }[]; speaker?: Speaker; answer: string; meaning?: string; kind: string; aside?: boolean };
+type Line = { message: string; history?: { role: string; content: string }[]; learned?: number[]; speaker?: Speaker; answer: string; meaning?: string; kind: string; aside?: boolean };
 
 const plain = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{Mn}/gu, "");
 
@@ -50,7 +51,7 @@ function Lines({ lines, examples, sets }: { lines: Line[]; examples: boolean; se
   const kinds = useMemo(() => {
     const totals = new Map<string, number>();
     for (const line of lines) totals.set(line.kind, (totals.get(line.kind) ?? 0) + 1);
-    return [...totals].sort((a, b) => b[1] - a[1]).map(([name, amount]) => ({ name, count: amount }));
+    return byAmount(Object.fromEntries(totals)).map(([name, amount]) => ({ name, count: amount }));
   }, [lines]);
   const shown = found.filter((line) => !kind || line.kind === kind);
   const again = <T,>(set: (value: T) => void) => (value: T) => { set(value); setLimit(PAGE); };
@@ -68,9 +69,13 @@ function Lines({ lines, examples, sets }: { lines: Line[]; examples: boolean; se
       <Table label="Messages" least={examples ? 560 : 720} columns={examples ? [{ label: "Message" }, { label: "Answer", width: useful.short ? 148 : "44%" }, { label: "Type", width: 128 }, { label: "", name: "Use", width: 88 }] : [{ label: "Message" }, ...(useful.judged ? [{ label: useful.expected, width: 236 }] : []), { label: useful.judged ? "Example answer" : useful.expected, width: useful.short ? 132 : "44%" }, { label: "Type", width: 128 }]}>
         {shown.slice(0, limit).map((line, index) => (
           <Row key={index}>
-            <MessageCell history={line.history} speaker={line.speaker}>{line.message}</MessageCell>
-            {!examples && useful.judged && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
-            <ReplyCell>{line.answer}</ReplyCell>
+            {examples ? <ExampleCells {...line}>{line.message}</ExampleCells> : (
+              <>
+                <MessageCell history={line.history} speaker={line.speaker}>{line.message}</MessageCell>
+                {useful.judged && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
+                <ReplyCell>{line.answer}</ReplyCell>
+              </>
+            )}
             <Cell tone="quiet">{line.kind}</Cell>
             {examples && <Cell tone="quiet">{line.aside ? "Kept aside" : ""}</Cell>}
           </Row>
@@ -87,12 +92,12 @@ function Examples({ project, data }: { project: string; data: ProjectData }) {
   const version = data.versions.find((entry) => entry.version === chosen)!;
   const { pipeline_id: run, loop, left_out: left } = version.made_by;
   const { data: found, error } = useLoaded<{ rows: DataRow[] }>(`/projects/${project}/data/${chosen}`);
-  const lines = useMemo(() => (found?.rows ?? []).map((row): Line => ({ message: row.question, history: row.history, speaker: row.speaker, answer: row.answer, kind: data.topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [found, data.topics]);
+  const lines = useMemo(() => (found?.rows ?? []).map((row): Line => ({ message: row.question, history: row.history, learned: row.learned, speaker: row.speaker, answer: row.answer, kind: data.topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [found, data.topics]);
   return (
     <>
       {left > 0 && <Notice tone="quiet" action={<ButtonLink href={`/run/?id=${run}&loop=${loop}&step=approve&view=doubtful`}>Review {left === 1 ? "it" : "them"}</ButtonLink>}>{count(left)} doubtful {left === 1 ? "example" : "examples"} stayed out of set {version.version}.</Notice>}
       <Answer title={`${count(version.train)} examples to learn from, ${count(version.validation)} kept aside`}>
-        {checkedBy(version)} {languagesOf(version)}The ones kept aside show whether the model learns or memorizes.
+        {checkedBy(version)} {taughtBy(found?.rows ?? [])}{languagesOf(version)}The ones kept aside show whether the model learns or memorizes.
       </Answer>
       {error && <Notice tone="error">{error}</Notice>}
       {found ? <Lines key={chosen} lines={lines} examples sets={data.versions.length > 1 && <Picker label="Set of examples" value={String(chosen)} onChange={(value) => setChosen(Number(value))} options={data.versions.map((entry) => ({ value: String(entry.version), label: `Set ${entry.version}, ${date(entry.created_at)}` }))} />} /> : !error && <Loading />}
@@ -105,41 +110,15 @@ function Examples({ project, data }: { project: string; data: ProjectData }) {
 function Next({ project, topics, start, trained }: { project: string; topics: Record<string, string>; start: string; trained: boolean }) {
   const changing = useChanges(project);
   const { data, error } = changing;
-  const lines = useMemo(() => (data?.rows ?? []).map((row): Line => ({ message: row.question, history: row.history, speaker: row.speaker, answer: row.answer, kind: topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [data, topics]);
+  const lines = useMemo(() => (data?.rows ?? []).map((row): Line => ({ message: row.question, history: row.history, learned: row.learned, speaker: row.speaker, answer: row.answer, kind: topics[row.topic] ?? (row.topic || "Not given"), aside: row.validation })), [data, topics]);
   if (!data) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
   return (
     <>
       <Answer title={`${count(data.rows.length)} examples for the next run`}>
-        Say what to change, and see it before it happens. {trained && "The sets that trained a version stay as they are. "}{data.waiting > 0 && `You approve ${data.waiting === data.rows.length ? "them" : `${count(data.waiting)} of them`} in the run, before any training.`}
+        Say what to change, and see it before it happens. {taughtBy(data.rows)}{trained && "The sets that trained a version stay as they are. "}{data.waiting > 0 && `You approve ${data.waiting === data.rows.length ? "them" : `${count(data.waiting)} of them`} in the run, before any training.`}
       </Answer>
       <Changes changing={changing} topics={topics} start={start} />
       <Lines lines={lines} examples />
-    </>
-  );
-}
-
-/** Without examples yet: take the ones that come with the use case, or have Claude write some. */
-function First({ project }: { project: string }) {
-  const { project: known, reload } = useStudio();
-  const router = useRouter();
-  const [error, setError] = useState("");
-  const ready = known?.starters ?? 0;
-  const write = <ButtonLink kind={ready > 0 ? undefined : "main"} href="/new/">Write examples</ButtonLink>;
-  const take = async () => {
-    try {
-      await post(`/projects/${project}/starters`);
-      await reload();
-      router.push("/new/?examples=0");
-    } catch (problem) {
-      setError(messageOf(problem));
-    }
-  };
-  return (
-    <>
-      {error && <Notice tone="error">{error}</Notice>}
-      <Empty title="No examples yet" action={ready > 0 ? <Bar><Button kind="main" onClick={() => void take()}>Use the {count(ready)} ready examples</Button>{write}</Bar> : write}>
-        {ready > 0 ? `This use case comes with ${count(ready)} examples, made by a program from ready patterns, without a model. They are free. You approve them before any training.` : `Claude writes the first ${count(known?.default_examples ?? 0)}. You approve them before any training.`}
-      </Empty>
     </>
   );
 }
@@ -157,7 +136,7 @@ function Data({ project, data }: { project: string; data: ProjectData }) {
   const lines = useMemo(() => (test?.rows ?? []).map((row): Line => ({ message: row.prompt, history: row.history, speaker: row.speaker, answer: row.reference, meaning: row.meaning, kind: row.kind })), [test]);
   return (
     <Page
-      title="Data" actions={newest || waits ? <ButtonLink kind="main" href="/new/?examples=0">Train with these examples</ButtonLink> : <ButtonLink kind="main" href="/new/">Write examples</ButtonLink>}
+      title="Data" actions={newest || waits ? <ButtonLink kind="main" href="/new/?examples=0">Train with these examples</ButtonLink> : test && known && claudeCanWrite(known) && <ButtonLink kind="main" href="/new/">Write examples</ButtonLink>}
       tabs={<Tabs label="Set" value={set} onChange={setSet} options={[...(newest || !waits ? [{ value: EXAMPLES, label: newest ? `Examples, ${count(newest.train + newest.validation)}` : "Examples" }] : []), ...(waits ? [{ value: NEXT, label: `Change the data, ${count(here)}` }] : []), ...tests.map((entry) => ({ value: entry.id, label: `${entry.name}, ${entry.rows.length}` }))]} />}
     >
       {test ? (
@@ -166,9 +145,9 @@ function Data({ project, data }: { project: string; data: ProjectData }) {
           <Lines key={test.id} lines={lines} examples={false} />
         </>
       ) : set === NEXT ? <Next project={project} topics={data.topics} trained={trained} start={(query.get("change") ?? "").slice(0, studio?.claude.question_chars)} /> : newest ? <Examples project={project} data={data} /> : (
-        <><First project={project} /><Note>The tests are ready: open them above.</Note></>
+        <>{known && <FirstExamples project={known} />}<Note>The tests are ready: open them above.</Note></>
       )}
-      {known?.source.id && <Note>From <OutLink href={known.source.link!}>{known.source.id}</OutLink>, revision {known.source.revision!.slice(0, 7)}. {known.source.licence!.line} {known.source.licence!.name && <OutLink href={known.source.licence!.link}>{known.source.licence!.name}</OutLink>}</Note>}
+      {known?.source.id && <Note>From <OutLink href={known.source.link!}>{known.source.id}</OutLink>, revision {known.source.revision!.slice(0, 7)}. <LicenceLine licence={known.source.licence!} /></Note>}
     </Page>
   );
 }

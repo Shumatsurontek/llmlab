@@ -1,7 +1,7 @@
 import { useStudio } from "./studio-context";
 import type { GradedAnswer } from "./types";
 
-const ONLY: Record<string, string> = { emoji: "to answer in emoji", tool_call: "to call tools" };
+const ONLY: Record<string, string> = { emoji: "to answer in emoji", tool_call: "to call tools", sql: "to write SQL" };
 type Expected = Pick<GradedAnswer, "test_meaning" | "test_reference">;
 /** What changes on the pages from one use case to another: what is expected, who scores, and how much room an answer takes. */
 export function useCase() {

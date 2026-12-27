@@ -10,8 +10,10 @@ Every version answers the first one. You choose the others for a run, or add the
 Both files stay under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 They are school science questions, asked without the project's instructions.
 
-A clear fall after training means the model lost some general ability. No fall doesn't prove the opposite:
-the check covers no conversation, no writing, no reasoning in steps and no French.
+Every question with four choices, here and below, is asked four times: its right answer stands once at each letter.
+
+A clear fall after training means that the model scores lower on such questions. No fall doesn't prove that nothing was
+lost: a small loss can go unseen, and the check covers no conversation, no writing, no reasoning in steps and no French.
 
 ## The checks you choose
 
