@@ -4,23 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import random
 import re
-import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from studio_gpu.report import FolderReport, claim, end_after
+from studio_gpu.report import FolderReport
 
+from studio.judging import rules as judging
 from studio.llama import LETTER, PARALLEL, LlamaServer
 from studio.measure import grade, interval, settle
 from studio.power import Gate
 from studio.projects import load_project
+from studio.trainer.answering import run
 
 LETTERS = "ABCD"
 ORDERS = 2
@@ -60,7 +59,7 @@ class Lines:
     def __init__(self, path: Path) -> None:
         self._lock = threading.Lock()
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        self.found = [json.loads(line) for line in text[: text.rfind("\n") + 1].splitlines()]
+        self.found = [json.loads(line) for line in text[: text.rfind("\n") + 1].split("\n")[:-1]]
         if text and not text.endswith("\n"):
             path.write_text(text[: text.rfind("\n") + 1], encoding="utf-8")
         self._out = path.open("a", encoding="utf-8")
@@ -104,6 +103,32 @@ def judge(
     in_parallel(read, left)
     found = [chosen[key] for key, _, _ in jobs]
     return [found[start : start + ORDERS] for start in range(0, len(found), ORDERS)], len(jobs) - len(left)
+
+
+def follow(
+    server: LlamaServer, spec: dict, task: dict, replies: list[str], known: Lines, gate: Gate
+) -> tuple[list[list[int]], int]:
+    """The rules that each reply breaks, by their numbers. One worker reads all the rules of a reply, so that
+    the judge keeps the conversation in memory from one rule to the next."""
+    found = {line["key"]: line["choice"] for line in known.found}
+    letters, reused = judging.FOLLOWS + judging.BREAKS, 0
+    jobs = [
+        [judging.question(rule, question, row["reference"], reply) for rule in task["rules"]]
+        for row, question, reply in zip(task["rows"], task["questions"], replies, strict=True)
+    ]
+    keys = [[judgement_key(spec, {}, asked) for asked in job] for job in jobs]
+    reused = sum(key in found for own in keys for key in own)
+
+    def read(place: int) -> None:
+        for key, asked in zip(keys[place], jobs[place], strict=True):
+            if key not in found:
+                gate.wait()
+                found[key] = server.choose(asked, letters)
+                known.add({"key": key, "choice": found[key]})
+
+    in_parallel(read, list(range(len(jobs))))
+    broken = [[n for n, key in enumerate(own, 1) if found[key] == judging.BREAKS] for own in keys]
+    return broken, reused
 
 
 def general(server: LlamaServer, rows: list[dict], shown: list[dict]) -> int:
@@ -171,8 +196,7 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
 
     for task in spec["tasks"]:
         if "given" in task and parts.load(f"{task['part']}-answers") is None:
-            given = [{"answer": answer, "finished": True} for answer in task["given"]]
-            parts.save(f"{task['part']}-answers", {"answers": given, "seconds": 0.0})
+            parts.save(f"{task['part']}-answers", {"answers": task["given"], "seconds": 0.0})
 
     for trained, model in ((True, spec["trained_gguf"]), (False, spec["base_gguf"])):
         subject = "trained" if trained else "original"
@@ -196,13 +220,13 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
                         "log", line=f"{len(answered['answers'])} answers in {answered['seconds']:.1f} s"
                     )
                 if wants_general and known is None:
-                    gate.phase(f"General check: {subject} model")
+                    gate.phase(f"General questions: {subject} model")
                     known = {"right": general(server, spec["general"]["rows"], spec["general"]["shown"])}
                     parts.save(general_part, known)
             finally:
                 server.close()
         if wants_general:
-            assert known is not None, "the general check has just been measured"
+            assert known is not None, "the general questions have just been answered"
             checked[subject] = known["right"]
 
     _judge_all(spec, parts, report, gate, serve)
@@ -217,7 +241,7 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
 
 def _meaning(parts: Parts, task: dict) -> dict | None:
     """None also for a part saved before the judge's choices were kept. Its judgements are all known."""
-    part = parts.load(f"{task['part']}-meaning")
+    part = parts.load(f"{task['read_as']}-meaning")
     return part if part and "read" in part else None
 
 
@@ -238,12 +262,24 @@ def _judge_all(
             assert answered is not None, "answers come before their judge"
             replies = [project.shown(answer["answer"]) for answer in answered["answers"]]
             started = time.monotonic()
+            if task["rules"]:
+                broken, reused = follow(server, spec, task, replies, known, gate)
+                shares = [0.0 if rules else 1.0 for rules in broken]
+                spent = round(time.monotonic() - started, 2)
+                part = {"meaning": shares, "read": broken, "judged_seconds": spent}
+                parts.save(f"{task['read_as']}-meaning", part)
+                report.send(
+                    "log",
+                    line=f"{task['variant']['label']}, {task['label']}: {sum(shares):.0f} of {len(shares)} "
+                    f"follow the rules. {len(replies)} answers read in {spent:.0f} s, {reused} rules reused",
+                )
+                continue
             read, reused = judge(server, spec, task, replies, known, gate)
             shares = [
                 sum(choice == row["meaning"] for choice in chosen) / ORDERS
                 for row, chosen in zip(task["rows"], read, strict=True)
             ]
-            parts.save(f"{task['part']}-meaning", {"meaning": shares, "read": read})
+            parts.save(f"{task['read_as']}-meaning", {"meaning": shares, "read": read})
             judged = settle(
                 project,
                 [row["reference"] for row in task["rows"]],
@@ -262,16 +298,5 @@ def _judge_all(
         server.close()
 
 
-def main() -> None:
-    folder = Path(sys.argv[1])
-    if not claim(folder, str(os.getpid())):
-        sys.exit("this job was cancelled before it started")
-    job = json.loads((folder / "job.json").read_text())
-    report = FolderReport(folder)
-    end_after(job["max_seconds"], report)
-    subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
-    report.finish(score(job["spec"], folder, report, max_seconds=job["max_seconds"]))
-
-
 if __name__ == "__main__":
-    main()
+    run(score)

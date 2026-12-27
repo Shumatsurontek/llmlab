@@ -5,12 +5,23 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from studio.config import PREVIEW_OFF, previewing
 from studio.db import now, transaction
 from studio.errors import Refused
 from studio.limits import CLAUDE_LIMIT_USD, CLAUDE_READ_USD, gpu_budget_usd
 
 GPU_ACCOUNTS = ("modal", "mac", "fake")
+ESTIMATE = "estimate"
 QUESTION = "ask"
+DRAFT = "draft"
+CHANGE = "change"
+BUSY = {
+    QUESTION: "Claude is still answering another question. One at a time.",
+    DRAFT: "Claude is still working on a new use case. One at a time.",
+    CHANGE: "Claude is still reading another change. One at a time.",
+}
+
+NOTES = {QUESTION: "question", DRAFT: "use case", CHANGE: "change"}
 
 
 def committed(connection: sqlite3.Connection, account: str) -> tuple[float, float]:
@@ -22,6 +33,15 @@ def committed(connection: sqlite3.Connection, account: str) -> tuple[float, floa
         (account,),
     ).fetchone()
     return row["spent"], row["held"]
+
+
+def estimated(connection: sqlite3.Connection, account: str) -> float:
+    """The part of what was spent that the machine's owner could not confirm."""
+    row = connection.execute(
+        "SELECT COALESCE(SUM(spent_usd), 0) AS usd FROM ledger WHERE account = ? AND note = ?",
+        (account, ESTIMATE),
+    ).fetchone()
+    return row["usd"]
 
 
 def reserve_gpu(
@@ -56,6 +76,11 @@ def reserve_gpu(
             "INSERT INTO ledger VALUES (?, ?, ?, ?, ?, 'open', ?, 0, '', ?, NULL)",
             (job_id, account, pipeline_id, loop, step, worst_usd, now()),
         )
+
+
+def sent(connection: sqlite3.Connection, job_id: str) -> None:
+    """The age of a job counts from here: preparing its machine's image is not its time."""
+    connection.execute("UPDATE ledger SET created_at = ? WHERE id = ?", (now(), job_id))
 
 
 def update_spent(connection: sqlite3.Connection, job_id: str, spent_usd: float) -> None:
@@ -126,6 +151,8 @@ def _promised(connection: sqlite3.Connection, account: str) -> float:
 
 def claude_left(connection: sqlite3.Connection, account: str) -> float:
     """What a new run or a new question may still use, once everything already approved is set aside."""
+    if previewing():
+        return 0.0
     spent, held = committed(connection, account)
     return max(0.0, CLAUDE_LIMIT_USD - spent - held - _promised(connection, account))
 
@@ -135,33 +162,37 @@ def claude_refusal(connection: sqlite3.Connection, *, account: str, worst_usd: f
     left = claude_left(connection, account)
     if worst_usd <= left + 1e-9:
         return ""
+    if previewing():
+        return PREVIEW_OFF
     return (
         f"Claude could use up to ${worst_usd:.2f} for this version, and only ${left:.2f} is left of the "
         f"studio's ${CLAUDE_LIMIT_USD:.2f} limit. Ask for fewer new examples, or none."
     )
 
 
-def question_open(connection: sqlite3.Connection) -> bool:
-    row = connection.execute("SELECT 1 FROM ledger WHERE step = ? AND state = 'open'", (QUESTION,)).fetchone()
+def question_open(connection: sqlite3.Connection, kind: str = QUESTION) -> bool:
+    row = connection.execute("SELECT 1 FROM ledger WHERE step = ? AND state = 'open'", (kind,)).fetchone()
     return row is not None
 
 
 def reserve_question(
-    connection: sqlite3.Connection, *, account: str, entry_id: str, worst_usd: float
+    connection: sqlite3.Connection, *, account: str, entry_id: str, worst_usd: float, kind: str = QUESTION
 ) -> None:
-    """One question at a time, and none that could take Claude past its limit."""
+    """One at a time of each kind, and none that could take Claude past its limit."""
     with transaction(connection):
-        if question_open(connection):
-            raise Refused("Claude is still answering another question. One at a time.")
+        if question_open(connection, kind):
+            raise Refused(BUSY[kind])
         left = claude_left(connection, account)
         if worst_usd > left + 1e-9:
+            if previewing():
+                raise Refused(PREVIEW_OFF)
             raise Refused(
-                f"This question could cost ${worst_usd:.2f} and only ${left:.2f} is left. "
+                f"This could cost ${worst_usd:.2f} and only ${left:.2f} is left. "
                 f"That could pass the ${CLAUDE_LIMIT_USD:.2f} limit."
             )
         connection.execute(
-            "INSERT INTO ledger VALUES (?, ?, '', 0, ?, 'open', ?, 0, 'question', ?, NULL)",
-            (entry_id, account, QUESTION, worst_usd, now()),
+            "INSERT INTO ledger VALUES (?, ?, '', 0, ?, 'open', ?, 0, ?, ?, NULL)",
+            (entry_id, account, kind, worst_usd, NOTES[kind], now()),
         )
 
 
@@ -169,8 +200,8 @@ def close_lost_questions(connection: sqlite3.Connection) -> None:
     """A studio that stopped during a question never learned its cost, so it counts at its ceiling."""
     connection.execute(
         """UPDATE ledger SET state = 'settled', spent_usd = reserved_usd,
-           note = 'question, real cost unknown', settled_at = ? WHERE step = ? AND state = 'open'""",
-        (now(), QUESTION),
+           note = note || ', real cost unknown', settled_at = ? WHERE step IN (?, ?, ?) AND state = 'open'""",
+        (now(), QUESTION, DRAFT, CHANGE),
     )
 
 

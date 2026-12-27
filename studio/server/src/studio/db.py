@@ -89,6 +89,30 @@ CREATE TABLE IF NOT EXISTS turns (
 
 CREATE TABLE IF NOT EXISTS traces (
     id TEXT PRIMARY KEY, files TEXT NOT NULL, words TEXT NOT NULL, project TEXT NOT NULL,
+    created_at TEXT NOT NULL, origin TEXT NOT NULL DEFAULT '{}',
+    shown TEXT NOT NULL DEFAULT '[]', name TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS changes (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, said TEXT NOT NULL, model TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN
+        ('reading', 'proposed', 'applied', 'undone', 'dropped', 'failed', 'stopped')),
+    wanted TEXT NOT NULL DEFAULT 'null', before TEXT NOT NULL DEFAULT 'null',
+    after TEXT NOT NULL DEFAULT 'null', error TEXT NOT NULL DEFAULT '', cost_usd REAL NOT NULL DEFAULT 0,
+    seconds REAL NOT NULL DEFAULT 0, stop_requested INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL, applied_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS drafts (
+    id TEXT PRIMARY KEY, sentence TEXT NOT NULL, model TEXT NOT NULL,
+    state TEXT NOT NULL
+        CHECK (state IN ('proposing', 'proposed', 'free', 'failed', 'stopped', 'open', 'made')),
+    job TEXT NOT NULL DEFAULT '' CHECK (job IN ('', 'examples', 'test')), wanted INTEGER NOT NULL DEFAULT 0,
+    stop_requested INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
+    idea TEXT NOT NULL DEFAULT 'null', rules TEXT NOT NULL DEFAULT '[]',
+    examples TEXT NOT NULL DEFAULT '[]', test TEXT NOT NULL DEFAULT '[]',
+    left_out TEXT NOT NULL DEFAULT '{}', test_read INTEGER NOT NULL DEFAULT 0,
+    project TEXT NOT NULL DEFAULT '', cost_usd REAL NOT NULL DEFAULT 0, seconds REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -102,6 +126,54 @@ CREATE TABLE IF NOT EXISTS insides (
     status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
     reason TEXT NOT NULL DEFAULT '', stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, cost TEXT,
     seconds_left REAL, created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (pipeline_id, loop)
+);
+
+CREATE TABLE IF NOT EXISTS activations (
+    pipeline_id TEXT NOT NULL REFERENCES pipelines (id), loop INTEGER NOT NULL, model TEXT NOT NULL,
+    typed INTEGER NOT NULL, messages TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, cost TEXT,
+    created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (pipeline_id, loop)
+);
+
+CREATE TABLE IF NOT EXISTS benchmark_jobs (
+    pipeline_id TEXT NOT NULL REFERENCES pipelines (id), loop INTEGER NOT NULL, model TEXT NOT NULL,
+    wanted TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0,
+    total INTEGER NOT NULL DEFAULT 0, stop_requested INTEGER NOT NULL DEFAULT 0,
+    job TEXT, created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (pipeline_id, loop)
+);
+
+CREATE TABLE IF NOT EXISTS prompt_checks (
+    project TEXT NOT NULL, model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '',
+    stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, result TEXT NOT NULL DEFAULT 'null',
+    seconds REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL, ended_at TEXT, PRIMARY KEY (project, model)
+);
+
+CREATE TABLE IF NOT EXISTS swarms (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, subject TEXT NOT NULL, seats TEXT NOT NULL,
+    settings TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '',
+    stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, created_at TEXT NOT NULL, ended_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS swarm_messages (
+    swarm TEXT NOT NULL REFERENCES swarms (id), thread INTEGER NOT NULL, turn INTEGER NOT NULL,
+    seat INTEGER NOT NULL, text TEXT NOT NULL, finished INTEGER NOT NULL, seconds REAL NOT NULL,
+    PRIMARY KEY (swarm, thread, turn)
+);
+
+CREATE TABLE IF NOT EXISTS judge_checks (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, model TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'open', 'stopped', 'used', 'dropped')),
+    work TEXT NOT NULL CHECK (work IN ('read', 'score')), wanted TEXT NOT NULL,
+    rules TEXT NOT NULL DEFAULT '[]', pool TEXT NOT NULL DEFAULT '[]', rounds TEXT NOT NULL DEFAULT 'null',
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '', job TEXT,
+    stop_requested INTEGER NOT NULL DEFAULT 0, seconds REAL, created_at TEXT NOT NULL, ended_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS ledger (
@@ -170,6 +242,10 @@ def _complete_old_runs(connection: sqlite3.Connection) -> None:
             """UPDATE pipelines SET config = json_set(config, '$.keep_weights', json('false'))
                WHERE json_extract(config, '$.keep_weights') IS NULL"""
         )
+        connection.execute(
+            """UPDATE pipelines SET config = json_set(config, '$.benchmarks', json('[]'))
+               WHERE json_extract(config, '$.benchmarks') IS NULL"""
+        )
         _complete_old_memory(connection)
         for table, column in columns:
             rows = connection.execute(
@@ -193,9 +269,18 @@ def _complete_old_measurements(connection: sqlite3.Connection) -> None:
 
 def _complete_old_examples(connection: sqlite3.Connection) -> None:
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(examples)").fetchall()}
-    for name, usual in (("history", "'[]'"), ("conversation", "''")):
+    for name, usual in (("history", "'[]'"), ("conversation", "''"), ("speaker", "'user'")):
         if name not in columns:
             connection.execute(f"ALTER TABLE examples ADD COLUMN {name} TEXT NOT NULL DEFAULT {usual}")
+
+
+def _complete_old_imports(connection: sqlite3.Connection) -> None:
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(traces)").fetchall()}
+    if "origin" not in columns:
+        connection.execute("ALTER TABLE traces ADD COLUMN origin TEXT NOT NULL DEFAULT '{}'")
+    if "shown" not in columns:
+        connection.execute("ALTER TABLE traces ADD COLUMN shown TEXT NOT NULL DEFAULT '[]'")
+        connection.execute("ALTER TABLE traces ADD COLUMN name TEXT NOT NULL DEFAULT ''")
 
 
 def _keep_old_questions(connection: sqlite3.Connection) -> None:
@@ -236,6 +321,7 @@ def initialise(path: Path) -> None:
         connection.executescript(SCHEMA)
         _complete_old_measurements(connection)
         _complete_old_examples(connection)
+        _complete_old_imports(connection)
         _complete_old_runs(connection)
         _keep_old_questions(connection)
         with transaction(connection):

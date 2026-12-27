@@ -73,7 +73,7 @@ function Limits({ studio }: { studio: Studio }) {
     <>
       <div id="modal">
         <Section title={studio.trainer === "fake" ? "Modal, simulated" : "Modal"} reading>
-          <Paragraph>{usd(budget.spent_usd)} spent of {limitUsd(budget.limit_usd)}{budget.held_usd > 0 && `, ${usd(budget.held_usd)} held for the job in progress`}. The studio refuses a job that could pass this limit.</Paragraph>
+          <Paragraph>{usd(budget.spent_usd)} spent of {limitUsd(budget.limit_usd)}{budget.estimated_usd > 0 && `, ${usd(budget.estimated_usd)} of it an estimate`}{budget.held_usd > 0 && `, ${usd(budget.held_usd)} held for the job in progress`}. The studio refuses a job that could pass this limit.</Paragraph>
           <Progress label="Budget used" done={budget.spent_usd / budget.limit_usd} held={budget.held_usd / budget.limit_usd} />
           <Note>Set the same limit at Modal, which also covers anything started outside the studio: <OutLink href={prices.budget_page}>Usage and billing</OutLink>, then Workspace budget.</Note>
         </Section>
@@ -82,7 +82,7 @@ function Limits({ studio }: { studio: Studio }) {
         <Table label="Limits" least={0} columns={[{ label: "Limit" }, { label: "Value", width: 160, end: true }]}>
           {rows.map(([name, value]) => <Row key={name}><Cell wrap>{name}</Cell><Cell end num>{value}</Cell></Row>)}
         </Table>
-        <Note>Claude has {usd(claude.left_usd)} left. A new run or a question that could pass its limit is refused before it starts. A run you already approved keeps its own limit.</Note>
+        <Note>{claude.closed || `Claude has ${usd(claude.left_usd)} left.`} A new run or a question that could pass its limit is refused before it starts. A run you already approved keeps its own limit.</Note>
         <Note>These limits are fixed in the studio. Training settings are in each run, with its price. Modal prices read on {prices.checked_on} from <OutLink href={prices.source}>modal.com/pricing</OutLink></Note>
       </Section>
     </>

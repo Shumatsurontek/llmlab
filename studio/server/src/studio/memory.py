@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 
 READ_SECONDS = 5
 PAGE = re.compile(r"page size of (\d+) bytes")
 COUNTED = ("Pages free", "Pages inactive", "Pages speculative")
+
+
+def total_gb() -> float:
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
 
 
 def read() -> str:

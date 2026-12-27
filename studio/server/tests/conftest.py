@@ -75,17 +75,20 @@ class Studio:
         ceiling: float = 0.0,
         score_tests: bool = True,
         keep_weights: bool = False,
+        benchmarks: tuple[str, ...] = (),
         focus: str = "",
         project: str = "emoji",
+        model: str = MODEL,
+        trainer: str = "fake",
         **settings,
     ) -> str:
         return engine.create(
             self.connection,
             self.paths,
             project_id=project,
-            trainer="fake",
+            trainer=trainer,
             writer=writer,
-            model=MODEL,
+            model=model,
             new_examples=examples,
             max_loops=loops,
             writer_model=SONNET,
@@ -94,6 +97,7 @@ class Studio:
             settings=STARTING_SETTINGS.model_copy(update={"gpu": "L4", "batch_size": 16, **settings}),
             score_tests=score_tests,
             keep_weights=keep_weights,
+            benchmarks=list(benchmarks),
             focus=focus,
         )
 

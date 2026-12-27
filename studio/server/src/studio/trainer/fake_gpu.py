@@ -10,14 +10,18 @@ import sys
 import time
 from pathlib import Path
 
-from studio_gpu import methods
+from studio_gpu import checkpoints, methods
 from studio_gpu.inside import FIRST, points
 from studio_gpu.report import claim
+from studio_gpu.train import ALL_STEPS, ENDING_SECONDS, NO_PROGRESS, OUT_OF_TIME
 
 from studio import model_file
+from studio.trainer import fake_activations
+from studio.trainer.swarm_job import orders
 
 BOOT_SECONDS = 25
 MODEL_LOAD_SECONDS = 20
+SIMULATED_CHECKPOINT = {"bytes": 276_000_000, "kept_bytes": 64_000_000}
 SIMULATED_MEMORY_GB = 24
 SKILLS = {"original": 0.03, "prompt": 0.62, "grammar": 1.0, "examples": 1.0, "thinking": 1.0}
 MEANINGS = {
@@ -30,12 +34,20 @@ MEANINGS = {
     "reference": 0.98,
 }
 GENERAL_SHARES = {"original": 0.74, "trained": 0.72}
+BENCHMARK_SHARES = {
+    "gsm8k": {"original": 0.62, "trained": 0.41},
+    "mmlu": {"original": 0.55, "trained": 0.54},
+    "ifeval": {"original": 0.66, "trained": 0.79},
+    "belebele": {"original": 0.71, "trained": 0.52},
+}
+WRONG_ANSWER = "E"
 MEMORISES_AFTER = 0.7
 SAMPLES_PER_RUN = 5
 ANSWER_SECONDS = 0.12
+JUDGE_WRONG = 0.06
+SWARM_LOAD_SECONDS = 2
 INSIDE_BLOCKS = 16
 INSIDE_ANSWER_SECONDS = 0.02
-VALIDATIONS_PER_RUN = 8
 WORDS = ("Sure! Here is", "I think that", "Bien sûr, voici", "Of course,", "It depends on")
 FALLBACK = ("👍", "✨", "🤔", "🙂", "🌍", "💡", "📌")
 
@@ -90,6 +102,13 @@ def attempt(rng: random.Random, form: str, question: str, right: str, skill: flo
     return right if rng.random() < skill else f"{rng.choice(WORDS)} a short answer."
 
 
+def simulated_weights(path: Path) -> None:
+    """A file with the shape of the real one and a single number in it."""
+    place = {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}
+    header = json.dumps({"simulated.lora_A.default.weight": place}).encode()
+    path.write_bytes(len(header).to_bytes(checkpoints.HEADER_LENGTH_BYTES, "little") + header + bytes(4))
+
+
 def train(machine: Machine) -> dict:
     spec, rng = machine.spec, machine.random
     settings = spec["settings"]
@@ -104,11 +123,47 @@ def train(machine: Machine) -> dict:
     seconds = spec["seconds_per_step"] * rng.uniform(0.85, 1.1)
     memory = SIMULATED_MEMORY_GB
     sample_at = {round(total * part / (SAMPLES_PER_RUN - 1)) for part in range(SAMPLES_PER_RUN)}
-    validate_every = max(1, total // VALIDATIONS_PER_RUN)
+    validate_every = max(1, total // settings["checks"])
     speed = 1.0 + math.log10(settings["learning_rate"] / 2e-4) * 0.4
     loss = validation = 0.0
     kept_step, kept_loss, sampled = 0, math.inf, set()
+    lowest, without_progress, ended, first = math.inf, 0, ALL_STEPS, 0
+    saves = settings["method"] != methods.FULL
     right = {row["question"]: row["answer"] for row in spec["validation"]}
+    left_off = checkpoints.latest(spec, machine.folder.parent) if saves else None
+    if left_off is not None:
+        state = left_off[1]
+        first, sampled = state["step"], set(state["sampled"])
+        lowest, without_progress = state["lowest"], state["without_progress"]
+        kept_step = state["kept_step"]
+        kept_loss = math.inf if state["kept_loss"] is None else state["kept_loss"]
+        machine.send("resumed", step=first)
+        machine.send("log", line=f"Goes on from step {first}")
+
+    def skill_after(step: int) -> float:
+        passes = settings["epochs"] * step / total
+        return min(0.985, 0.80 + 0.045 * passes + len(spec["train"]) / 4000)
+
+    def save(step: int) -> None:
+        folder = machine.folder / checkpoints.FOLDER / f"{checkpoints.PREFIX}{step}"
+        folder.mkdir(parents=True)
+        state = {
+            "step": step,
+            "loss": loss,
+            "validation": validation,
+            "skill": skill_after(step),
+            "lowest": lowest,
+            "without_progress": without_progress,
+            "kept_step": kept_step,
+            "kept_loss": kept_loss if kept_step else None,
+            "sampled": sorted(sampled),
+        }
+        for name in methods.ADAPTER_FILES:
+            (folder / name).write_text("Simulated file. It holds no adapter.\n")
+        if kept_step:
+            simulated_weights(folder / checkpoints.KEPT_NAME)
+        checkpoints.write(folder, state, spec=spec)
+        machine.send("checkpoint", step=step, **SIMULATED_CHECKPOINT)
 
     def sample(step: int) -> None:
         sampled.add(step)
@@ -118,8 +173,9 @@ def train(machine: Machine) -> dict:
         machine.spend(len(items) * ANSWER_SECONDS)
         machine.send("sample", step=step, items=items)
 
-    sample(0)
-    for step in range(1, total + 1):
+    if not first:
+        sample(0)
+    for step in range(first + 1, total + 1):
         machine.spend(seconds)
         if machine.fault == "hang" and step > total // 3:
             machine.send("log", line="The simulated job stopped answering.")
@@ -138,21 +194,35 @@ def train(machine: Machine) -> dict:
             "memory_gb": round(memory * 0.41 + progress * 0.4, 1),
             "memory_total_gb": memory,
         }
-        if step % validate_every == 0 or step == total:
+        late = machine.elapsed + ENDING_SECONDS > spec["most_seconds"]
+        checked = step % validate_every == 0 or step == total or late
+        if checked:
             memorised = max(0.0, progress - MEMORISES_AFTER)
             validation = 0.55 + 2.5 * math.exp(-3.8 * progress * speed) + memorised + rng.gauss(0, 0.015)
             event["validation_loss"] = round(validation, 4)
-            lowest = settings["keep"] == "lowest_validation_loss"
-            if (lowest and validation < kept_loss) or (not lowest and step == total):
+            better = validation < lowest
+            lowest = min(lowest, validation)
+            without_progress = 0 if better else without_progress + 1
+            if step < total and late:
+                ended = OUT_OF_TIME
+            elif step < total and settings["patience"] and without_progress >= settings["patience"]:
+                ended = NO_PROGRESS
+            last = step == total or ended != ALL_STEPS
+            if better if settings["keep"] == "lowest_validation_loss" else last:
                 kept_step, kept_loss = step, validation
         machine.send("metric", **event)
         if step in sample_at:
             sample(step)
+        if ended != ALL_STEPS:
+            machine.send("log", line=f"Stopped at step {step}")
+            break
+        if checked and saves and step < total:
+            save(step)
     machine.send("phase", name="Saving")
     if kept_step not in sampled:
         sample(kept_step)
     machine.spend(4)
-    skill = min(0.985, 0.80 + 0.045 * settings["epochs"] + len(spec["train"]) / 4000)
+    skill = skill_after(total)
     files = methods.files(settings["method"])
     for name in files:
         (machine.folder / name).write_text("Simulated file. It holds no adapter.\n")
@@ -161,10 +231,13 @@ def train(machine: Machine) -> dict:
         "validation_loss": round(kept_loss, 4),
         "last_validation_loss": round(validation, 4),
         "kept_step": kept_step,
-        "steps": total,
+        "steps": step,
+        "planned_steps": total,
+        "ended": ended,
+        "resumed_from": first,
         "seconds_per_step": round(seconds, 4),
         "examples_per_second": round(settings["batch_size"] / seconds, 2),
-        "training_seconds": round(total * seconds, 1),
+        "training_seconds": round((step - first) * seconds, 1),
         "tokens_per_step": spec["tokens_per_step"],
         "peak_memory_gb": round(memory * 0.41 + 0.4, 1),
         "trained_parameters": 0,
@@ -180,6 +253,12 @@ def _read(rng: random.Random, row: dict, chance: float) -> list[str]:
     return [rng.choice([row["meaning"], *row["wrong"]]), rng.choice(row["wrong"])]
 
 
+def _break(rng: random.Random, row: dict, reply: str, rules: int) -> list[int]:
+    """The rules that a simulated judge finds broken. Now and then it is wrong, as the real one."""
+    right = (reply == row["reference"]) != (rng.random() < JUDGE_WRONG)
+    return [] if right else [rng.randint(1, rules)]
+
+
 def score(machine: Machine) -> dict:
     rng, spec, measured = machine.random, machine.spec, []
     skills = {**SKILLS, "trained": spec["skill"]}
@@ -189,22 +268,37 @@ def score(machine: Machine) -> dict:
         name, count = task["variant"]["name"], len(task["questions"])
         machine.send("phase", name=f"{task['variant']['label']}: {task['label']}")
         machine.spend(count * ANSWER_SECONDS)
-        replies = task.get("given") or [
-            attempt(rng, spec["form"], question["prompt"], right, skills[name])
-            for question, right in zip(task["questions"], task["right"], strict=True)
-        ]
-        read = [_read(rng, row, MEANINGS[name]) for row in task["rows"]]
+        given = task.get("given")
+        replies = (
+            [reply["answer"] for reply in given]
+            if given
+            else [
+                attempt(rng, spec["form"], question["prompt"], right, skills[name])
+                for question, right in zip(task["questions"], task["right"], strict=True)
+            ]
+        )
+        read = (
+            [_read(rng, row, MEANINGS[name]) for row in task["rows"]]
+            if not task["rules"]
+            else [
+                _break(rng, row, reply, len(task["rules"]))
+                for row, reply in zip(task["rows"], replies, strict=True)
+            ]
+        )
         measured.append(
             {
                 "key": task["key"],
                 "answers": [{"answer": reply, "finished": True} for reply in replies],
                 "seconds": 0.0 if "given" in task else round(count * ANSWER_SECONDS, 1),
-                "meaning": [
+                "meaning": [float(not broken) for broken in read]
+                if task["rules"]
+                else [
                     sum(choice == row["meaning"] for choice in chosen) / len(chosen)
                     for row, chosen in zip(task["rows"], read, strict=True)
                 ]
                 or None,
                 "read": read or None,
+                "judged_seconds": len(read) * ANSWER_SECONDS,
             }
         )
     asked = len(spec["general"]["rows"])
@@ -266,7 +360,75 @@ def export(machine: Machine) -> dict:
     return {"file": "model.gguf", "bytes": len(content)}
 
 
-JOBS = {"train": train, "score": score, "export": export, "inside": inside}
+def benchmark(machine: Machine) -> dict:
+    """Made-up answers. The trained model gets a little better at rules and a little worse at the rest."""
+    measured = 0
+    for subject in machine.spec["subjects"]:
+        machine.send("phase", name=f"Loading {subject['label']}")
+        machine.spend(MODEL_LOAD_SECONDS)
+        for task in machine.spec["tasks"]:
+            if task["id"] not in subject["keys"]:
+                continue
+            machine.send("phase", name=f"{task['name']}: {subject['label']}")
+            half = len(task["questions"]) // 2
+            for asked in (half, len(task["questions"])):
+                machine.spend(half * ANSWER_SECONDS)
+                machine.send("progress", done=asked, total=len(task["questions"]))
+            answers = []
+            for index, right in enumerate(task["right"]):
+                rng = random.Random(f"{task['id']}{index}")
+                knows = rng.random() < BENCHMARK_SHARES[task["id"]][subject["name"]]
+                answers.append({"answer": right if knows else WRONG_ANSWER, "finished": True})
+            seconds = round(len(answers) * ANSWER_SECONDS, 1)
+            machine.send(
+                "measured", benchmark=task["id"], subject=subject["name"], answers=answers, seconds=seconds
+            )
+            measured += 1
+            if machine.fault == "crash":
+                raise RuntimeError("out of memory (simulated)")
+    return {"measured": measured}
+
+
+def swarm(machine: Machine) -> dict:
+    """Made-up messages. The first model repeats itself a little and an original writes words now and then."""
+    spec, count = machine.spec, 0
+    for seat in spec["seats"]:
+        machine.send("phase", name=f"Loading {seat['label']}")
+        machine.spend(SWARM_LOAD_SECONDS)
+    machine.send("phase", name="Talking")
+    for thread in range(spec["times"]):
+        order = orders(len(spec["seats"]), spec["rounds"], mixed=spec["order"] == "mixed", seed=thread)
+        last: dict[int, str] = {}
+        for turn, seat in enumerate(order):
+            rng = random.Random(f"{spec['seeds'][thread]}{turn}{seat}")
+            skill = 0.75 if spec["seats"][seat]["label"].startswith("Original") else 0.98
+            text = attempt(rng, spec["form"], "", rng.choice(spec["right"]), skill)
+            if seat == 0 and rng.random() < 0.3:
+                text = last.get(seat, text)
+            last[seat] = text
+            machine.spend(ANSWER_SECONDS * 4)
+            machine.send(
+                "message", thread=thread, turn=turn, seat=seat, text=text, finished=True, seconds=0.3
+            )
+            count += 1
+            if machine.fault == "crash" and count > len(spec["seats"]) * 2:
+                raise RuntimeError("out of memory (simulated)")
+    return {"messages": count}
+
+
+def activations(machine: Machine) -> dict:
+    return fake_activations.activations(machine, ["conv", "full_attention"] * (INSIDE_BLOCKS // 2))
+
+
+JOBS = {
+    "train": train,
+    "score": score,
+    "export": export,
+    "inside": inside,
+    "activations": activations,
+    "benchmark": benchmark,
+    "swarm": swarm,
+}
 
 
 def main() -> None:

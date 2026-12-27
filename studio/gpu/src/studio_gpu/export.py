@@ -58,12 +58,29 @@ def convert(script: Path, model: str | Path, target: Path) -> None:
     partial.replace(target)
 
 
+def _room(folder: Path) -> None:
+    free = shutil.disk_usage(folder).free / 1e9
+    if free < FREE_GB:
+        raise RuntimeError(f"The Mac has {free:.0f} GB free. The conversion needs {FREE_GB} GB.")
+
+
+def original(spec: dict, out: Path, report: Report) -> dict:
+    """The same conversion of the original weights alone, for a model that nobody trained here yet."""
+    report.send("phase", name="Loading the tools")
+    _room(out)
+    script = converter(Path(spec["tools"]), report)
+    folder = fetch(spec, report)
+    report.send("phase", name="Converting the original model, once")
+    target = Path(spec["base_gguf"])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    convert(script, folder, target)
+    return {"base_gguf": str(target), "bytes": target.stat().st_size}
+
+
 def export(spec: dict, out: Path, report: Report) -> dict:
     """Writes `model.gguf` in `out`, and once per model the same conversion of the original weights."""
     report.send("phase", name="Loading the tools")
-    free = shutil.disk_usage(out).free / 1e9
-    if free < FREE_GB:
-        raise RuntimeError(f"The Mac has {free:.0f} GB free. The conversion needs {FREE_GB} GB.")
+    _room(out)
     from transformers import AutoTokenizer
 
     script = converter(Path(spec["tools"]), report)

@@ -114,8 +114,10 @@ def _is_real(kind: str, text: str) -> bool:
     return kind != "iban" or _iban(text)
 
 
-def _by_form(text: str) -> Iterator[Found]:
+def _by_form(text: str, only: frozenset[str] | None) -> Iterator[Found]:
     for kind, pattern in COMPILED:
+        if only is not None and kind not in only:
+            continue
         for match in pattern.finditer(text):
             start, end = match.span("value") if "value" in pattern.groupindex else match.span()
             if _is_real(kind, text[start:end]):
@@ -123,12 +125,16 @@ def _by_form(text: str) -> Iterator[Found]:
 
 
 def _candidates(
-    text: str, people: list[str], words: tuple[str, ...], known: dict[str, str]
+    text: str,
+    people: list[str],
+    words: tuple[str, ...],
+    known: dict[str, str],
+    only: frozenset[str] | None,
 ) -> Iterator[Found]:
     for word in words:
         for match in re.finditer(rf"(?<!\w){re.escape(word)}(?!\w)", text, re.IGNORECASE):
             yield Found(start=match.start(), end=match.end(), kind="word")
-    yield from _by_form(text)
+    yield from _by_form(text, only)
     for value, kind in known.items():
         for match in re.finditer(rf"(?<!\w){re.escape(value)}(?!\w)", text):
             yield Found(start=match.start(), end=match.end(), kind=kind)
@@ -138,10 +144,16 @@ def _candidates(
             yield Found(start=match.start(), end=match.end(), kind="name")
 
 
-def find(text: str, people: list[str], words: tuple[str, ...], known: dict[str, str]) -> list[Found]:
+def find(
+    text: str,
+    people: list[str],
+    words: tuple[str, ...],
+    known: dict[str, str],
+    only: frozenset[str] | None,
+) -> list[Found]:
     """In the order of the text. Where two overlap, the first of the list above wins, and grows if needed."""
     kept: list[Found] = []
-    for found in _candidates(text, people, words, known):
+    for found in _candidates(text, people, words, known, only):
         if not any(found.start < other.end and other.start < found.end for other in kept):
             kept.append(found)
     return sorted(kept, key=lambda found: found.start)
@@ -192,12 +204,19 @@ class Mask:
     agrees with its question. A first name keeps the same invented one, alone or with a last."""
 
     def __init__(
-        self, conversation: str, texts: list[str], words: tuple[str, ...], *, find_names: bool
+        self,
+        conversation: str,
+        texts: list[str],
+        words: tuple[str, ...],
+        *,
+        find_names: bool,
+        only: frozenset[str] | None,
+        shown: frozenset[str] = frozenset(),
     ) -> None:
-        self._conversation, self._words = conversation, words
-        self._people = names.people(texts) if find_names else []
+        self._conversation, self._words, self._only = conversation, words, only
+        self._people = names.people(texts, shown) if find_names else []
         self._known = {
-            text[found.start : found.end]: found.kind for text in texts for found in _by_form(text)
+            text[found.start : found.end]: found.kind for text in texts for found in _by_form(text, only)
         }
         self._first = {}
         for name in self._people:
@@ -213,10 +232,13 @@ class Mask:
             parts.append(pool[seed % len(pool)])
         return " ".join(parts)
 
+    def places(self, text: str) -> list[Found]:
+        return find(text, self._people, self._words, self._known, self._only)
+
     def pieces(self, text: str) -> list[dict]:
         """The text cut where something is replaced, for the page to show both."""
         pieces, at = [], 0
-        for found in find(text, self._people, self._words, self._known):
+        for found in self.places(text):
             if found.start > at:
                 pieces.append({"text": text[at : found.start]})
             real = text[found.start : found.end]
@@ -230,11 +252,18 @@ class Mask:
 
 
 def mask(
-    conversation: Conversation, words: tuple[str, ...], *, find_names: bool
+    conversation: Conversation,
+    words: tuple[str, ...],
+    *,
+    find_names: bool,
+    only: frozenset[str] | None = None,
+    shown: frozenset[str] = frozenset(),
 ) -> tuple[Conversation, list[list[dict]], Counter]:
-    """The masked conversation, the pieces of each message, and how many details of each kind."""
+    """The masked conversation, the pieces of each message, and how many details of each kind. `only` names
+    the kinds to look for. Without it, all of them. `shown` are words that the
+    person says are nobody's name."""
     texts = [message.text for message in conversation.messages]
-    hidden = Mask(conversation.id, texts, words, find_names=find_names)
+    hidden = Mask(conversation.id, texts, words, find_names=find_names, only=only, shown=shown)
     pieces = [hidden.pieces(text) for text in texts]
     counts = Counter(piece["kind"] for message in pieces for piece in message if "kind" in piece)
     messages = tuple(

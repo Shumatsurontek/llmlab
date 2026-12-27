@@ -14,7 +14,7 @@ class StepFailed(StudioError):
 
 
 class Stopped(StudioError):
-    """The person asked to stop."""
+    """The person asked to stop, or this Mac had to. The step itself did not fail."""
 
 
 class Waiting(Exception):

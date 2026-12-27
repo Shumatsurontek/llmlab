@@ -1,20 +1,153 @@
 "use client";
 
-import { Answer, Cell, Note, Notice, OutLink, PickCell, Row, Table } from "@/components/kit";
+import { useCallback, useEffect, useState } from "react";
+import { ChecksTable } from "@/components/checks";
+import { Answer, Axis, Button, Cell, Fold, Loading, More, Note, Notice, OutLink, PickCell, PlainButton, Row, Section, Switch, Table } from "@/components/kit";
 import { StepPage } from "@/components/page";
 import { useCase } from "@/lib/use-case";
 import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs } from "@/components/steps/events";
-import { duration, percent, plural } from "@/lib/format";
-import type { Benchmark, Metrics, Variant } from "@/lib/types";
+import { get, messageOf, post } from "@/lib/api";
+import { useStudio } from "@/lib/studio-context";
+import { count, duration, percent, plural } from "@/lib/format";
+import type { Benchmark, CheckAnswers, CheckRow, CheckTable, Metrics, Variant } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 import { unfinished } from "@/lib/verdict";
 
 const ofRange = (share: number) => percent(share).replace("%", "");
+const signed = (share: number) => { const points = Math.round(share * 100); return `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points)}`; };
 type Scores = { tests: Record<string, Record<Variant, string>>; validation: { metrics: Metrics; answers: unknown[] } };
+const POLL_MS = 2000;
+const PAGE = 20;
+const WORKING = ["waiting", "running"];
+
+const HALF_DOT = 7;
+function Side({ side, own }: { side: CheckRow["before"]; own: boolean }) {
+  const at = (share: number) => `${(share * 100).toFixed(1)}%`;
+  return <div className="plot" data-own={own}><i style={{ left: `min(${at(side.low)}, ${at(side.score)} - ${HALF_DOT}px)`, right: `min(${at(1 - side.high)}, ${at(1 - side.score)} - ${HALF_DOT}px)` }} /><b style={{ left: at(side.score) }} /></div>;
+}
+
+const Named = ({ name, tone, strong, children }: { name: string; tone?: "quiet"; strong?: boolean; children: React.ReactNode }) => <td className={["end num", tone, strong && "strong"].filter(Boolean).join(" ")} data-name={name}>{children}</td>;
+
+function Line({ row, version, onRead }: { row: CheckRow; version: number; onRead: (id: string) => void }) {
+  const readable = row.general && row.id !== GENERAL;
+  return (
+    <Row>
+      <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.general ? "questions" : "messages"}{row.decides && ", decides"}{row.studied > 0 && `, ${count(row.studied)} left out`}</small></PickCell>
+      <td><div className="pair" role="img" aria-label={`${row.against} ${percent(row.before.score)}, version ${version} ${percent(row.after.score)}`} data-guess={row.guessing > 0 || undefined}><Side side={row.before} own={false} /><Side side={row.after} own /></div></td>
+      <Named name="Compared with" tone="quiet">{percent(row.before.score)}<small>{row.against}</small></Named>
+      <Named name={`Version ${version}`} strong>{percent(row.after.score)}</Named>
+      <Named name="Change">{signed(row.gap.gain)}<small>{signed(row.gap.low)} to {signed(row.gap.high)}</small></Named>
+      <td className="means" data-tone={row.meaning.tone}>{row.meaning.word}{row.meaning.more && <small>{row.meaning.more}</small>}</td>
+    </Row>
+  );
+}
+const GENERAL = "arc-easy";
+
+const KINDS = [{ value: "changed", label: "Changed" }, { value: "all", label: "All" }];
+/** Both answers to each question. The ones that changed come first, since they make the score. */
+function Reading({ path, name, version, onClose }: { path: string; name: string; version: number; onClose: () => void }) {
+  const { data, error } = useLoaded<CheckAnswers>(`${path}/${name}`);
+  const [kind, setKind] = useState("changed");
+  const [most, setMost] = useState(PAGE);
+  if (error) return <Notice tone="error">{error}</Notice>;
+  if (!data) return <Loading />;
+  const rows = data.rows.filter((row) => !row.studied && (kind === "all" || row.before.share !== row.after.share));
+  const said = (side: CheckAnswers["rows"][number]["before"]) => <Cell wrap tip={side.answer} tone={side.share ? undefined : "quiet"}><div className="clamped">{side.share ? "Right. " : "Wrong. "}{side.answer || "Empty answer"}</div></Cell>;
+  return (
+    <Section title={`${data.name}, question by question`} aside={<><Switch label="Which questions" value={kind} onChange={(next) => { setKind(next); setMost(PAGE); }} options={KINDS} /><PlainButton onClick={onClose}>Close</PlainButton></>}>
+      <Table label={`Answers on ${data.name}`} least={860} columns={[{ label: "Question" }, { label: "Right answer", width: 176 }, { label: "Original", width: 224 }, { label: `Version ${version}`, width: 224 }]}>
+        {rows.slice(0, most).map((row) => (
+          <Row key={row.question}>
+            <Cell wrap tip={row.question}><div className="clamped">{row.question}</div></Cell>
+            <Cell tone="quiet" wrap>{row.options.length > 0 ? `${row.right}. ${row.options["ABCD".indexOf(row.right)] ?? ""}` : row.right || "Follows every rule"}</Cell>
+            {said(row.before)}{said(row.after)}
+          </Row>
+        ))}
+        {rows.length === 0 && <tr><td className="none" colSpan={4}>No answer went from right to wrong, or from wrong to right.</td></tr>}
+      </Table>
+      {rows.length > most && <More onClick={() => setMost(most + PAGE)}>Show {count(Math.min(PAGE, rows.length - most))} more</More>}
+    </Section>
+  );
+}
+
+/** Every benchmark of this version. The table follows a job that measures more of them. */
+function Checks({ path, title }: { path: string; title?: string }) {
+  const [data, setData] = useState<CheckTable | null>(null);
+  const [error, setError] = useState("");
+  const [wanted, setWanted] = useState<string[]>([]);
+  const [read, setRead] = useState("");
+  const load = useCallback(async () => {
+    try {
+      setData(await get<CheckTable>(path));
+      setError("");
+    } catch (problem) {
+      setError(messageOf(problem));
+    }
+  }, [path]);
+  const working = WORKING.includes(data?.job?.status ?? "");
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!working) return;
+    const timer = window.setInterval(() => void load(), POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [working, load]);
+  const act = async (address: string, body: object) => {
+    try {
+      await post(address, body);
+      setWanted([]);
+    } catch (problem) {
+      setError(messageOf(problem));
+      return;
+    }
+    await load();
+  };
+  if (!data) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
+  const { job, version } = data;
+  const taken = new Set(data.rows.map((row) => row.id));
+  const missing = (job?.status === "done" ? [] : (job?.asked ?? [])).filter((id) => !taken.has(id));
+  const left = data.left.filter((check) => !missing.includes(check.id));
+  const guesses = data.rows.some((row) => row.guessing > 0);
+  const share = job && job.total > 0 ? job.done / job.total : 0;
+  return (
+    <>
+      <Answer title={title ?? data.title}>{data.line}</Answer>
+      {error && <Notice tone="error">{error}</Notice>}
+      <Section title="">
+        <Table label={`Benchmarks, what each is compared with, and version ${version}`} look="score" least={760} columns={[{ label: "Benchmark", width: 188 }, { label: <Axis />, name: "Scores from 0 to 100" }, { label: "Compared with", width: 120, end: true }, { label: `Version ${version}`, width: 96, end: true }, { label: "Change", width: 120, end: true }, { label: <span className="means">What it means</span>, name: "What it means", width: 196 }]}>
+          {data.rows.map((row) => <Line key={row.id} row={row} version={version} onRead={setRead} />)}
+          {missing.map((id, index) => (
+            <tr key={id}>
+              <td>{data.left.find((check) => check.id === id)?.name ?? id}</td>
+              <td colSpan={4} aria-live="polite">{!working ? <span className="lost">{job!.reason || "Nothing was scored."}</span> : index > 0 || job!.status === "waiting" ? <span className="quiet">Waiting for its turn</span> : <><span className="num">{job!.phase || "Starting"}{job!.total > 0 && `, ${count(job!.done)} of ${count(job!.total)}`}</span><div className="track"><i style={{ width: `${share * 100}%` }} /></div></>}</td>
+              <td className="means">{!working ? <PlainButton onClick={() => void act(path, { wanted: missing })}>Try again</PlainButton> : index === 0 && <PlainButton onClick={() => void act(`${path}/stop`, {})}>Stop</PlainButton>}</td>
+            </tr>
+          ))}
+        </Table>
+        <p className="note key-line"><span data-key="original">What it is compared with</span><span data-key="own">Version {version}</span>{guesses && <span data-key="guess">Guessing, 25%</span>}<span>Bars show the likely range.</span></p>
+        {data.general_checks > 1 && <Note>With {data.general_checks} benchmarks outside the use case, one can look real by luck, so each needs a clearer gap to count.</Note>}
+        {data.copied && <Note>{data.copied}</Note>}
+        {data.rows.filter((row) => row.caution).map((row) => <Note key={row.id}>{row.name}: {row.caution}</Note>)}
+      </Section>
+      {read && <Reading key={read} path={path} name={read} version={version} onClose={() => setRead("")} />}
+      {left.length > 0 && !working && (
+        <Fold title="Run more benchmarks">
+          {data.cannot ? <Note>{data.cannot}</Note> : (
+            <>
+              <ChecksTable offered={left} instead={data.instead} value={wanted} onChange={setWanted} />
+              <Note>{data.note}</Note>
+              <Button disabled={wanted.length === 0} onClick={() => void act(path, { wanted })}>{wanted.length === 0 ? "Run the benchmarks" : `Run ${plural(wanted.length, "benchmark")}, free`}</Button>
+            </>
+          )}
+        </Fold>
+      )}
+    </>
+  );
+}
 
 export function ScoreStep({ step, run }: StepProps) {
   const scores = step.status === "done" ? (step.outputs as unknown as Scores) : null;
+  const stays = useStudio().project?.stays_here ?? true;
   const { data, error } = useLoaded<Benchmark>(scores ? `/projects/${run.pipeline!.project}/benchmark` : "");
   const phase = eventsOf(run.events, step.loop, "score", "phase").at(-1)?.payload.name;
   const { scoredBy } = useCase();
@@ -23,17 +156,16 @@ export function ScoreStep({ step, run }: StepProps) {
   return (
     <StepPage>
       {error && <Notice tone="error">{error}</Notice>}
-      {!scores && <Answer title={unfinished(step.status, "Scoring", phase)}>{run.pipeline!.config.score_tests ? "The original and the trained model answer the same tests on this Mac." : "The trained model answers the messages kept aside, on this Mac."} A second model then guesses each meaning from the answer alone.</Answer>}
+      {!scores && <Answer title={unfinished(step.status, "Scoring", phase)}>{onTests ? "The original and the trained model answer the same tests on this Mac." : "The trained model answers the messages kept aside, on this Mac."}</Answer>}
+      {scores && !data && !error && <Loading />}
       {scores && data && line && (
         <>
-          <Answer title={onTests ? `${line.label} is scored on ${plural(data.tests.length, "test")}` : `${line.label} gets ${percent(scores.validation.metrics[data.main_metric] ?? 0)} on the messages kept aside`}>{scoredBy(data.judge)}, in {duration(step.seconds)}. {data.rule}</Answer>
-          {onTests && <Table label="Scores of this version" pick top least={560} columns={[{ label: "Test" }, { label: "Score", width: 88, end: true }, { label: "95% range", width: 128, end: true }, { label: "Messages", width: 112, end: true }]}>
-            {data.tests.map((test) => {
-              const found = line.tests[test.id];
-              return found && <Row key={test.id}><PickCell href={`/evaluate/?key=${found.key}`} note={test.id === data.main_test ? "the one that decides" : undefined}>{test.name}</PickCell><Cell end num strong>{percent(found.metrics[data.main_metric]!)}</Cell><Cell end num>{percent(found.low)}–{percent(found.high)}</Cell><Cell end num>{test.questions}</Cell></Row>;
-            })}
-          </Table>}
-          <Note>On the {scores.validation.answers.length} messages kept aside: {percent(scores.validation.metrics[data.main_metric] ?? 0)}{line.aside && `, likely ${ofRange(line.aside.low)} to ${percent(line.aside.high)}`}. They come from the same batch as the training examples, so they are easier than a test. {onTests ? <>Claude reads those answers, never the tests. <OutLink href="/benchmark/">See the benchmark</OutLink></> : <>This version has not seen the tests. <OutLink href="/benchmark/?view=versions&on=aside">Compare it with the others</OutLink></>}</Note>
+          <Checks path={`/pipelines/${run.pipeline!.id}/loops/${step.loop}/checks`} title={onTests ? undefined : `${line.label} gets ${percent(scores.validation.metrics[data.main_metric] ?? 0)} on the messages kept aside`} />
+          {!onTests && <Note>This version has not seen the tests. <OutLink href="/benchmark/?view=versions&on=aside">Compare it with the others</OutLink></Note>}
+          <Fold title="How it was scored">
+          <Note>{scoredBy(data.judge)}, in {duration(step.seconds)}. {data.rule}</Note>
+          <Note>On the {scores.validation.answers.length} messages kept aside: {percent(scores.validation.metrics[data.main_metric] ?? 0)}{line.aside && `, likely ${ofRange(line.aside.low)} to ${percent(line.aside.high)}`}. They come from the same batch as the training examples, so they are easier than a test. {onTests && <>{stays ? "These answers stay on this Mac: Claude gets counts and averages only." : "Claude reads those answers, never the tests."} <OutLink href="/benchmark/">See the benchmark</OutLink></>}</Note>
+          </Fold>
         </>
       )}
       <Logs events={run.events} loop={step.loop} step="score" />

@@ -8,7 +8,8 @@ import { Big, Buttons, Columns, type Done, Painted, Race, Samples, Way, Work } f
 import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
-import { count, duration, lower, minutes, perAnswer, percent, size, usd } from "@/lib/format";
+import { Examples, Starts } from "@/components/starts";
+import { beforeTraining, count, duration, firstSentence, lower, minutes, modelName, perAnswer, percent, size, usd } from "@/lib/format";
 import { nowOf, openRun, versionOf } from "@/lib/now";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import type { Benchmark, BenchmarkLine, Example, Pipeline, PipelineSummary, Plan, Project, Proposal, Step, StepName, Studio } from "@/lib/types";
@@ -21,13 +22,12 @@ const ASKED_FOR = 150;
 const DIGITS = /\d/;
 
 const sizeOf = (studio: Studio, model: string) => Number.parseFloat(studio.models.find((entry) => entry.id === model)?.parameters ?? "0");
-const nameOf = (studio: Studio, model: string) => studio.models.find((entry) => entry.id === model)?.name ?? model;
 
 function headingOf(run: PipelineSummary, studio: Studio, data: Benchmark, latest: BenchmarkLine | undefined): string {
   if (run.status !== "running" && run.status !== "waiting") return "The last run";
   if (!latest || latest.model === run.model) return latest?.pipeline_id === run.id && latest.loop === run.loop ? `The run of version ${latest.version}` : `Next, version ${versionOf(data, run)}`;
   const [before, after] = [sizeOf(studio, latest.model), sizeOf(studio, run.model)];
-  return `Next, ${after < before ? "a smaller" : after > before ? "a larger" : "another"} model: ${nameOf(studio, run.model)}`;
+  return `Next, ${after < before ? "a smaller" : after > before ? "a larger" : "another"} model: ${modelName(studio.models, run.model)}`;
 }
 
 /** What the run has done so far, from its own steps, then what it does or waits for now. */
@@ -38,7 +38,7 @@ function workOf(run: Pipeline, studio: Studio, progress: string): Done[] {
   const plan = own.find((step) => step.name === "price")?.outputs as Partial<Plan> | undefined;
   const data = own.find((step) => step.name === "approve")?.outputs as { train?: number; approved_now?: number; approved_by_person?: number; left_out?: number } | undefined;
   const place = plan?.places?.find((entry) => entry.gpu === plan.settings?.gpu)?.name.replace("This Mac", "this Mac") ?? "";
-  const left = data?.left_out ? <> The <OutLink href={`/run/?id=${run.id}&loop=${run.loop}&step=approve&view=doubtful`}>{count(data.left_out)} doubtful ones</OutLink> stayed out</> : null;
+  const left = data?.left_out ? <> The <OutLink href={`/run/?id=${run.id}&loop=${run.loop}&step=approve&view=doubtful`}>{count(data.left_out)} doubtful {data.left_out === 1 ? "one" : "ones"}</OutLink> stayed out</> : null;
   const said: Record<StepName, { done: (step: Step) => React.ReactNode; now: (step: Step) => React.ReactNode }> = {
     write: { done: (step) => `${who} wrote ${count(Number(step.outputs.received ?? 0))} examples`, now: (step) => `${who} ${step.status === "running" ? "is writing" : "writes"} ${count(Number(step.inputs.examples ?? 0))} examples` },
     check: { done: (step) => `Checked them against the ${count(Number(step.inputs.test_questions ?? 0))} test messages`, now: () => "Checking the examples" },
@@ -80,7 +80,7 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
       <h2>{line.label}, {newer ? "the latest tested" : "the latest"}</h2>
       <Big value={percent(scoreOf(line, test.id, data.main_metric)!)}>on the {lower(test.name)}, {test.questions} messages</Big>
       <Race racers={[racer(line, line.label, true), ...(best ? [racer(best, "Best prompt, same model", false)] : [])]} />
-      {verdict && best && <Note>{shortGap(verdict.versus, line.tests[test.id]!.seconds, best.tests[test.id]!.seconds, promptOf(data, line.model))} {highestOf(data, test.id, line)}</Note>}
+      {verdict && best && <Note>{shortGap(verdict.versus, line.lost, line.tests[test.id]!.seconds, best.tests[test.id]!.seconds, promptOf(data, line.model))} {highestOf(data, test.id, line)} {line.flattered ? "This score may be flattered." : firstSentence(test.caution)[0]}</Note>}
       <Buttons><ButtonLink href={`/models/?version=${line.version}`}>Talk to it</ButtonLink><ButtonLink href="/benchmark/">See the benchmark</ButtonLink></Buttons>
     </section>
   );
@@ -101,15 +101,16 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
   const step = (name: StepName) => pipeline?.steps.find((entry) => entry.loop === pipeline.loop && entry.name === name);
   const now = run && nowOf(run, studio, data, Number(step("check")?.outputs.pending ?? 0));
   const proposal = step("propose");
-  const offered = run?.status === "done" && proposal?.status === "done" && pipeline?.next_version && (proposal.outputs as Partial<Proposal>).action === "run";
+  const offered = run?.status === "done" && proposal?.status === "done" && pipeline?.next_version && !pipeline.next_version.refusal && (proposal.outputs as Partial<Proposal>).action === "run";
   const [title, action] = offered ? ["Claude proposes the next version", { label: "Read the proposal", href: `/run/?id=${run.id}&loop=${pipeline.loop}&step=propose` }]
     : now ? [now.title, now.action] : ["Train your first version", { label: "Train a new version", href: "/new/" }];
   const wrong = lead?.tests[data.main_test]?.wrong ?? 0;
   const weak = (lead?.aside?.weak ?? []).map((topic) => lower(project.topics[topic] ?? topic)).join(" and ");
   const ideas = [
     ...(lead && wrong > 0 ? [`Why did ${lower(lead.label)} get ${wrong} messages wrong?`] : []),
-    ...(weak ? [`Plan ${ASKED_FOR} examples on ${weak}`] : []),
+    ...(weak && project.writable ? [`Plan ${ASKED_FOR} examples on ${weak}`] : []),
   ];
+  if (run && !detail.data && !detail.error) return <Page title="Home"><Loading /></Page>;
   const samples = run ? samplesOf(pool.data?.examples ?? [], `${run.id}-${run.loop}`) : [];
   return (
     <>
@@ -122,7 +123,7 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
       <Columns plain={!lead}>
         <section>
           {run && pipeline && <Work title={headingOf(run, studio, data, lead)} items={workOf(pipeline, studio, last ? `, step ${count(last.step)} of ${count(last.total)}` : "")} />}
-          {!run && <Note>Claude writes examples, you approve them, and you see the price before anything starts.</Note>}
+          {!run && <Note>{beforeTraining(project)}</Note>}
           {samples.length > 0 && <Samples title={samples.length === SAMPLES ? "Four of the new examples" : "Some of the new examples"} lines={samples.map((entry) => ({ id: entry.id, answer: entry.answer, question: entry.question, kind: project.topics[entry.topic] ?? entry.topic }))} />}
         </section>
         {lead && <Latest data={data} line={lead} />}
@@ -131,10 +132,14 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
   );
 }
 
+/** Nothing made here yet: the three ways to begin, then the examples that come with the studio. */
+const First = () => <div className="talk"><Messages /><Starts sentence=""><Examples /></Starts></div>;
+
 export default function HomePage() {
-  const { studio, project, error, reload } = useStudio();
+  const { studio, project, empty, error, reload } = useStudio();
   const { data, error: unread } = useBenchmark();
   useEffect(() => void reload(), [reload]);
+  if (studio && empty) return <First />;
   if (!studio || !project || !data) return <Page title="Home">{unread && !error ? <Note>{unread}</Note> : !error && <Loading />}</Page>;
   return <Home studio={studio} project={project} data={data} />;
 }

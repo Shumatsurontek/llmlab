@@ -1,4 +1,4 @@
-import type { Keep, MethodId, Settings } from "./types";
+import type { Keep, MethodId, Project, Region, Settings } from "./types";
 
 export const usd = (value: number, digits = 2) =>
   value > 0 && value < 0.005 && digits === 2 ? "under $0.01" : `$${value.toFixed(digits)}`;
@@ -25,7 +25,7 @@ export const day = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export const size = (bytes: number) =>
-  bytes < 1_000_000 ? `${count(bytes)} bytes` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+  bytes < 1_000 ? `${bytes} bytes` : bytes < 1_000_000 ? `${Math.round(bytes / 1e3)} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 
 export const SETTING_LABELS: Record<keyof Settings, string> = {
   method: "Method",
@@ -37,16 +37,38 @@ export const SETTING_LABELS: Record<keyof Settings, string> = {
   seed: "Seed",
   gpu: "Machine",
   keep: "Step kept",
+  patience: "Stop early",
+  checks: "Checks during training",
+  most_minutes: "Time limit",
+  region: "Region",
+  cores: "Processor cores",
+  memory_gb: "Machine memory",
 };
 
-export const KEEP_LABELS: Record<Keep, string> = { lowest_validation_loss: "Lowest validation loss", last_step: "Last step" };
+export const REGION_NAMES: Record<Region, string> = { any: "Anywhere", us: "United States", eu: "Europe" };
+
+export const KEEP_LABELS: Record<Keep, string> = { lowest_validation_loss: "The best one", last_step: "The last one" };
 
 export const METHOD_NAMES: Record<MethodId, string> = { lora: "LoRA", loraplus: "LoRA+", dora: "DoRA", qlora: "QLoRA", full: "Full fine-tuning" };
+
+/** What happens before a first training. Claude only writes when the use case lets it. */
+export const beforeTraining = (project: Pick<Project, "writable" | "stays_here">) =>
+  project.writable && !project.stays_here ? "Claude writes examples, you approve them, and you see the price before anything starts." : "You see the price before anything starts.";
 
 export const settingValue = (value: string | number) =>
   value in METHOD_NAMES ? METHOD_NAMES[value as MethodId] : value in KEEP_LABELS ? KEEP_LABELS[value as Keep] : typeof value === "number" && value > 0 && value < 0.01 ? value.toFixed(5).replace(/0+$/, "") : String(value);
 
-export const shortModel = (id: string) => id.split("/").at(-1) ?? id;
+/** A setting as a person reads it. Some numbers mean nothing without their name. */
+export const settingOf = (key: string, value: string | number): string =>
+  key === "patience" ? (Number(value) === 0 ? "Never" : `After ${plural(Number(value), "check")}`)
+    : key === "most_minutes" ? (Number(value) === 0 ? "The studio's own" : `${value} min`)
+      : key === "region" ? REGION_NAMES[value as Region]
+        : key === "memory_gb" ? `${value} GB`
+          : settingValue(value);
+
+/** The name of a model as the server gives it, kept on one line. One that left the list keeps the end of its id. */
+export const modelName = (models: { id: string; name: string }[] | undefined, id: string): string =>
+  (models?.find((entry) => entry.id === id)?.name ?? id.split("/").at(-1)!).replaceAll(" ", "\u00a0");
 
 /** Seconds with one decimal under ten, because a fast model answers a whole test in two or three. */
 export const speed = (seconds: number) => (seconds < 10 ? `${seconds.toFixed(1)} s` : duration(seconds));
@@ -74,11 +96,14 @@ export function spans(numbers: number[]): string {
 }
 
 /** The time of a whole test divided by its questions. The Mac answers four at a time. */
+/** An error of a training. Small ones need a third figure to be told apart. */
+export const errorOf = (loss: number) => loss.toFixed(loss < 0.1 ? 3 : 2);
 export const perAnswer = (seconds: number, questions: number) => `${(seconds / questions).toFixed(2)} s`;
 
 export const exact = (value: number) => `${(value * 100).toFixed(1)}%`;
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-export const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+const ACRONYM = /^\p{Lu}{2}/u;
+export const lower = (text: string) => (ACRONYM.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
 export const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 /** A sentence written by Claude, with exactly one full stop. */
 export const ended = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);

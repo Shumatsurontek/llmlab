@@ -68,6 +68,10 @@ def ask(context: Context, *, variant: str, question: str) -> dict:
         raise StudioError(f"{variant!r} is not a set-up of the model")
     if not question.strip() or len(question) > MAX_CHAT_CHARS:
         raise Refused(f"A message has 1 to {MAX_CHAT_CHARS} characters")
+    if variant != measure.TRAINED and variant not in measure.baselines(
+        context.project, context.config["model"]
+    ):
+        raise Refused("This model never reasons, so it has no version with thinking")
     exported = context.outputs("export")
     if not exported or not Path(exported["path"]).is_file():
         raise Refused("The trained model is not on this Mac")
@@ -86,7 +90,7 @@ def ask(context: Context, *, variant: str, question: str) -> dict:
 
 def _really_ask(context: Context, variant: str, question: str, trained: Path) -> tuple[str, bool]:
     model = catalogue.model(context.config["model"])
-    used = measure.variant(context.project, variant)
+    used = measure.set_up(context.project, variant, model.id)
     path = trained if used["trained"] else context.paths.base_gguf(model.id, model.revision)
     if not path.is_file():
         raise Refused("The original model is not on this Mac yet. The next training brings it.")

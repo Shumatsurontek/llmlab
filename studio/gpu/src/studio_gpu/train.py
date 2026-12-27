@@ -9,20 +9,25 @@ import subprocess
 import time
 from pathlib import Path
 
-from studio_gpu import methods
+from studio_gpu import checkpoints, methods
 from studio_gpu.report import Report
 
-MAX_LENGTH = 256
+SHORT_TOKENS = 256
+LONG_TOKENS = 1024
+LONG_PIECES = 4
 MAX_EXAMPLES = 20_000
 MAX_EPOCHS = 10
 WARMUP_SHARE = 0.05
 SAMPLES_PER_RUN = 5
 SAMPLE_MAX_TOKENS = 40
-VALIDATIONS_PER_RUN = 8
+MOST_CHECKS = 32
+CHECKPOINTS_KEPT = 2
+ENDING_SECONDS = 90
 MAX_METRICS = 300
 GPU_READ_SECONDS = 2.0
 GPU_READ_TIMEOUT_SECONDS = 5
 LOWEST = "lowest_validation_loss"
+ALL_STEPS, NO_PROGRESS, OUT_OF_TIME = "all", "patience", "time"
 MODEL_FILES = ("*.json", "*.jinja", "*.safetensors", "*.txt", "*.model")
 APPLE_USE = re.compile(r'"Device Utilization %"=(\d+)')
 
@@ -43,7 +48,7 @@ def conversation(spec: dict, row: dict) -> dict:
         "prompt": [
             {"role": "system", "content": spec["system"]},
             *row.get("history", ()),
-            {"role": "user", "content": row["question"]},
+            {"role": row.get("speaker", "user"), "content": row["question"]},
         ],
         "completion": [{"role": "assistant", "content": row["answer"]}],
     }
@@ -102,11 +107,17 @@ class GpuReader:
 
 def train(spec: dict, out: Path, report: Report) -> dict:
     """Trains on `spec["train"]`, saves the trained weights in `out` and returns the figures of the run."""
+    began = time.monotonic()
     settings, rows, validation = spec["settings"], spec["train"], spec["validation"]
     assert 0 < len(rows) <= MAX_EXAMPLES, f"{len(rows)} examples"
     assert 1 <= settings["epochs"] <= MAX_EPOCHS, f"{settings['epochs']} epochs"
-    method = settings["method"]
+    assert 1 <= settings["checks"] <= MOST_CHECKS, f"{settings['checks']} checks"
+    method, patience = settings["method"], settings["patience"]
+    saves = method != methods.FULL
     assert validation, "a training needs at least one validation example"
+    most_tokens = spec["most_tokens"]
+    assert most_tokens in (SHORT_TOKENS, LONG_TOKENS), f"{most_tokens} tokens"
+    long_texts = most_tokens > SHORT_TOKENS
 
     report.send("phase", name="Loading the tools")
     import torch
@@ -127,14 +138,15 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     report.send("phase", name="Loading the model")
     folder = fetch(spec, report)
     tokenizer = AutoTokenizer.from_pretrained(folder)
-    model = methods.load(method, folder, device=device, bf16=bf16)
+    model = methods.load(method, folder, device=device, bf16=bf16, long_texts=long_texts)
     report.send("log", line=f"{name}, {'16' if bf16 else '32'}-bit, PyTorch {torch.__version__}")
 
     batch, epochs = settings["batch_size"], settings["epochs"]
+    pieces = min(batch, LONG_PIECES) if long_texts else 1
     per_epoch = -(-len(rows) // batch)
     total = per_epoch * epochs
     log_every = max(1, total // MAX_METRICS)
-    validate_every = max(1, total // VALIDATIONS_PER_RUN // log_every) * log_every
+    validate_every = max(1, total // settings["checks"] // log_every) * log_every
     sample_at = sample_steps(total)
 
     def answers() -> list[dict]:
@@ -162,6 +174,10 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             self.gpu = GpuReader(torch, device)
             self.training = 0.0
             self.resumed_at = 0.0
+            self.first = 0
+            self.checking_since = self.slowest_check = 0.0
+            self.lowest, self.without_progress = math.inf, 0
+            self.ended = ALL_STEPS
             self.loss = self.validation = 0.0
             self.kept_step, self.kept_loss = 0, math.inf
             self.kept_weights: dict = {}
@@ -190,6 +206,29 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 for name, value in self.learned().items()
             }
 
+        def state(self, step: int) -> dict:
+            """What this class must know to go on. The library saves the rest."""
+            return {
+                "step": step,
+                "loss": self.loss,
+                "validation": self.validation,
+                "lowest": self.lowest,
+                "without_progress": self.without_progress,
+                "kept_step": self.kept_step,
+                "kept_loss": self.kept_loss if self.kept_weights else None,
+                "sampled": sorted(self.sampled),
+            }
+
+        def go_on(self, folder: Path, state: dict) -> None:
+            from safetensors.torch import load_file
+
+            self.first, self.sampled = state["step"], set(state["sampled"])
+            self.loss, self.validation = state["loss"], state["validation"]
+            self.lowest, self.without_progress = state["lowest"], state["without_progress"]
+            if state["kept_loss"] is not None:
+                self.kept_step, self.kept_loss = state["kept_step"], state["kept_loss"]
+                self.kept_weights = load_file(folder / checkpoints.KEPT_NAME)
+
         def put_back(self) -> None:
             learned = self.learned()
             assert learned.keys() == self.kept_weights.keys(), (
@@ -207,7 +246,8 @@ def train(spec: dict, out: Path, report: Report) -> dict:
 
         def on_train_begin(self, args, state, control, **_):
             assert state.max_steps == total, f"{state.max_steps} steps instead of {total}"
-            self.sample(0)
+            if not self.first:
+                self.sample(0)
             report.send("phase", name="Training")
             self.resume()
 
@@ -222,7 +262,9 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 "step": state.global_step,
                 "total": total,
                 "loss": round(self.loss, 4),
-                "tokens_per_second": round(state.global_step * tokens_per_step / self.seconds()),
+                "tokens_per_second": round(
+                    (state.global_step - self.first) * tokens_per_step / self.seconds()
+                ),
                 "gpu_percent": self.gpu.percent(),
                 "memory_gb": memory,
                 "memory_total_gb": self.gpu.total_gb,
@@ -230,6 +272,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             if control.should_evaluate:
                 self.waiting = metric
                 self.pause()
+                self.checking_since = time.monotonic()
             else:
                 report.send("metric", **metric)
 
@@ -239,13 +282,45 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             assert math.isfinite(self.validation), f"the validation loss is {self.validation}"
             report.send("metric", **self.waiting, validation_loss=round(self.validation, 4))
             self.waiting = None
-            lowest, last = self.validation < self.kept_loss, state.global_step == total
-            if (settings["keep"] == LOWEST and lowest) or (settings["keep"] != LOWEST and last):
+            self.slowest_check = max(self.slowest_check, time.monotonic() - self.checking_since)
+            better = self.validation < self.lowest
+            self.lowest = min(self.lowest, self.validation)
+            self.without_progress = 0 if better else self.without_progress + 1
+            last = state.global_step == total or control.should_training_stop
+            if patience and self.without_progress >= patience and not last:
+                self.ended, last = NO_PROGRESS, True
+            if better if settings["keep"] == LOWEST else last:
                 self.keep(state.global_step)
+            if last:
+                control.should_training_stop = True
+            elif saves:
+                control.should_save = True
+                return
+            self.resume()
+
+        def on_save(self, args, state, control, **_):
+            from safetensors.torch import save_file
+
+            folder = Path(args.output_dir) / f"{checkpoints.PREFIX}{state.global_step}"
+            if self.kept_weights:
+                save_file(self.kept_weights, folder / checkpoints.KEPT_NAME)
+            checkpoints.write(folder, self.state(state.global_step), spec=spec)
+            report.saved()
+            kept = folder / checkpoints.KEPT_NAME
+            report.send(
+                "checkpoint",
+                step=state.global_step,
+                bytes=sum(file.stat().st_size for file in folder.iterdir()),
+                kept_bytes=kept.stat().st_size if kept.exists() else 0,
+            )
             self.resume()
 
         def on_step_end(self, args, state, control, **_):
-            if state.global_step == total:
+            to_end = ENDING_SECONDS + 2 * self.slowest_check
+            late = time.monotonic() - began + to_end > spec["most_seconds"]
+            if late and state.global_step < total:
+                self.ended, control.should_training_stop = OUT_OF_TIME, True
+            if late or state.global_step == total:
                 control.should_log = control.should_evaluate = True
 
         def on_step_begin(self, args, state, control, **_):
@@ -256,7 +331,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
 
         def on_train_end(self, args, state, control, **_):
             self.pause()
-            self.sample(total)
+            self.sample(state.global_step)
 
     left = methods.untouched(method, model)
     if left:
@@ -272,19 +347,21 @@ def train(spec: dict, out: Path, report: Report) -> dict:
         ),
         callbacks=[live],
         args=SFTConfig(
-            output_dir=str(out / "trainer"),
+            output_dir=str(out / checkpoints.FOLDER),
             num_train_epochs=epochs,
-            per_device_train_batch_size=batch,
-            per_device_eval_batch_size=batch,
+            per_device_train_batch_size=batch // pieces,
+            gradient_accumulation_steps=pieces,
+            per_device_eval_batch_size=batch // pieces,
             learning_rate=settings["learning_rate"],
             lr_scheduler_type="cosine",
             warmup_steps=WARMUP_SHARE,
-            max_length=MAX_LENGTH,
+            max_length=most_tokens,
             logging_steps=log_every,
             logging_nan_inf_filter=False,
             eval_strategy="steps",
             eval_steps=validate_every,
             save_strategy="no",
+            save_total_limit=CHECKPOINTS_KEPT,
             bf16=bf16,
             fp16=False,
             dataloader_pin_memory=device == "cuda",
@@ -298,31 +375,49 @@ def train(spec: dict, out: Path, report: Report) -> dict:
         [len(entry["input_ids"]) for entry in part] for part in (trainer.train_dataset, trainer.eval_dataset)
     )
     longest = max(*lengths, *aside)
-    if longest >= MAX_LENGTH:
-        raise RuntimeError(f"An example has {longest} tokens or more. The limit is {MAX_LENGTH - 1}.")
+    if longest >= most_tokens:
+        raise RuntimeError(f"An example has {longest} tokens or more. The limit is {most_tokens - 1}.")
     tokens_per_step = sum(lengths) / per_epoch
     trained = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
     report.send("log", line=f"{len(rows)} examples, {total} steps, {trained / 1e6:.1f} M trained parameters")
-    trainer.train()
+    if not saves:
+        report.send("log", line="No checkpoint: this method would write the whole model at each check")
+    left_off = checkpoints.latest(spec, out.parent) if saves else None
+    if left_off is not None:
+        live.go_on(*left_off)
+        report.send("resumed", step=live.first)
+        report.send("log", line=f"Goes on from step {live.first}")
+    elif spec["resume"]:
+        report.send("log", line="The earlier job left no checkpoint, so this one starts from step 1")
+    trainer.train(resume_from_checkpoint=None if left_off is None else str(left_off[0]))
 
     report.send("phase", name="Saving")
-    assert 0 < live.kept_step <= total, "every training ends with a validation, so a version was kept"
-    if live.kept_step != total:
+    done = trainer.state.global_step
+    assert live.first < done <= total, f"{done} steps done after {live.first}, out of {total}"
+    assert 0 < live.kept_step <= done, "every training ends with a validation, so a version was kept"
+    if live.ended == NO_PROGRESS:
+        report.send("log", line=f"Stopped at step {done}: no progress in the last {patience} checks")
+    if live.ended == OUT_OF_TIME:
+        report.send("log", line=f"Stopped at step {done}, before the time limit")
+    if live.kept_step != done:
         live.put_back()
         if live.kept_step not in live.sampled:
             live.sample(live.kept_step)
     report.send("log", line=f"Kept step {live.kept_step}, with a validation loss of {live.kept_loss:.4f}")
-    methods.save(method, trainer.model, out)
-    seconds_per_step = live.training / total
-    speed = len(rows) * epochs / live.training
+    methods.save(method, trainer.model, out, original=folder)
+    here = done - live.first
+    speed = len(rows) / per_epoch * here / live.training
     report.send("log", line=f"Trained in {live.training:.0f} s, {speed:.1f} examples per second")
     return {
         "loss": round(live.loss, 4),
         "validation_loss": round(live.kept_loss, 4),
         "last_validation_loss": round(live.validation, 4),
         "kept_step": live.kept_step,
-        "steps": total,
-        "seconds_per_step": round(seconds_per_step, 4),
+        "steps": done,
+        "planned_steps": total,
+        "ended": live.ended,
+        "resumed_from": live.first,
+        "seconds_per_step": round(live.training / here, 4),
         "examples_per_second": round(speed, 2),
         "training_seconds": round(live.training, 1),
         "tokens_per_step": round(tokens_per_step),

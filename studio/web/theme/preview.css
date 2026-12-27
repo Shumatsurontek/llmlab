@@ -1,0 +1,18 @@
+@layer components {
+  .frame[data-preview] { --band: 36px; padding-top: var(--band); }
+  .preview { position: fixed; inset: 0 0 auto; z-index: 50; height: var(--band); display: flex; align-items: center; justify-content: center; gap: 0 10px; margin: 0; padding: 0 16px; background: var(--primary); color: var(--primary-foreground); font-size: var(--size-small); line-height: 18px; }
+  .preview strong { font-weight: 600; }
+  .frame[data-preview] .side { top: var(--band); height: calc(100vh - var(--band)); }
+  .frame[data-preview] .head[data-stuck="true"] { top: var(--band); }
+  .frame[data-preview] .panel { top: calc(var(--band) + 8px); height: calc(100vh - var(--band) - 16px); }
+  .frame[data-preview] .talk { min-height: calc(100vh - var(--band) - 16px); }
+  .frame[data-preview] .drop { top: calc(var(--band) + 8px); }
+  @media (max-width: 1279px) { .frame[data-preview] .panel { top: var(--band); } }
+  @media (max-width: 800px) {
+    .frame[data-preview] { --band: 76px; }
+    .frame[data-preview] .panel { height: auto; }
+    .preview { flex-wrap: wrap; align-content: center; text-align: center; }
+    .preview strong { width: 100%; }
+    .frame[data-preview] .side { position: relative; top: 0; height: auto; }
+  }
+}

@@ -4,11 +4,12 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Answer, Aside, Axis, Bar, Button, ButtonLink, Cell, Empty, Fold, Loading, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, Refusal, Row, Section, Table } from "@/components/kit";
 import { messageOf, post } from "@/lib/api";
-import { lower, memory, METHOD_NAMES, minutes, percent, plural, settingValue, shortModel, spans, usd } from "@/lib/format";
+import { lower, memory, METHOD_NAMES, minutes, modelName, percent, plural, settingValue, spans, usd } from "@/lib/format";
 import type { MeasuredVersion, MethodScore, Settings, Versions as Measured, Versus } from "@/lib/types";
+import { useStudio } from "@/lib/studio-context";
 import { useLoaded } from "@/lib/use-loaded";
 import { useNarrow } from "@/lib/use-narrow";
-import { helpOf } from "@/lib/verdict";
+import { helpOf, withLoss } from "@/lib/verdict";
 
 export const ASIDE = "aside";
 type Tuned = Exclude<keyof Settings, "gpu" | "method">;
@@ -21,6 +22,12 @@ const SAID: Record<Tuned, (version: Tested) => string> = {
   noise: ({ settings }) => (settings.noise === 0 ? "no noise" : `noise ${settings.noise}`),
   seed: ({ settings }) => `seed ${settings.seed}`,
   keep: ({ settings }) => (settings.keep === "last_step" ? "last step" : "lowest loss"),
+  patience: ({ settings }) => (settings.patience === 0 ? "no early stop" : `early stop ${settings.patience}`),
+  checks: ({ settings }) => `${settings.checks} checks during training`,
+  region: () => "",
+  cores: () => "",
+  memory_gb: () => "",
+  most_minutes: ({ settings }) => (settings.most_minutes === 0 ? "" : `${settings.most_minutes} min limit`),
 };
 const LEAST = 1000;
 const SCORE = 2;
@@ -49,14 +56,16 @@ function titleOf(versions: MeasuredVersion[]): string {
   if (others.length === 0) return `${nameOf(top)} is the only one measured on these messages`;
   const close = others.filter((other) => !top.gaps[other.train_job]!.certain).length;
   if (close === others.length) return "No version is clearly better than the others";
-  if (close === 0) return `${nameOf(top)} is ahead of every other version`;
-  return `${nameOf(top)} scores highest, but ${plural(close, "other is", "others are")} too close to call`;
+  if (close === 0) return withLoss(`${nameOf(top)} is ahead of every other version`, nameOf(top), top.lost, true);
+  return withLoss(`${nameOf(top)} scores highest, with ${plural(close, "other")} too close to call`, nameOf(top), top.lost, true);
 }
 
 /** A method leads only when its gap with the usual one is real over several trainings. */
-function methodTitle(methods: MethodScore[]): string {
+function methodTitle(methods: MethodScore[], versions: MeasuredVersion[]): string {
   const usual = METHOD_NAMES[methods.find((entry) => entry.usual)!.settings.method];
   const better = methods.filter((entry) => entry.against?.certain && entry.against.gain > 0).sort((a, b) => b.score - a.score)[0];
+  const losing = versions.find((version) => version.lost && better?.versions.includes(version.version));
+  if (better && losing) return `${METHOD_NAMES[better.settings.method]} is better than ${usual}, but ${lower(nameOf(losing))} ${losing.lost!.said}`;
   return better ? `${METHOD_NAMES[better.settings.method]} is better than ${usual}` : `No method is better than ${usual}`;
 }
 
@@ -92,6 +101,8 @@ function Methods({ methods }: { methods: MethodScore[] }) {
 export function Versions({ project, on }: { project: string; on: string }) {
   const router = useRouter();
   const narrow = useNarrow();
+  const { studio, project: opened } = useStudio();
+  const caution = opened?.tests.find((test) => test.id === on)?.caution;
   const [dataVersion, setDataVersion] = useState("");
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
@@ -120,10 +131,10 @@ export function Versions({ project, on }: { project: string; on: string }) {
   };
   return (
     <>
-      <Answer title={data.methods.length > 0 ? methodTitle(data.methods) : titleOf(versions)}>
+      <Answer title={data.methods.length > 0 ? methodTitle(data.methods, versions) : titleOf(versions)}>
         {aside
           ? `Scores on the ${data.questions} messages kept aside from training, for the versions made from data set ${data.data_version}. They resemble the examples, so they are easier than a test. Choose a method here, then show the tests to that version only.`
-          : `Scores on the ${lower(data.name)}, ${data.questions} messages that no version was trained on. Don't choose settings from this test: a version picked on it looks better than it is.`}
+          : `Scores on the ${lower(data.name)}, ${data.questions} messages that no version was trained on. Don't choose settings from this test: a version picked on it looks better than it is. ${caution ?? ""}`}
       </Answer>
       {error && <Refusal>{error}</Refusal>}
       {data.methods.length > 0 && <Methods methods={data.methods} />}
@@ -135,7 +146,7 @@ export function Versions({ project, on }: { project: string; on: string }) {
         ])}>
           {[...versions].sort((a, b) => b.version - a.version).map((version) => (
             <Row key={version.train_job} selected={version === picked}>{scoreSecond(narrow, [
-              <PickCell key="version" strong onPick={() => setChosen(version.train_job)} note={models ? shortModel(version.model) : undefined}>{nameOf(version)}</PickCell>,
+              <PickCell key="version" strong onPick={() => setChosen(version.train_job)} note={models ? modelName(studio?.models, version.model) : undefined}>{nameOf(version)}</PickCell>,
               <Cell key="method" tip={own(version)}>{METHOD_NAMES[version.settings.method]}{own(version) && <Aside>{own(version)}</Aside>}</Cell>,
               <Cell key="score" end num strong>{percent(version.score)}</Cell>,
               <Cell key="range" onPick={() => setChosen(version.train_job)}><Plot tight own value={version.score} low={version.low} high={version.high} best={top.score} /></Cell>,

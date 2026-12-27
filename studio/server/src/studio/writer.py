@@ -9,7 +9,6 @@ from typing import Protocol
 
 from studio import claude_cli
 from studio.limits import CLAUDE_CALL_SECONDS, CLAUDE_EXAMPLES_PER_CALL
-from studio.projects import Project
 
 SHOWN_EARLIER = 120
 THEMES_PER_CALL = 3
@@ -25,13 +24,30 @@ class Written:
     cost_usd: float
 
 
+class Brief(Protocol):
+    """What a writer has to know. A use case holds it, and so does a draft that isn't one yet."""
+
+    id: str
+    instructions: str
+    topics: tuple[tuple[str, int], ...]
+    themes: tuple[str, ...]
+    languages: tuple[str, ...]
+    question_chars: int
+    answer_chars: int
+    baseline_examples: tuple[tuple[str, str], ...]
+    starters: tuple[dict, ...]
+
+    @property
+    def judged(self) -> bool: ...
+
+
 class Writer(Protocol):
     name: str
     account: str
 
     def write(
         self,
-        project: Project,
+        project: Brief,
         *,
         call: int,
         count: int,
@@ -51,7 +67,7 @@ MEANING_JUDGED = (
 MEANING_EXACT = "In `meaning`, write what the message asks for in 1 to 8 English words."
 
 
-def schema(project: Project, count: int) -> dict:
+def schema(project: Brief, count: int) -> dict:
     return {
         "type": "object",
         "additionalProperties": False,
@@ -78,7 +94,7 @@ def schema(project: Project, count: int) -> dict:
     }
 
 
-def shares(project: Project, count: int) -> dict[str, int]:
+def shares(project: Brief, count: int) -> dict[str, int]:
     """Splits `count` by the topic shares, largest remainder first."""
     exact = {name: count * share / 100 for name, share in project.topics}
     parts = {name: int(value) for name, value in exact.items()}
@@ -88,12 +104,12 @@ def shares(project: Project, count: int) -> dict[str, int]:
     return {name: part for name, part in parts.items() if part}
 
 
-def themes_for(project: Project, call: int) -> list[str]:
+def themes_for(project: Brief, call: int) -> list[str]:
     size = len(project.themes)
     return [project.themes[(call * THEMES_PER_CALL + offset) % size] for offset in range(THEMES_PER_CALL)]
 
 
-def request(project: Project, *, call: int, count: int, focus: str, earlier: list[str]) -> str:
+def request(project: Brief, *, call: int, count: int, focus: str, earlier: list[str]) -> str:
     lines = [
         f"Write {count} examples. "
         f"In every topic, use these languages equally: {', '.join(project.languages)}.",
@@ -184,13 +200,67 @@ STAND_IN_FRAMES = {
 }
 
 
-def _next_starters(project: Project, count: int, *, held: int) -> list[dict]:
+MADE_UP_STARTS = (
+    "Hello, quick question about",
+    "Still no news of",
+    "My sister bought",
+    "Bonjour, je vous écris pour",
+    "Yesterday I opened",
+    "Pouvez-vous regarder",
+    "Nobody told me that",
+    "Sorry to insist, but",
+    "Je ne comprends pas",
+    "Third message on",
+)
+MADE_UP_MIDDLES = (
+    "the green raincoat",
+    "une paire de bottes",
+    "two wool jumpers",
+    "le sac en cuir",
+    "that striped scarf",
+    "la commande de mars",
+    "a gift for my uncle",
+    "the linen trousers",
+    "mes chaussons bleus",
+    "an old invoice",
+)
+MADE_UP_ENDS = (
+    "and I would like an answer today",
+    "avant samedi si possible",
+    "because we leave on Friday",
+    "comme promis au téléphone",
+    "which looked fine in the picture",
+    "et la boîte était vide",
+    "since the shop moved",
+    "pour un mariage en juin",
+    "whatever the reason",
+    "merci d'avance",
+)
+
+
+def _next_starters(project: Brief, count: int, *, held: int) -> list[dict]:
     """The examples that come with the use case, in order. Past the last one it starts again, numbered."""
     found = []
     for index in range(held, held + count):
         row, turn = project.starters[index % len(project.starters)], index // len(project.starters)
         found.append({**row, "question": f"{row['question']} ({turn + 1})" if turn else row["question"]})
     return found
+
+
+def _made_up(project: Brief, rng: random.Random, index: int) -> dict:
+    """A message without sense, with an answer that the use case allows: one that the person checked for this
+    topic, or the topic itself when it is a label."""
+    topic = project.topics[index % len(project.topics)][0]
+    known = [answer for _, answer in project.baseline_examples if answer == topic or f'"{topic}"' in answer]
+    order = rng.randrange(10_000, 99_999)
+    said = f"{rng.choice(MADE_UP_STARTS)} {rng.choice(MADE_UP_MIDDLES)} {rng.choice(MADE_UP_ENDS)} ({order})"
+    return {
+        "question": said,
+        "answer": rng.choice(known or [topic]),
+        "meaning": topic[:MEANING_CHARS],
+        "language": project.languages[index % len(project.languages)],
+        "topic": topic,
+    }
 
 
 class StandInWriter:
@@ -207,6 +277,9 @@ class StandInWriter:
             examples = _next_starters(project, count, held=len(earlier))
             return Written(examples=examples, prompt=prompt, model="stand-in", cost_usd=0.0)
         rng = random.Random(f"{project.id}-{call}-{len(earlier)}")
+        if not project.judged:
+            examples = [_made_up(project, rng, index) for index in range(count)]
+            return Written(examples=examples, prompt=prompt, model="stand-in", cost_usd=0.0)
         examples = []
         for index in range(count):
             language = ("English", "French")[index % 2]

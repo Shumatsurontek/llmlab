@@ -1,6 +1,7 @@
 import { useStudio } from "./studio-context";
 import type { GradedAnswer } from "./types";
 
+const ONLY: Record<string, string> = { emoji: "to answer in emoji", tool_call: "to call tools" };
 type Expected = Pick<GradedAnswer, "test_meaning" | "test_reference">;
 /** What changes on the pages from one use case to another: what is expected, who scores, and how much room an answer takes. */
 export function useCase() {
@@ -9,6 +10,8 @@ export function useCase() {
   const judged = project?.judged ?? true;
   return {
     short, judged,
+    ruled: project?.ruled ?? false,
+    only: ONLY[project?.form ?? ""] ?? "for what it learned",
     expected: judged ? "Expected meaning" : "Expected answer",
     expectedOf: (answer: Expected) => (judged ? answer.test_meaning : answer.test_reference),
     width: (usual: number | string, narrow?: number) => (short ? { width: usual, narrow } : { width: "21%" }),

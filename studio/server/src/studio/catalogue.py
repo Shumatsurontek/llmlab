@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import Literal, Protocol
 
 from studio.errors import StudioError
 
@@ -20,6 +20,7 @@ class Model:
     note: str
     relative_speed: float
     thinking_switch: bool
+    after_thinking: str
     lora_modules: tuple[str, ...]
     tried: bool
     checked_on: str
@@ -28,7 +29,8 @@ class Model:
 
 @dataclass(frozen=True, kw_only=True)
 class Gpu:
-    """`overhead_seconds` is what a training job needs besides training: start, download, load, save."""
+    """`overhead_seconds` is what a training job needs besides training: start, download, load, save.
+    `tried` is true when real trainings gave its speed."""
 
     id: str
     name: str
@@ -38,6 +40,7 @@ class Gpu:
     seconds_per_1k_tokens: float
     overhead_seconds: int
     batch_size: int
+    tried: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,14 +60,17 @@ class Method:
     whole_model: bool
 
 
-PRICES_CHECKED_ON = "2026-12-26"
+PRICES_CHECKED_ON = "2026-12-27"
 PRICES_SOURCE = "https://modal.com/pricing"
-CPU_USD_PER_CORE_SECOND = 0.0473 / 3600
-MEMORY_USD_PER_GIB_SECOND = 0.008 / 3600
+CPU_USD_PER_CORE_SECOND = 0.0000131
+MEMORY_USD_PER_GIB_SECOND = 0.00000222
 DOWNLOAD_USD_PER_GIB = 0.04
-JOB_CORES = 4
 EXTRAS_MARGIN = 1.12
-JOB_MEMORY_GIB = 16
+MEMORY_CEILING = 2
+REGION_FACTOR = {"any": 1.0, "us": 1.15, "eu": 1.15}
+GUARD_CORES = 0.125
+GUARD_MEMORY_MIB = (128, 512)
+USUAL_MACHINE = {"region": "any", "cores": 4, "memory_gb": 16}
 
 LFM_MODULES = ("q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj", "w1", "w2", "w3")
 LFM2_MODULES = ("q_proj", "k_proj", "v_proj", "in_proj", "out_proj", "w1", "w2", "w3")
@@ -82,6 +88,7 @@ MODELS = (
         note="Reasons before answering by default. The studio turns that off.",
         relative_speed=1.0,
         thinking_switch=True,
+        after_thinking="",
         lora_modules=LFM_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -98,6 +105,7 @@ MODELS = (
         note="The previous generation, without reasoning.",
         relative_speed=0.7,
         thinking_switch=False,
+        after_thinking="",
         lora_modules=LFM2_MODULES,
         tried=False,
         checked_on="2026-12-26",
@@ -114,6 +122,7 @@ MODELS = (
         note="The smallest and cheapest to try. The studio turns its reasoning off.",
         relative_speed=0.4,
         thinking_switch=True,
+        after_thinking="\n\n",
         lora_modules=QWEN_MODULES,
         tried=True,
         checked_on="2026-12-26",
@@ -130,6 +139,7 @@ MODELS = (
         note="Same size as LFM3, with a licence that allows any use.",
         relative_speed=1.0,
         thinking_switch=True,
+        after_thinking="\n\n",
         lora_modules=QWEN_MODULES,
         tried=False,
         checked_on="2026-12-26",
@@ -147,16 +157,84 @@ GPUS = (
         seconds_per_1k_tokens=1.5,
         overhead_seconds=30,
         batch_size=8,
+        tried=True,
     ),
     Gpu(
         id="L4",
         name="Modal, L4",
         place="modal",
         memory_gb=24,
-        usd_per_second=0.74 / 3600,
+        usd_per_second=0.000206,
         seconds_per_1k_tokens=1.2,
         overhead_seconds=180,
         batch_size=16,
+        tried=True,
+    ),
+    Gpu(
+        id="A10",
+        name="Modal, A10",
+        place="modal",
+        memory_gb=24,
+        usd_per_second=0.000275,
+        seconds_per_1k_tokens=0.4,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
+    ),
+    Gpu(
+        id="L40S",
+        name="Modal, L40S",
+        place="modal",
+        memory_gb=48,
+        usd_per_second=0.000553,
+        seconds_per_1k_tokens=0.3,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
+    ),
+    Gpu(
+        id="A100-40GB",
+        name="Modal, A100 40 GB",
+        place="modal",
+        memory_gb=40,
+        usd_per_second=0.000608,
+        seconds_per_1k_tokens=0.25,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
+    ),
+    Gpu(
+        id="A100-80GB",
+        name="Modal, A100 80 GB",
+        place="modal",
+        memory_gb=80,
+        usd_per_second=0.000747,
+        seconds_per_1k_tokens=0.25,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
+    ),
+    Gpu(
+        id="H100",
+        name="Modal, H100",
+        place="modal",
+        memory_gb=80,
+        usd_per_second=0.001192,
+        seconds_per_1k_tokens=0.2,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
+    ),
+    Gpu(
+        id="H200",
+        name="Modal, H200",
+        place="modal",
+        memory_gb=141,
+        usd_per_second=0.001386,
+        seconds_per_1k_tokens=0.18,
+        overhead_seconds=180,
+        batch_size=16,
+        tried=False,
     ),
 )
 METHODS = (
@@ -245,13 +323,33 @@ def download_usd(gpu_id: str, gigabytes: float) -> float:
     return 0.0 if gpu(gpu_id).place == "mac" else gigabytes * 1e9 / 2**30 * DOWNLOAD_USD_PER_GIB
 
 
-def usd_per_second(gpu_id: str) -> float:
-    """The full price of the machine, with a margin for what Modal adds: network and extra processor time."""
-    machine = gpu(gpu_id)
-    if machine.place == "mac":
+class Rented(Protocol):
+    """What the price of a machine depends on. Settings and jobs both say it."""
+
+    gpu: str
+    region: str
+    cores: int
+    memory_gb: int
+
+
+def _usd_per_second(machine: Rented, memory_gb: int) -> float:
+    chosen = gpu(machine.gpu)
+    if chosen.place == "mac":
         return 0.0
-    reserved = JOB_CORES * CPU_USD_PER_CORE_SECOND + JOB_MEMORY_GIB * MEMORY_USD_PER_GIB_SECOND
-    return (machine.usd_per_second + reserved) * EXTRAS_MARGIN
+    guard_gb = GUARD_MEMORY_MIB[1] / 1024
+    cores, memory = machine.cores + GUARD_CORES, memory_gb + guard_gb
+    beside = cores * CPU_USD_PER_CORE_SECOND + memory * MEMORY_USD_PER_GIB_SECOND
+    return (chosen.usd_per_second + beside) * REGION_FACTOR[machine.region] * EXTRAS_MARGIN
+
+
+def usd_per_second(machine: Rented) -> float:
+    """The full price of the machine and its guard, with a margin for what Modal adds."""
+    return _usd_per_second(machine, machine.memory_gb)
+
+
+def most_usd_per_second(machine: Rented) -> float:
+    """Modal bills the memory used when it is more than what was asked, up to the ceiling a job sets."""
+    return _usd_per_second(machine, machine.memory_gb * MEMORY_CEILING)
 
 
 def as_dicts(entries: tuple) -> list[dict]:

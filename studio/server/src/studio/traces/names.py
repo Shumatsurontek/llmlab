@@ -85,14 +85,29 @@ def _clean(name: str) -> str:
     return TITLES.sub("", name.strip(" .,;:!?'\u2019\"\n")).strip()
 
 
-def people(texts: list[str]) -> list[str]:
-    """The names in one conversation, longest first. A name found once is known in all its messages."""
+def _holds(name: str, word: str) -> bool:
+    return name != word and re.search(rf"(?<!\w){re.escape(word)}(?!\w)", name) is not None
+
+
+def said_as_a_name(texts: list[str], word: str) -> bool:
+    """ "My name is Emma": someone is called so in this conversation, whatever the word means elsewhere."""
+    return any(_clean(name).casefold() == word for text in texts for name in _by_the_words_around(text))
+
+
+def people(texts: list[str], shown: frozenset[str] = frozenset()) -> list[str]:
+    """The names in one conversation, longest first. A name found once is known in all its messages. `shown`
+    holds, in lower case, the words that the person says are nobody's name. One of them stays masked where
+    someone is called so, or where it is part of a longer name that is still masked."""
     found = {_clean(name) for text in texts for name in (*_by_the_model(text), *_by_the_words_around(text))}
     kept = {
         name
         for name in found
         if len(name) >= MIN_CHARS and not all(word.casefold() in NOT_NAMES for word in name.split())
     }
+    for word in sorted(shown, key=len, reverse=True):
+        if any(_holds(name.casefold(), word) for name in kept) or said_as_a_name(texts, word):
+            continue
+        kept = {name for name in kept if name.casefold() != word}
     parts = {part for name in kept for part in name.split() if len(part) > MIN_CHARS and part[0].isupper()}
     parts = {part for part in parts if part.casefold() not in NOT_NAMES}
     return sorted(kept | parts, key=lambda name: (-len(name), name))

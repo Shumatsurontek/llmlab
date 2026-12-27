@@ -75,7 +75,7 @@ export function limitsOf(found: Measured): string[] {
     `${name} was trained as a whole. Each point keeps that training in some blocks and puts the original back in the others. That isn't the same as training only those blocks, so it can't tell you which blocks to train.${alone ? ` With seed ${alone.seed}, the last ${alone.blocks} blocks give ${ranged(alone.kept)} right answers written as agreed when a full training is kept there, and ${ranged(alone.only)} when only they are trained. That is one training of each kind.` : ""}`,
     "A mix can do worse than both models, because its parts were never trained together. So the line doesn't show where the model keeps what it knows.",
     `It doesn't say where a skill was learned.${study?.single_block ? " Put any single block back to the original, and almost nothing changes." : ""}`,
-    `Every point is a real run of the model on ${found.messages === found.of_messages ? "" : `the first ${count(found.messages)} of `}${count(found.of_messages)} messages. Nothing is guessed between two points.`,
+    `Every point is a real run of the model on ${found.messages === found.of_messages ? "" : `${count(found.messages)} of the `}${count(found.of_messages)} messages. Nothing is guessed between two points.`,
     `${counted.length > 0 ? `There are only ${listed(counted.map((group) => `${after.scores[group.looks[0]!.name]![1]} ${group.questions}`))}. ` : ""}The shaded band is where the true score likely is. On ${count(asked)} messages, a gap under about ${spread(asked)} points can be chance, or a smaller one when a score is near 0 or 100%.`,
     `"However it's written" is generous: ${generous}.`,
     ...groupsOf(found).filter((group) => group.silent && rateOf(before.scores[group.looks[0]!.name]!) < 0.5).map((group) => `The original ${lower(group.looks[0]!.title)} alone on ${countOf(before.scores[group.looks[0]!.name]!)} questions. ${group.silent}`),
@@ -94,25 +94,4 @@ export function kindsIn(blocks: InsideBlocks): [BlockKind, number][] {
   const counts = new Map<BlockKind, number>();
   blocks.kinds.forEach((kind) => counts.set(kind, (counts.get(kind) ?? 0) + 1));
   return [...counts].sort(([a], [b]) => REACH[a] - REACH[b]);
-}
-
-export type Written = { text: string; from: number; to: number };
-const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
-/** The tokens of an answer, grouped where a whole character ends: half an emoji has no text of its own. */
-export function writtenIn(pieces: string[]): Written[] {
-  const bytes = pieces.map((piece) => piece.split(" ").map((hex) => parseInt(hex, 16)));
-  const all = new TextDecoder().decode(new Uint8Array(bytes.flat()));
-  const stops = new Set<number>();
-  let at = 0;
-  for (const { segment } of letters.segment(all)) stops.add((at += new TextEncoder().encode(segment).length));
-  const found: Written[] = [];
-  let [from, start, length] = [0, 0, 0];
-  const whole = new Uint8Array(bytes.flat());
-  bytes.forEach((piece, index) => {
-    length += piece.length;
-    if (!stops.has(length)) return;
-    found.push({ text: new TextDecoder().decode(whole.slice(start, length)), from, to: index + 1 });
-    [from, start] = [index + 1, length];
-  });
-  return found;
 }

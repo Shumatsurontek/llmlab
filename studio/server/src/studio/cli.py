@@ -9,7 +9,8 @@ import time
 from pathlib import Path
 
 from studio import background, catalogue, claude_cli, engine, examples
-from studio.config import TRAINER_VARIABLE, Paths, load_paths, trainer_name
+from studio.benchmarks import offered
+from studio.config import HOME_VARIABLE, PREVIEW_VARIABLE, TRAINER_VARIABLE, Paths, load_paths, trainer_name
 from studio.db import initialise, now, session
 from studio.errors import StudioError
 from studio.projects import load_project
@@ -143,6 +144,9 @@ def _serve(paths: Paths, trainer, args) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="studio", description=__doc__)
     parser.add_argument("--simulate", action="store_true", help="try the studio without training or paying")
+    parser.add_argument(
+        "--preview", action="store_true", help="show a copy of your data, with Claude and Modal closed"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="open the page's server")
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -165,6 +169,29 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--noise", type=int, default=STARTING_SETTINGS.noise)
     run.add_argument("--seed", type=int, default=STARTING_SETTINGS.seed)
     run.add_argument(
+        "--patience",
+        type=int,
+        default=STARTING_SETTINGS.patience,
+        help="checks during training without progress before it stops, 0 to go to the last step",
+    )
+    run.add_argument(
+        "--checks",
+        type=int,
+        default=STARTING_SETTINGS.checks,
+        help="checks during training, on unseen examples",
+    )
+    run.add_argument(
+        "--most-minutes",
+        type=int,
+        default=STARTING_SETTINGS.most_minutes,
+        help="end the training in time, 0 for the studio's own limit",
+    )
+    run.add_argument("--region", choices=catalogue.REGION_FACTOR, default=STARTING_SETTINGS.region)
+    run.add_argument("--cores", type=int, default=STARTING_SETTINGS.cores, help="of the Modal machine")
+    run.add_argument(
+        "--memory-gb", type=int, default=STARTING_SETTINGS.memory_gb, help="of the Modal machine"
+    )
+    run.add_argument(
         "--without-tests",
         action="store_true",
         help="score on the messages kept aside only, to choose between methods",
@@ -173,6 +200,13 @@ def _parser() -> argparse.ArgumentParser:
         "--keep-weights",
         action="store_true",
         help="keep the trained weights of a full fine-tuning, to look inside the model later",
+    )
+    run.add_argument(
+        "--benchmarks",
+        nargs="*",
+        choices=offered.IDS,
+        default=[],
+        help="benchmarks to add after the scores, free on this Mac",
     )
     run.add_argument("--versions", type=int, default=1)
     run.add_argument("--writer-model", choices=claude_cli.MODELS, default=claude_cli.MODELS[0])
@@ -201,6 +235,10 @@ def _on_step(connection, shown):
 def _execute(args) -> int:
     if args.simulate:
         os.environ[TRAINER_VARIABLE] = "fake"
+    if args.preview:
+        os.environ[PREVIEW_VARIABLE] = "1"
+        if not os.environ.get(HOME_VARIABLE):
+            raise StudioError(f"A preview needs a copy of your data: give its folder in {HOME_VARIABLE}.")
     paths = load_paths()
     initialise(paths.database)
     with session(paths.database) as connection:
@@ -229,7 +267,7 @@ def _execute(args) -> int:
             return 0 if result["gpu_off"] else FAILED_EXIT
         if args.command == "continue":
             if engine.get(connection, args.run)["status"] in ("failed", "stopped"):
-                engine.resume(connection, trainer, args.run)
+                engine.resume(connection, paths, trainer, args.run)
             return _drive(paths, trainer, args.run, args)
         ceiling = claude_ceiling(
             new_examples=args.examples,
@@ -250,6 +288,12 @@ def _execute(args) -> int:
             gpu=args.gpu,
             batch_size=catalogue.gpu(args.gpu).batch_size,
             keep=STARTING_SETTINGS.keep,
+            patience=args.patience,
+            checks=args.checks,
+            most_minutes=args.most_minutes,
+            region=args.region,
+            cores=args.cores,
+            memory_gb=args.memory_gb,
         )
         pipeline_id = engine.create(
             connection,
@@ -266,6 +310,7 @@ def _execute(args) -> int:
             settings=settings,
             score_tests=not args.without_tests,
             keep_weights=args.keep_weights,
+            benchmarks=args.benchmarks,
             focus="",
         )
         print(f"Run {pipeline_id}")

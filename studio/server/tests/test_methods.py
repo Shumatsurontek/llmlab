@@ -45,6 +45,7 @@ def test_the_price_follows_the_method_and_counts_a_whole_model_brought_home(conn
         id="x",
         kind="train",
         gpu="L4",
+        **catalogue.USUAL_MACHINE,
         max_seconds=train["max_seconds"],
         download_gb=train["download_gb"],
         spec={},

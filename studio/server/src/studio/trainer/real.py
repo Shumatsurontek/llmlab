@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from studio import catalogue
-from studio.trainer import Job, Update
+from studio.trainer import Ended, Job, Update
 from studio.trainer.mac import MacTrainer
 from studio.trainer.modal_gpu import ModalTrainer
 
@@ -31,10 +31,13 @@ class RealTrainer:
     def submit(self, job: Job) -> str:
         return self._machine(job.gpu).submit(job)
 
+    def find(self, job: Job) -> str | None:
+        return self._machine(job.gpu).find(job)
+
     def poll(self, job: Job, call_id: str, cursor: int) -> Update:
         return self._machine(job.gpu).poll(job, call_id, cursor)
 
-    def cancel(self, job: Job, call_id: str | None) -> bool:
+    def cancel(self, job: Job, call_id: str | None) -> Ended | None:
         return self._machine(job.gpu).cancel(job, call_id)
 
     def download(self, job: Job, call_id: str, name: str, target: Path) -> None:

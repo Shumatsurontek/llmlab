@@ -104,7 +104,7 @@ def test_a_finished_comparison_follows_the_rule_and_keeps_its_earlier_figures(sc
     assert compared["loops"][0]["score"] == now[main]
     assert any(
         "Numbers are now compared exactly" in line
-        for line in library.corrections(studio.connection, studio.paths, pipeline_id, 1)
+        for line in library.corrections(studio.connection, studio.paths, studio.project, pipeline_id, 1)
     ) == (now[main] != _trained(compared["before"], test.id)["metrics"][main])
 
 

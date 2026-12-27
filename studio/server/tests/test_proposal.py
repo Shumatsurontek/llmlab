@@ -68,7 +68,7 @@ def proposed(studio, *, asked: int, spent: float, same: bool = True) -> str:
 def test_a_proposal_that_no_longer_fits_offers_the_largest_number_that_does(studio, monkeypatch):
     monkeypatch.setattr(engine, "check_writer", lambda *_: None)
     pipeline_id = proposed(studio, asked=200, spent=CLAUDE_LIMIT_USD - 1.09)
-    offered = engine.next_version(studio.connection, studio.pipeline(pipeline_id))
+    offered = engine.next_version(studio.connection, studio.paths, studio.pipeline(pipeline_id))
     assert offered["refusal"] == "" and 0 < offered["new_examples"] < 200
     assert offered["claude_usd"] <= 1.09
     more, worst = affordable(
@@ -82,9 +82,15 @@ def test_a_proposal_that_no_longer_fits_offers_the_largest_number_that_does(stud
     )
     assert more == offered["new_examples"] + 25 and worst > 1.09, "one more group would pass the limit"
     with pytest.raises(Refused, match="Check it again"):
-        engine.accept(studio.connection, pipeline_id, claude_usd=offered["claude_usd"], new_examples=200)
+        engine.accept(
+            studio.connection, studio.paths, pipeline_id, claude_usd=offered["claude_usd"], new_examples=200
+        )
     engine.accept(
-        studio.connection, pipeline_id, claude_usd=offered["claude_usd"], new_examples=offered["new_examples"]
+        studio.connection,
+        studio.paths,
+        pipeline_id,
+        claude_usd=offered["claude_usd"],
+        new_examples=offered["new_examples"],
     )
     config = studio.pipeline(pipeline_id)["config"]
     assert config["accepted_examples"] == {"2": offered["new_examples"]}
@@ -95,13 +101,13 @@ def test_a_proposal_that_no_longer_fits_offers_the_largest_number_that_does(stud
 
 def test_a_proposal_of_examples_alone_is_refused_when_none_can_be_paid(studio):
     pipeline_id = proposed(studio, asked=200, spent=CLAUDE_LIMIT_USD - 0.5)
-    offered = engine.next_version(studio.connection, studio.pipeline(pipeline_id))
+    offered = engine.next_version(studio.connection, studio.paths, studio.pipeline(pipeline_id))
     assert offered["new_examples"] == 0 and offered["refusal"]
 
 
 def test_new_settings_are_still_offered_without_new_examples(studio):
     pipeline_id = proposed(studio, asked=200, spent=CLAUDE_LIMIT_USD - 0.5, same=False)
-    offered = engine.next_version(studio.connection, studio.pipeline(pipeline_id))
+    offered = engine.next_version(studio.connection, studio.paths, studio.pipeline(pipeline_id))
     assert offered["new_examples"] == 0 and offered["refusal"] == ""
 
 
@@ -112,4 +118,4 @@ def test_a_finished_run_without_a_proposal_has_no_next_version_and_can_still_be_
         "UPDATE steps SET status = 'skipped', outputs = '{}' WHERE pipeline_id = ? AND name = 'propose'",
         (pipeline_id,),
     )
-    assert engine.next_version(studio.connection, studio.pipeline(pipeline_id)) is None
+    assert engine.next_version(studio.connection, studio.paths, studio.pipeline(pipeline_id)) is None

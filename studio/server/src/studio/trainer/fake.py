@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from studio.trainer import ConnectionLost, Job, Update
+from studio.trainer import ConnectionLost, Ended, Job, Update
 from studio.trainer.local import LocalTrainer
 
 SPEED_VARIABLE = "STUDIO_FAKE_SPEED"
@@ -54,7 +54,7 @@ class FakeTrainer(LocalTrainer):
         self._check_online()
         return super().poll(job, call_id, cursor)
 
-    def cancel(self, job: Job, call_id: str | None) -> bool:
+    def cancel(self, job: Job, call_id: str | None) -> Ended | None:
         self._check_online()
         return super().cancel(job, call_id)
 

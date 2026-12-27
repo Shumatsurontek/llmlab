@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from studio import model_file
+from studio.asked import PERSON
 from studio.errors import StepFailed
 from studio.limits import ANSWER_SECONDS, MODEL_START_SECONDS
 
@@ -134,20 +135,21 @@ class LlamaServer:
         messages = [{"role": "system", "content": variant["system"]}] if variant["system"] else []
         for shown, answer in variant["examples"]:
             messages += [{"role": "user", "content": shown}, {"role": "assistant", "content": answer}]
-        messages += [*question["history"], {"role": "user", "content": question["prompt"]}]
+        last = {"role": question.get("speaker", PERSON), "content": question["prompt"]}
+        messages += [*question["history"], last]
         body = {
             "temperature": sampling["temperature"],
             "top_k": sampling["top_k"],
             "top_p": 1.0,
             "min_p": 0.0,
             "repeat_penalty": sampling["repetition_penalty"],
-            "seed": SEED,
+            "seed": sampling.get("seed", SEED),
         }
         prompt = self._prompt(messages, thinking=variant["thinking_tokens"] > 0)
         if variant["thinking_tokens"]:
             limit = {"n_predict": variant["thinking_tokens"], "stop": [THINKING_END]}
             thought = self._post("/completion", {**body, **limit, "prompt": prompt})
-            prompt += thought["content"] + THINKING_END
+            prompt += thought["content"] + THINKING_END + variant["after_thinking"]
         grammar = {"grammar": variant["grammar"]} if variant["grammar"] else {}
         reply = self._post(
             "/completion", {**body, **grammar, "prompt": prompt, "n_predict": sampling["max_tokens"]}

@@ -10,15 +10,17 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
+from studio.asked import PERSON, before
 from studio.checks import SAME_MEANING, Checker, everything_asked, normalise
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
 from studio.limits import MAX_EXAMPLES_PER_PROJECT, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, VALIDATION_ONE_IN
-from studio.projects import Project
+from studio.projects import Project, read_lines
 
 STAND_IN = "stand-in"
 STARTER = "starter"
 TRACES = "traces"
+DATASET = "dataset"
 QUESTION_KEYS = ("question", "prompt", "instruction", "user", "input")
 ANSWER_KEYS = ("answer", "completion", "response", "assistant", "output")
 
@@ -41,6 +43,15 @@ def pool(connection: sqlite3.Connection, project_id: str, *, writer: str, status
     ]
 
 
+def count(connection: sqlite3.Connection, project_id: str, *, writer: str, status: str) -> int:
+    """As many as `pool` holds. Every page asks for it, so it reads no example."""
+    return connection.execute(
+        f"""SELECT COUNT(*) AS n FROM examples WHERE project = ? AND status = ?
+            {"" if writer == STAND_IN else "AND source != 'stand-in'"}""",
+        (project_id, status),
+    ).fetchone()["n"]
+
+
 def _asked(row: dict) -> str:
     return normalise(everything_asked(row["question"], row["history"]))
 
@@ -56,8 +67,8 @@ def add(
     connection.executemany(
         """INSERT INTO examples (project, batch_id, source, question, answer, language, topic, status,
            approved_by, problems, copy_of, wrong, reviewed, meaning, meaning_state, edited, created_at,
-           history, conversation)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', '[]', '', '', 0, ?, 'unread', 0, ?, ?, ?)""",
+           history, conversation, speaker)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', '[]', '', '', 0, ?, 'unread', 0, ?, ?, ?, ?)""",
         [
             (
                 project_id,
@@ -71,6 +82,7 @@ def add(
                 now(),
                 dumps(row.get("history", [])),
                 row.get("conversation", ""),
+                row.get("speaker", PERSON),
             )
             for row in rows
         ],
@@ -174,8 +186,21 @@ def unreviewed(connection: sqlite3.Connection, project_id: str, *, writer: str) 
 
 
 def from_code(row: dict) -> bool:
-    """Whether Claude has nothing to check: code wrote this answer, or it comes from traces and stays here."""
-    return row["source"] == TRACES or (row["source"] == STARTER and not row["edited"])
+    """Whether Claude has nothing to check: code wrote this answer, people published it with a dataset, or it
+    comes from traces and stays here."""
+    return row["source"] in (TRACES, DATASET) or (row["source"] == STARTER and not row["edited"])
+
+
+def to_learn(connection: sqlite3.Connection, project_id: str, *, writer: str) -> list[dict]:
+    """The examples that a training started now would study, once the clean ones are approved. Every page and
+    Saphira give the time of these."""
+    return [
+        row
+        for row in pool(connection, project_id, writer=writer, status=None)
+        if row["status"] != "rejected"
+        and not row["problems"]
+        and not is_validation(row["question"], row["conversation"])
+    ]
 
 
 def unchecked(connection: sqlite3.Connection, project_id: str, *, writer: str) -> int:
@@ -255,7 +280,7 @@ def parse_import(text: str) -> list[dict]:
     """JSONL or CSV. Chat-format rows with a `messages` list are accepted when they hold one exchange."""
     if len(text.encode()) > MAX_IMPORT_BYTES:
         raise Refused(f"The file is over {MAX_IMPORT_BYTES // 1_000_000} MB")
-    lines = [line for line in text.lstrip("\ufeff").splitlines() if line.strip()]
+    lines = [line for line in text.lstrip("\ufeff").replace("\r\n", "\n").split("\n") if line.strip()]
     if not lines:
         raise StudioError("The file is empty")
     if lines[0].lstrip().startswith("{"):
@@ -318,7 +343,7 @@ def freeze(connection: sqlite3.Connection, project: Project, *, writer: str, fol
     for row in rows:
         part = "validation" if is_validation(row["question"], row["conversation"]) else "train"
         kept = {key: row[key] for key in ("question", "answer", "meaning", "topic")}
-        parts[part].append({**kept, "history": row["history"]} if row["history"] else kept)
+        parts[part].append({**kept, **before(row)} if row["history"] else kept)
     digest = hashlib.sha256()
     for name, kept in parts.items():
         text = "".join(dumps(row) + "\n" for row in kept)
@@ -353,6 +378,7 @@ def _version(
         kept = [
             {key: row[key] for key in ("question", "answer", "topic", "language", "approved_by")}
             | {key: row[key] for key in ("history", "conversation") if row[key]}
+            | ({"speaker": row["speaker"]} if row["speaker"] != PERSON else {})
             for row in rows
         ]
         connection.execute(
@@ -373,4 +399,4 @@ def _version(
 
 
 def frozen(folder: Path, part: str) -> list[dict]:
-    return [json.loads(line) for line in (folder / f"{part}.jsonl").read_text(encoding="utf-8").splitlines()]
+    return list(read_lines(folder / f"{part}.jsonl"))

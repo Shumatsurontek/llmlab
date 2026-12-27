@@ -14,18 +14,23 @@ from dataclasses import asdict
 from pathlib import Path
 
 from studio import catalogue, examples, gpu_job, ledger, library, measure, memory
+from studio.asked import before
 from studio.config import Paths
 from studio.db import dumps, now
 from studio.errors import Refused, StudioError
 from studio.forms.looks import Looks
 from studio.limits import (
     BATTERY_CHECK_SECONDS,
+    INSIDE_LONG_MAX_SECONDS,
+    INSIDE_LONG_MESSAGES,
     INSIDE_MAX_SECONDS,
     INSIDE_MESSAGES,
     INSIDE_SHOWN,
     INSIDE_WAITING,
+    SHORT_TOKENS,
 )
 from studio.projects import Project
+from studio.settings import recipe as alike
 from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer
 
 SCHEMA = 1
@@ -41,6 +46,8 @@ GB_PER_BILLION = 4.0
 SECONDS_PER_BILLION = 48
 LEAST_SECONDS = 45
 USUAL_MESSAGES = 96
+LONG_TEXT_TIME = 20
+LONG_TEXT_MEMORY = 2.0
 ENDED = "The measure ended before it was complete."
 NEEDS_A_JUDGE = (
     "The answers of this use case take a reader, and this measure only counts what code can check."
@@ -105,14 +112,16 @@ def blocks_of(model_id: str) -> dict | None:
     return {"kinds": kinds, "window": config.get("sliding_window"), "conv": config.get("conv_L_cache")}
 
 
-def estimate(connection: sqlite3.Connection, project_id: str, model_id: str, messages: int) -> dict:
+def estimate(connection: sqlite3.Connection, project: Project, model_id: str, messages: int) -> dict:
     """From the last whole measure of this model on this Mac, in the same use case first because its answers
-    have the same length, or from its size when there is none."""
+    have the same length, or from its size when there is none. Long conversations only compare with those of
+    their own use case."""
+    long = is_long(project)
     row = connection.execute(
         """SELECT i.cost FROM insides i JOIN pipelines p ON p.id = i.pipeline_id
-           WHERE i.model = ? AND i.status = 'done' AND i.cost IS NOT NULL
+           WHERE i.model = ? AND i.status = 'done' AND i.cost IS NOT NULL AND (p.project = ? OR NOT ?)
            ORDER BY p.project = ? DESC, i.ended_at DESC LIMIT 1""",
-        (model_id, project_id),
+        (model_id, project.id, long, project.id),
     ).fetchone()
     if row is not None:
         cost = json.loads(row["cost"])
@@ -120,9 +129,10 @@ def estimate(connection: sqlite3.Connection, project_id: str, model_id: str, mes
         return {"seconds": round(cost["seconds"] * share), "memory_gb": cost["memory_gb"], "measured": True}
     billions = float(catalogue.model(model_id).parameters.removesuffix("B"))
     seconds = max(LEAST_SECONDS, billions * SECONDS_PER_BILLION * messages / USUAL_MESSAGES)
+    longer, larger = (LONG_TEXT_TIME, LONG_TEXT_MEMORY) if long else (1, 1.0)
     return {
-        "seconds": round(seconds),
-        "memory_gb": round(LEAST_GB + billions * GB_PER_BILLION, 1),
+        "seconds": round(seconds * longer),
+        "memory_gb": round(LEAST_GB + billions * GB_PER_BILLION * larger, 1),
         "measured": False,
     }
 
@@ -149,9 +159,18 @@ def _not_now(trainer: Trainer, needed_gb: float) -> str:
     return "" if trainer.name == "fake" else trainer.unavailable(MACHINE) or _no_memory(needed_gb)
 
 
-def _messages(paths: Paths, pipeline_id: str, loop: int) -> tuple[list[dict], int]:
+def is_long(project: Project) -> bool:
+    return project.most_tokens > SHORT_TOKENS
+
+
+def _messages(paths: Paths, project: Project, pipeline_id: str, loop: int) -> tuple[list[dict], int]:
+    """Long conversations take much more time, so a few are read. They are spread over all of them, because
+    the answers of one conversation follow each other."""
     everyone = examples.frozen(paths.run_dir(pipeline_id, loop), "validation")
-    return everyone[:INSIDE_MESSAGES], len(everyone)
+    if not is_long(project) or len(everyone) <= INSIDE_LONG_MESSAGES:
+        return everyone[:INSIDE_MESSAGES], len(everyone)
+    places = [index * len(everyone) // INSIDE_LONG_MESSAGES for index in range(INSIDE_LONG_MESSAGES)]
+    return [everyone[place] for place in places], len(everyone)
 
 
 def shown(looks: Looks, rows: list[dict]) -> list[int]:
@@ -213,8 +232,8 @@ def ask(
         raise Refused("This measure is already in the queue")
     if row is not None and row["status"] == "done" and found is not None:
         raise Refused("This version is already measured")
-    rows, _ = _messages(paths, pipeline_id, loop)
-    refusal = _not_now(trainer, estimate(connection, project.id, version["model"], len(rows))["memory_gb"])
+    rows, _ = _messages(paths, project, pipeline_id, loop)
+    refusal = _not_now(trainer, estimate(connection, project, version["model"], len(rows))["memory_gb"])
     if refusal:
         raise Refused(refusal)
     waiting = connection.execute("SELECT COUNT(*) AS n FROM insides WHERE status = 'waiting'").fetchone()["n"]
@@ -266,12 +285,13 @@ def _end(connection: sqlite3.Connection, pipeline_id: str, loop: int, status: st
 
 def _make_job(paths: Paths, project: Project, version: dict, found: dict | None) -> Job:
     model = catalogue.model(version["model"])
-    rows, _ = _messages(paths, version["pipeline_id"], version["loop"])
+    rows, _ = _messages(paths, project, version["pipeline_id"], version["loop"])
     return Job(
         id=f"{version['pipeline_id']}-{version['loop']}-{KIND}-{uuid.uuid4().hex[:6]}",
         kind=KIND,
         gpu=MACHINE,
-        max_seconds=INSIDE_MAX_SECONDS,
+        **catalogue.USUAL_MACHINE,
+        max_seconds=INSIDE_LONG_MAX_SECONDS if is_long(project) else INSIDE_MAX_SECONDS,
         download_gb=0.0,
         spec={
             "model": model.id,
@@ -282,10 +302,8 @@ def _make_job(paths: Paths, project: Project, version: dict, found: dict | None)
             "adapter": str(_adapter(paths, version["pipeline_id"], version["loop"])),
             "system": project.training_prompt,
             "form": project.form.name,
-            "rows": [
-                {"question": row["question"], "answer": row["answer"], "history": row.get("history", [])}
-                for row in rows
-            ],
+            "most_tokens": project.most_tokens,
+            "rows": [{"question": row["question"], "answer": row["answer"], **before(row)} for row in rows],
             "shown": shown(project.form.looks, rows),
             "done": _done(found),
         },
@@ -323,9 +341,9 @@ def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pro
     if row["status"] == "running":
         held = json.loads(row["job"]) if row["job"] else None
     else:
-        rows, _ = _messages(paths, pipeline_id, loop)
+        rows, _ = _messages(paths, project, pipeline_id, loop)
         refusal = _cannot(paths, project, version) or _not_now(
-            trainer, estimate(connection, project.id, version["model"], len(rows))["memory_gb"]
+            trainer, estimate(connection, project, version["model"], len(rows))["memory_gb"]
         )
         if refusal:
             return _end(connection, pipeline_id, loop, "stopped", refusal)
@@ -379,7 +397,7 @@ class _Follow:
     def __init__(self, connection, paths: Paths, project: Project, version: dict) -> None:
         self.connection, self.project, self.version = connection, project, version
         self.path = _path(paths, version["pipeline_id"], version["loop"])
-        self.rows, self.everyone = _messages(paths, version["pipeline_id"], version["loop"])
+        self.rows, self.everyone = _messages(paths, project, version["pipeline_id"], version["loop"])
         self.looks = project.form.looks
         self.chosen = shown(self.looks, self.rows)
         self.found = _load(paths, project, version)
@@ -405,6 +423,7 @@ class _Follow:
             "shown": [
                 {
                     "question": self.rows[index]["question"],
+                    **before(self.rows[index]),
                     "reference": self.rows[index]["answer"],
                     "pieces": None,
                     "prompt_tokens": None,
@@ -434,7 +453,7 @@ class _Follow:
 
     def finish(self, update) -> tuple[str, str]:
         if update.state == "cancelled":
-            return "stopped", "You stopped it."
+            return "stopped", update.reason or "You stopped it."
         if update.state == "failed":
             return "stopped", f"The job failed: {update.error}"
         if self.found is None or len(self.found["points"]) != _total(self.found):
@@ -481,8 +500,7 @@ def _twins(paths: Paths, project: Project, version: dict, everyone: list[dict]) 
     """Versions trained in the same way on the same examples, with another seed, and measured in full."""
 
     def recipe(entry: dict) -> tuple:
-        tuned = {name: value for name, value in entry["settings"].items() if name not in ("seed", "gpu")}
-        return entry["model"], entry["data"]["version"], tuned
+        return entry["model"], entry["data"]["version"], alike(entry["settings"])
 
     found = []
     for other in everyone:
@@ -521,7 +539,7 @@ def read(
         _row(connection, pipeline_id, loop),
         project.form.looks,
     )
-    rows, of_messages = _messages(paths, pipeline_id, loop)
+    rows, of_messages = _messages(paths, project, pipeline_id, loop)
     status = row["status"] if row is not None else None
     if status == "done" and found is None:
         status = None
@@ -533,7 +551,7 @@ def read(
         "reason": row["reason"] if status else "",
         "seconds_left": row["seconds_left"] if status else None,
         "cannot": "" if found else _cannot(paths, project, version),
-        "estimate": estimate(connection, project.id, version["model"], len(rows)),
+        "estimate": estimate(connection, project, version["model"], len(rows)),
         "blocks": blocks and {name: blocks[name] for name in ("kinds", "window", "conv")},
         "looks": looks and _described(looks),
         "messages": len(rows),

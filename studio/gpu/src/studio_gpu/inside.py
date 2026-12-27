@@ -11,12 +11,14 @@ from pathlib import Path
 
 from studio_gpu import methods
 from studio_gpu.report import Report
-from studio_gpu.train import conversation, fetch
+from studio_gpu.train import SHORT_TOKENS, conversation, fetch
 
 FIRST, LAST = "first", "last"
 MAX_BLOCKS = 128
 MAX_MESSAGES = 200
 MAX_PROMPT_TOKENS = 512
+MAX_LONG_PROMPT_TOKENS = 1024
+LONG_TOGETHER = 10
 LEAST_ANSWER_TOKENS = 48
 SPARE_TOKENS = 16
 MAX_ANSWER_TOKENS = 272
@@ -45,6 +47,15 @@ def kinds_of(config) -> list[str]:
     kinds = list(getattr(config, "layer_types", None) or [GLOBAL] * config.num_hidden_layers)
     assert len(kinds) == config.num_hidden_layers, "one kind per block"
     return kinds
+
+
+def together(lengths: list[int], most: int) -> list[list[int]]:
+    """Which prompts are read at the same time. Those of close lengths go together, to waste less."""
+    assert most > 0, f"{most} at a time"
+    if len(lengths) <= most:
+        return [list(range(len(lengths)))]
+    order = sorted(range(len(lengths)), key=lambda place: lengths[place])
+    return [order[start : start + most] for start in range(0, len(order), most)]
 
 
 @contextmanager
@@ -92,9 +103,13 @@ def inside(spec: dict, out: Path, report: Report) -> dict:
     started = time.monotonic()
     folder = fetch(spec, report)
     report.send("phase", name="Loading both models")
-    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"]).to("mps").eval()
+    long_texts = spec["most_tokens"] > SHORT_TOKENS
+    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"], long_texts=long_texts)
+    trained = trained.to("mps").eval()
     gc.collect()
-    original = AutoModelForCausalLM.from_pretrained(folder, dtype=torch.bfloat16).to("mps").eval()
+    config = methods.positions(folder, long_texts=long_texts)
+    original = AutoModelForCausalLM.from_pretrained(folder, config=config, dtype=torch.bfloat16)
+    original = original.to("mps").eval()
     tokenizer = AutoTokenizer.from_pretrained(folder)
     config, count = original.config, len(original.model.layers)
     assert count == len(trained.model.layers), "both models have the same blocks"
@@ -116,15 +131,22 @@ def inside(spec: dict, out: Path, report: Report) -> dict:
     longest = max(len(tokenizer.encode(row["answer"], add_special_tokens=False)) for row in rows)
     limit = max(LEAST_ANSWER_TOKENS, longest + SPARE_TOKENS)
     assert limit <= MAX_ANSWER_TOKENS, f"a right answer has {longest} tokens"
-    width = max(map(len, prompts))
-    assert width <= MAX_PROMPT_TOKENS, f"a prompt has {width} tokens"
-    pad = tokenizer.pad_token_id
-    ids = torch.tensor([[pad] * (width - len(p)) + p for p in prompts], device="mps")
-    mask = torch.tensor([[0] * (width - len(p)) + [1] * len(p) for p in prompts], device="mps")
-    memory = 0.0
+    widest = max(map(len, prompts))
+    assert widest <= (MAX_LONG_PROMPT_TOKENS if long_texts else MAX_PROMPT_TOKENS), f"{widest} tokens"
+    pad, memory = tokenizer.pad_token_id, 0.0
+    groups = together(list(map(len, prompts)), LONG_TOGETHER if long_texts else len(prompts))
 
-    def answers() -> list[list[int]]:
-        nonlocal memory
+    def padded(places: list[int]):
+        width = max(len(prompts[place]) for place in places)
+        rows = [
+            ([pad] * (width - len(p)) + p, [0] * (width - len(p)) + [1] * len(p))
+            for p in (prompts[place] for place in places)
+        ]
+        return tuple(torch.tensor(part, device="mps") for part in zip(*rows, strict=True))
+
+    given = [(places, *padded(places)) for places in groups]
+
+    def written(ids, mask) -> list[list[int]]:
         with torch.no_grad():
             made = trained.generate(
                 input_ids=ids,
@@ -136,12 +158,19 @@ def inside(spec: dict, out: Path, report: Report) -> dict:
                 top_p=None,
                 repetition_penalty=1.0,
                 pad_token_id=pad,
-            )[:, width:].tolist()
-        memory = max(memory, torch.mps.driver_allocated_memory() / 1e9)
+            )[:, ids.shape[1] :].tolist()
         return [
             row[: next((place + 1 for place, token in enumerate(row) if token in ends), len(row))]
             for row in made
         ]
+
+    def answers() -> list[list[int]]:
+        nonlocal memory
+        found = {}
+        for places, ids, mask in given:
+            found.update(zip(places, written(ids, mask), strict=True))
+            memory = max(memory, torch.mps.driver_allocated_memory() / 1e9)
+        return [found[place] for place in range(len(prompts))]
 
     report.send(
         "model",

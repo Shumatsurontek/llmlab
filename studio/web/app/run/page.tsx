@@ -7,11 +7,12 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Confirm, Loading, Notice, Switch } from "@/components/kit";
 import { Page, RunFrameContext } from "@/components/page";
 import { PARTS, STEP_VIEWS } from "@/components/steps";
-import { eventsOf } from "@/components/steps/events";
+import { eventsOf, savedAt } from "@/components/steps/events";
 import { messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
-import { ordinal, usd } from "@/lib/format";
-import type { Comparison, Pipeline, Plan, RunEvent, Step } from "@/lib/types";
+import { count, ordinal, usd } from "@/lib/format";
+import { TITLE } from "@/lib/preview";
+import type { Comparison, Pipeline, Plan, RunEvent, Step, StepName } from "@/lib/types";
 import { type Run, useRun } from "@/lib/use-run";
 
 const WORKING = ["running", "waiting"];
@@ -19,14 +20,14 @@ const MACHINE_STEPS = ["train", "export", "score"];
 const ICON = 14;
 const UNKNOWN_SHARE = 0.25;
 
-/** The step the run is at, or the best comparison once everything is finished. */
+/** The step the run is at, or the best score once everything is finished. */
 function currentStep(pipeline: Pipeline): Step {
   const own = pipeline.steps.filter((step) => step.loop === pipeline.loop);
   const next = own.find((step) => step.status !== "done" && step.status !== "skipped");
   if (next) return next;
   const compared = pipeline.steps.filter((step) => step.name === "compare" && step.status === "done").at(-1);
   const best = (compared?.outputs as Partial<Comparison> | undefined)?.best_loop;
-  return pipeline.steps.find((step) => step.name === "compare" && step.loop === best) ?? own.findLast((step) => step.status === "done") ?? own.at(-1)!;
+  return pipeline.steps.find((step) => step.name === "score" && step.loop === best) ?? own.findLast((step) => step.status === "done") ?? own.at(-1)!;
 }
 
 /** How far a running step is, when it says so. */
@@ -58,6 +59,8 @@ function StepIcon({ step, events }: { step: Step; events: RunEvent[] }) {
   }
 }
 
+/** Once over, the file and the comparison are read in Models and in Benchmark. Their old addresses still open. */
+const READ_ELSEWHERE: StepName[] = ["export", "compare"];
 const isOver = (step: Step) => step.status === "done" || step.status === "skipped";
 
 /** Five parts, then the steps inside the open one when there are several. A part opens on what matters in it now. */
@@ -66,9 +69,10 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
   const here = useRef<HTMLAnchorElement>(null);
   const titles = Object.fromEntries((studio?.steps ?? []).map((step) => [step.name, step.title]));
   const own = pipeline.steps.filter((step) => step.loop === active.loop);
+  const gone = (step: Step) => READ_ELSEWHERE.includes(step.name) && isOver(step);
   const parts = PARTS.map((part) => ({ ...part, steps: part.steps.map((name) => own.find((step) => step.name === name)!) }));
   const open = parts.find((part) => part.steps.includes(active))!;
-  const reached = open.steps.filter((step) => step.status !== "todo");
+  const reached = open.steps.filter((step) => step.status !== "todo" && (step === active || !gone(step)));
   const link = (step: Step) => `/run/?id=${pipeline.id}&loop=${step.loop}&step=${step.name}`;
   useEffect(() => { here.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, [open.title]);
   return {
@@ -76,7 +80,8 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
       <nav className="tabs steps" aria-label="Parts of this run">
         {parts.map((part) => {
           const busy = part.steps.find((step) => !isOver(step) && step.status !== "todo");
-          const last = part.steps.findLast((step) => step.status === "done") ?? part.steps.findLast((step) => step.status === "skipped");
+          const read = part.steps.filter((step) => !gone(step));
+          const last = read.findLast((step) => step.status === "done") ?? read.findLast((step) => step.status === "skipped");
           const target = busy ?? last;
           const state = busy ?? (part.steps.every(isOver) ? last : undefined);
           const content = <>{state && <StepIcon step={state} events={events} />}{part.title}</>;
@@ -88,13 +93,13 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
     ),
     inside: reached.length > 1 && (
       <nav className="inside" aria-label={`Steps of ${open.title}`}>
-        {reached.map((step) => <Link key={step.name} href={link(step)} aria-current={step === active ? "step" : undefined}>{titles[step.name] ?? step.name}</Link>)}
+        {reached.map((step) => <Link key={step.name} href={link(step)} aria-current={step === active ? "step" : undefined}>{titles[step.name] ?? ""}</Link>)}
       </nav>
     ),
   };
 }
 
-function StopButton({ pipeline, onDone, onProblem }: { pipeline: Pipeline; onDone: () => void; onProblem: (text: string) => void }) {
+function StopButton({ pipeline, saved, onDone, onProblem }: { pipeline: Pipeline; saved: number; onDone: () => void; onProblem: (text: string) => void }) {
   const [stopping, setStopping] = useState(false);
   const busy = pipeline.steps.find((step) => step.status === "running" && MACHINE_STEPS.includes(step.name));
   const waiting = pipeline.status === "waiting";
@@ -115,16 +120,16 @@ function StopButton({ pipeline, onDone, onProblem }: { pipeline: Pipeline; onDon
       danger={busy?.name === "train"}
       trigger={<Button kind={busy?.name === "train" ? "danger" : undefined} disabled={stopping}>{stopping ? "Stopping…" : waiting ? "Cancel" : "Stop"}</Button>}
     >
-      {busy?.name === "train" ? "What it learned so far is lost. Your examples are kept, and you can start again from the price." : "What is already done is kept, and you can resume later."}
+      {busy?.name === "train" ? (saved > 0 ? `You can resume from step ${count(saved)}, the last one saved.` : "Nothing is saved yet: it would start again from step 1. Your examples are kept.") : "What is already done is kept, and you can resume later."}
     </Confirm>
   );
 }
 
-/** Training loses its progress and starts from the first step. What was paid is spent, so more money needs a new yes, on the price page. */
-function againOf(now: Step, plan: Partial<Plan>): string {
+/** What was paid is spent, so more money needs a new yes, on the price page. */
+function againOf(now: Step, plan: Partial<Plan>, saved: number): string {
   if (now.name !== "train") return "Resume";
-  if (!plan.worst_usd) return "Start again, free";
-  return now.cost && now.cost.gpu_usd > 0 ? "See the price again" : `Start again, up to ${usd(plan.worst_usd)}`;
+  if (!plan.worst_usd) return saved > 0 ? `Resume from step ${count(saved)}, free` : "Start again, free";
+  return now.cost && now.cost.gpu_usd > 0 ? "See the price again" : `${saved > 0 ? "Resume" : "Start again"}, up to ${usd(plan.worst_usd)}`;
 }
 
 function RunView({ id }: { id: string }) {
@@ -136,11 +141,11 @@ function RunView({ id }: { id: string }) {
 function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const { online, refresh } = run;
   const { id } = pipeline;
-  const { reload, off, project, choose } = useStudio();
+  const { studio, reload, off, project, game, choose } = useStudio();
   const router = useRouter();
   const query = useSearchParams();
   const [problem, setProblem] = useState("");
-  useEffect(() => { if (project && project.id !== pipeline.project) choose(pipeline.project); }, [project, pipeline.project, choose]);
+  useEffect(() => { if (game || (project && project.id !== pipeline.project)) choose(pipeline.project); }, [game, project, pipeline.project, choose]);
   const follow = useCallback(() => {
     router.push(`/run/?id=${id}`);
     void refresh();
@@ -153,8 +158,8 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   useEffect(() => { if (!online) void reload(); }, [online, reload]);
   const waiting = pipeline.status === "waiting";
   useEffect(() => {
-    document.title = waiting ? "● Your turn, Studio" : "Studio";
-    return () => { document.title = "Studio"; };
+    document.title = waiting ? `● Your turn, ${TITLE}` : TITLE;
+    return () => { document.title = TITLE; };
   }, [waiting]);
 
   const now = currentStep(pipeline);
@@ -173,6 +178,7 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
       void refresh();
     }
   };
+  const saved = savedAt(run.events, now.loop);
   const working = WORKING.includes(pipeline.status);
   const link = run.events.findLast((event) => event.loop === active.loop && event.step === active.name && event.type === "connection");
   const unreachable = online && active.status === "running" && link?.type === "connection" && !link.payload.online;
@@ -182,18 +188,18 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const actions = (
     <>
       {pipeline.loop > 1 && <Switch label="Version of this run" value={String(active.loop)} onChange={(loop) => router.push(`/run/?id=${id}&loop=${loop}&step=${active.name}`)} options={Array.from({ length: pipeline.loop }, (_, index) => ({ value: String(index + 1), label: ordinal(index + 1) }))} />}
-      {(working || pipeline.gpu_unconfirmed) && <StopButton pipeline={pipeline} onDone={() => void refresh()} onProblem={setProblem} />}
+      {(working || pipeline.gpu_unconfirmed) && <StopButton pipeline={pipeline} saved={saved} onDone={() => void refresh()} onProblem={setProblem} />}
       {active !== now && working && <Button onClick={follow}>{waiting ? (now.name === "price" ? "See the price" : "Read the examples") : "Follow the run"}</Button>}
-      {active.name === "train" && scored?.status === "done" && <ButtonLink kind="main" href={`/run/?id=${id}&loop=${active.loop}&step=${pipeline.config.score_tests ? "compare" : "score"}`}>See the score</ButtonLink>}
+      {active.name === "train" && scored?.status === "done" && <ButtonLink kind="main" href={`/run/?id=${id}&loop=${active.loop}&step=score`}>See the score</ButtonLink>}
       {pipeline.status === "done" && active.name !== "train" && active.name !== "compare" && active.name !== "propose" && active.name !== "export" && <ButtonLink kind="main" href={pipeline.config.score_tests ? "/benchmark/" : "/benchmark/?view=versions&on=aside"}>See the benchmark</ButtonLink>}
     </>
   );
   const notices = (
     <>
       {!online && !off && <Notice tone="error">Connection lost. The run continues without this page, which catches up when it is back.</Notice>}
-      {unreachable && <Notice tone="error">The studio can&apos;t reach the training machine and keeps trying. The job continues there, up to its time limit.</Notice>}
+      {unreachable && <Notice tone="error">The studio can&apos;t reach the training machine and keeps trying. The job continues there, up to its time limit, and its result is kept.</Notice>}
       {paused && <Notice tone="waits">{paused}</Notice>}
-      {halted && <Notice tone={pipeline.status === "failed" ? "error" : "quiet"} action={<Button kind="main" onClick={() => void resume()}>{againOf(now, plan)}</Button>}>{now.error || pipeline.reason} {now.name === "train" ? "Your examples are kept." : "What was done before is kept."}</Notice>}
+      {halted && <Notice tone={pipeline.status === "failed" ? "error" : "quiet"} action={<Button kind="main" onClick={() => void resume()}>{againOf(now, plan, saved)}</Button>}>{now.error || pipeline.reason} {now.name === "train" ? "Your examples are kept." : "What was done before is kept."}</Notice>}
       {problem && <Notice tone="error">{problem}</Notice>}
       {active.status === "skipped" && active.error && <Notice tone="quiet">{active.error}</Notice>}
     </>

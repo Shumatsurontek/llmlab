@@ -3,17 +3,19 @@
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { get, messageOf, STUDIO_OFF } from "./api";
-import type { Benchmark, PipelineSummary, Project, Studio } from "./types";
+import type { Benchmark, GameEntry, GameResult, PipelineSummary, Project, Studio } from "./types";
 
 type Read = { data: Benchmark | null; error: string };
-/** `studio.pipelines` holds the runs of the open use case. `elsewhere` holds a run in progress in another one. */
+type ReadGame = { data: GameResult | null; error: string; reload: () => Promise<void> };
+/** `game` stands for `project` when the open use case is a game. `empty` is true until the person has a use case or a run of their own. `studio.pipelines` holds the runs of the open use case. `elsewhere` holds a run in progress in another one. */
 type Shared = {
-  studio: Studio | null; project: Project | null; elsewhere: PipelineSummary | undefined; choose: (project: string) => void;
-  off: boolean; error: string; reload: () => Promise<void>; benchmark: Read;
+  studio: Studio | null; project: Project | null; game: GameEntry | null; elsewhere: PipelineSummary | undefined; empty: boolean; choose: (project: string) => void;
+  off: boolean; error: string; reload: () => Promise<void>; benchmark: Read; played: ReadGame;
 };
 
 const NOTHING_READ: Read = { data: null, error: "" };
-const StudioContext = createContext<Shared>({ studio: null, project: null, elsewhere: undefined, choose: () => {}, off: false, error: "", reload: async () => {}, benchmark: NOTHING_READ });
+const NOTHING_PLAYED: ReadGame = { data: null, error: "", reload: async () => {} };
+const StudioContext = createContext<Shared>({ studio: null, project: null, game: null, elsewhere: undefined, empty: false, choose: () => {}, off: false, error: "", reload: async () => {}, benchmark: NOTHING_READ, played: NOTHING_PLAYED });
 
 const RETRY_MS = 3_000;
 const WATCH_MS = 15_000;
@@ -55,26 +57,42 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearInterval(timer);
   }, [troubled, working, reload]);
 
-  const project = whole?.projects.find((entry) => entry.id === chosen) ?? whole?.projects[0] ?? null;
-  const id = project?.id;
+  const game = whole?.games.find((entry) => entry.id === chosen) ?? null;
+  const project = game ? null : whole?.projects.find((entry) => entry.id === chosen) ?? whole?.projects[0] ?? null;
+  const id = game?.id ?? project?.id;
   const studio = useMemo(() => whole && { ...whole, pipelines: whole.pipelines.filter((run) => run.project === id) }, [whole, id]);
+  const playing = game?.id;
   const elsewhere = whole?.pipelines.find((run) => run.project !== id && inProgress(run));
+  const empty = whole !== null && whole.pipelines.length === 0 && !whole.projects.some((entry) => entry.own);
   const moved = studio?.pipelines.map((run) => [run.id, run.status, run.loop, run.at, run.score].join()).join(" ");
   const [benchmark, setBenchmark] = useState<Read & { of: string }>({ ...NOTHING_READ, of: "" });
   useEffect(() => {
-    if (!id || off) return;
+    if (!id || playing || off) return;
     let current = true;
     get<Benchmark>(`/projects/${id}/benchmark`)
       .then((data) => current && setBenchmark({ data, error: "", of: id }))
       .catch((problem) => current && setBenchmark((known) => ({ data: known.of === id ? known.data : null, error: messageOf(problem), of: id })));
     return () => { current = false; };
-  }, [id, moved, off]);
-  return <StudioContext.Provider value={{ studio, project, elsewhere, choose, off, error, reload, benchmark: benchmark.of === id ? benchmark : NOTHING_READ }}>{children}</StudioContext.Provider>;
+  }, [id, playing, moved, off]);
+  const [played, setPlayed] = useState<Omit<ReadGame, "reload">>(NOTHING_PLAYED);
+  const readGame = useCallback(async () => {
+    if (!playing) return;
+    try {
+      setPlayed({ data: await get<GameResult>(`/games/${playing}`), error: "" });
+    } catch (problem) {
+      setPlayed({ data: null, error: messageOf(problem) });
+    }
+  }, [playing]);
+  useEffect(() => { if (!off) void readGame(); }, [readGame, off]);
+  return <StudioContext.Provider value={{ studio, project, game, elsewhere, empty, choose, off, error, reload, benchmark: benchmark.of === id ? benchmark : NOTHING_READ, played: { ...played, reload: readGame } }}>{children}</StudioContext.Provider>;
 }
 
 export const useStudio = () => useContext(StudioContext);
 /** The scores of every version. The sidebar shows them on each page, so they are read once for all. */
 export const useBenchmark = () => useContext(StudioContext).benchmark;
+
+/** The result of the open game, read once for the page and the sidebar. */
+export const useGame = () => useContext(StudioContext).played;
 
 const NO_TOPICS: Record<string, string> = {};
 /** The short name of each type of message in the open use case. */

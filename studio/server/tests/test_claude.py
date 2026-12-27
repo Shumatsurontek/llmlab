@@ -135,7 +135,7 @@ def test_a_failed_batch_continues_without_paying_for_finished_calls(studio, fake
     pipeline_id = studio.create(writer="claude", examples=150, ceiling=ceiling)
     assert studio.advance(pipeline_id) == "failed"
     assert "overloaded" in studio.pipeline(pipeline_id)["reason"]
-    engine.resume(studio.connection, studio.trainer, pipeline_id)
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     studio.advance(pipeline_id)
     assert studio.step(pipeline_id, "write")["outputs"] | {"batch": ""} == {
         "received": 6,
@@ -163,4 +163,4 @@ def test_a_simulated_run_started_with_claude_cannot_be_resumed_with_it(studio, f
     assert studio.advance(pipeline_id) == "stopped"
     monkeypatch.delenv("STUDIO_CLAUDE")
     with pytest.raises(Refused, match="never calls Claude"):
-        engine.resume(studio.connection, studio.trainer, pipeline_id)
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)

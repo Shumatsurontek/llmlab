@@ -8,6 +8,8 @@ that isn't in the lists below is counted and shown.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
 from collections import Counter
@@ -17,14 +19,18 @@ from pathlib import Path
 
 from studio.errors import Refused, StudioError
 from studio.limits import MAX_CONVERSATIONS, MAX_MESSAGES_PER_CONVERSATION, MAX_TRACE_FILE_BYTES
+from studio.traces import columns
 from studio.traces.conversation import Conversation, Message, call_text
 from studio.traces.messages import Unreadable, joined, read_message, read_messages
 
 CAN_READ = (
     "chat messages in JSONL, as OpenAI or Anthropic write them, runs exported from LangSmith, "
-    "and session files of Claude Code or Codex"
+    "session files of Claude Code or Codex, and CSV tables with a message and an answer column"
 )
-SUFFIXES = (".jsonl", ".json", ".ndjson", ".parquet")
+CSV = ".csv"
+SEPARATORS = (",", ";", "\t")
+SUFFIXES = (".jsonl", ".json", ".ndjson", ".parquet", CSV)
+THREAD_NAMES = ("conversation_id", "thread_id", "session_id")
 FIELDS_SHOWN = 6
 LANGSMITH_FIELDS = {"run_type", "inputs", "outputs"}
 THREAD_KEYS = ("thread_id", "session_id", "conversation_id")
@@ -86,9 +92,13 @@ def _rows(path: Path, name: str, *, only_whole: bool) -> list[dict]:
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
+        if path.suffix == CSV:
+            raise StudioError(f"{name} isn't in UTF-8. Save it again as CSV UTF-8.") from error
         raise StudioError(f"{name} isn't a text file. I can read {CAN_READ}.") from error
     if not text.strip():
         raise StudioError(f"{name} is empty")
+    if path.suffix == CSV:
+        return _csv(text, name)
     if text.lstrip().startswith("["):
         try:
             found = json.loads(text)
@@ -96,7 +106,7 @@ def _rows(path: Path, name: str, *, only_whole: bool) -> list[dict]:
             raise StudioError(f"{name} isn't valid JSON, at line {error.lineno}. Export it again.") from error
         return _objects(found, name)
     rows: list = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(text.split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -111,6 +121,28 @@ def _rows(path: Path, name: str, *, only_whole: bool) -> list[dict]:
                 f"The {len(rows):,} lines before it are whole.",
                 whole=len(rows),
             ) from error
+    return _objects(rows, name)
+
+
+def _csv(text: str, name: str) -> list[dict]:
+    """A row with more cells than the header means a broken quote: the file is refused rather than guessed."""
+    header = text.lstrip().split("\n", 1)[0]
+    read = csv.DictReader(
+        io.StringIO(text, newline=""), delimiter=max(SEPARATORS, key=header.count), strict=True
+    )
+    try:
+        named = [column.strip() for column in read.fieldnames or ()]
+        twice = next((column for column in named if named.count(column) > 1), None)
+        if twice is not None:
+            raise StudioError(f"{name} has two columns named {twice!r}. Rename one, then drop it again.")
+        read.fieldnames = named
+        rows = []
+        for row in read:
+            if None in row:
+                raise StudioError(f"{name}: line {read.line_num:,} has more cells than there are columns.")
+            rows.append(row)
+    except csv.Error as error:
+        raise StudioError(f"{name} is broken at line {read.line_num:,}. Export it again.") from error
     return _objects(rows, name)
 
 
@@ -148,7 +180,15 @@ def _kind(rows: list[dict], name: str) -> str:
     odd = next((n for n, row in enumerate(rows, 1) if not isinstance(row.get("messages"), list)), 1)
     if isinstance(first.get("messages"), list):
         raise StudioError(f"{name}: line {odd:,} has no `messages`, unlike the first one. Nothing was read.")
+    held = columns.seen_in(rows)
+    if not columns.refusal(held, columns.guess(held)):
+        return "table"
     seen = ", ".join(list(first)[:FIELDS_SHOWN]) or "no field"
+    if name.casefold().endswith(CSV):
+        raise StudioError(
+            f"I can't tell which column of {name} is the message and which is the answer. It has: {seen}. "
+            "Name them question and answer, then drop it again."
+        )
     raise StudioError(
         f"I don't know the format of {name}. Its first line has: {seen}. I can read {CAN_READ}."
     )
@@ -184,6 +224,47 @@ def _chat(rows: list[dict], name: str) -> Reading:
         )
     fields = {"Messages": "messages", "Conversation": "one per line", "Written by": "model"}
     return Reading(format="Chat messages", conversations=tuple(found), fields=fields, not_used=dict(extra))
+
+
+def _table(rows: list[dict], name: str) -> Reading:
+    """One question and its answer per row. Rows of the same conversation are put back together, in order, so
+    that it can't be on both sides of the test."""
+    held = columns.seen_in(rows)
+    chosen = columns.guess(held)
+    known, taken = columns.checked(held, chosen), set(columns.used(chosen))
+    thread = next((key for key in THREAD_NAMES if key in known and key not in taken), "")
+    together: dict[str, list[tuple[int, dict]]] = {}
+    for number, row in enumerate(rows, 1):
+        together.setdefault(str(row.get(thread) or "") or f"{name}:{number}", []).append((number, row))
+
+    def said(own: list[tuple[int, dict]]) -> tuple[Message, ...]:
+        each = [columns.messages(row, known, chosen) for _, row in own]
+        return (*each[0], *(message for more in each[1:] for message in more if message.role != "system"))
+
+    found = [
+        _made(
+            lambda own=own: said(own),
+            id=place,
+            at=_of_value(own[0][1], DATE_KEYS),
+            person=_of_value(own[0][1], PERSON_KEYS),
+            source=f"{name}, row {own[0][0]}",
+        )
+        for place, own in together.items()
+    ]
+    about = {*taken, thread, *PERSON_KEYS, *DATE_KEYS}
+    fields = {
+        "Messages": chosen[columns.MESSAGES],
+        "Message": chosen[columns.QUESTION],
+        "Added to the message": ", ".join(chosen[columns.MORE]),
+        "Answer": chosen[columns.ANSWER],
+        "Conversation": thread or "one per row",
+    }
+    return Reading(
+        format="Table",
+        conversations=tuple(found),
+        fields={label: column for label, column in fields.items() if column},
+        not_used={f"column {name}": len(rows) for name in known if name not in about},
+    )
 
 
 def _rating(value: object) -> str:
@@ -428,6 +509,7 @@ READERS: dict[str, Callable[[list[dict], str], Reading]] = {
     "langsmith": _langsmith,
     "claude-code": _claude_code,
     "codex": _codex,
+    "table": _table,
 }
 
 
@@ -451,6 +533,6 @@ def read_file(path: Path, name: str, *, only_whole: bool = False) -> Reading:
     if len(reading.conversations) > MAX_CONVERSATIONS:
         raise Refused(
             f"{name} holds {len(reading.conversations):,} conversations. The studio reads "
-            f"{MAX_CONVERSATIONS:,} at a time. Export fewer days."
+            f"{MAX_CONVERSATIONS:,} at a time. Export fewer days, or keep fewer rows."
         )
     return replace(reading, conversations=_numbered(iter(reading.conversations)))

@@ -2,42 +2,47 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
 import sqlite3
 import threading
+import time
 import uuid
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from studio import catalogue
+from studio import catalogue, measure
 from studio.checks import normalise
 from studio.config import Paths
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
 from studio.limits import (
     LEAST_TEST,
+    LONG_TOKENS,
     MAX_CONVERSATIONS,
     MAX_MASKED_WORDS,
     MAX_TRACE_DROPS,
     MAX_TRACE_FILES,
-    TRAIN_TOKENS,
 )
-from studio.traces import lengths, names, privacy, share, terms
+from studio.traces import columns, lengths, names, naming, privacy, share, terms
 from studio.traces.conversation import Conversation
 from studio.traces.formats import read_file
 
 REAL, MASKED = "conversations.jsonl", "masked.jsonl"
 SYSTEM_TOKENS_GUESSED = 40
 MIN_WORD_CHARS = 2
+NAME_COMES_BACK, ITS_SHARE = 5, 50
+SHORT_ANSWER_TOKENS = 40
 FIRST_MESSAGE_CHARS = 160
 CONVERSATIONS_PER_PAGE = 100
 TEST_SIZES = (100, 150, 300)
+PUBLIC_KINDS = frozenset({"secret", "email"})
 USUAL_CHOICES = {"rated": "good_or_unrated", "answers": "every", "test": 150}
-_changing = threading.Lock()
+changing = threading.Lock()
 
 
 def _date(value: str) -> str:
@@ -54,8 +59,28 @@ def _date(value: str) -> str:
         return ""
 
 
-def _masked(conversation: Conversation, words: tuple[str, ...], *, find_names: bool) -> dict:
-    hidden, pieces, counts = privacy.mask(conversation, words, find_names=find_names)
+def _same(drop_id: str, name: str) -> str:
+    """Tells two masked names apart without holding either."""
+    return hashlib.sha256(f"{drop_id}\0{' '.join(name.casefold().split())}".encode()).hexdigest()[:12]
+
+
+def _hidden_piece(drop_id: str, piece: dict) -> dict:
+    if "kind" not in piece:
+        return piece
+    same = {"same": _same(drop_id, piece["text"])} if piece["kind"] == "name" else {}
+    return {"text": piece["instead"], "kind": piece["kind"], **same}
+
+
+def masked(
+    drop_id: str,
+    conversation: Conversation,
+    words: tuple[str, ...],
+    *,
+    find_names: bool,
+    only: frozenset[str] | None,
+    shown: frozenset[str] = frozenset(),
+) -> dict:
+    hidden, pieces, counts = privacy.mask(conversation, words, find_names=find_names, only=only, shown=shown)
     kinds = [
         " ".join(f"<{piece['kind']}>" if "kind" in piece else piece["text"] for piece in parts)
         for parts in pieces
@@ -65,7 +90,7 @@ def _masked(conversation: Conversation, words: tuple[str, ...], *, find_names: b
         for message, kind in zip(hidden.messages, kinds, strict=True)
         if message.role != "system"
     ]
-    tokens = lengths.count([message.text for message in hidden.messages], catalogue.DEFAULT_MODEL)
+    tokens = lengths.most([message.text for message in hidden.messages])
     return {
         "id": hidden.id,
         "at": _date(hidden.at),
@@ -74,6 +99,7 @@ def _masked(conversation: Conversation, words: tuple[str, ...], *, find_names: b
         "person": hidden.person,
         "source": hidden.source,
         "problem": hidden.problem,
+        "part": hidden.part,
         "counts": dict(counts),
         "same": "\n".join(said),
         "messages": [
@@ -81,17 +107,14 @@ def _masked(conversation: Conversation, words: tuple[str, ...], *, find_names: b
                 "role": message.role,
                 "text": message.text,
                 "tokens": count,
-                "pieces": [
-                    {"text": piece["instead"], "kind": piece["kind"]} if "kind" in piece else piece
-                    for piece in parts
-                ],
+                "pieces": [_hidden_piece(drop_id, piece) for piece in parts],
             }
             for message, count, parts in zip(hidden.messages, tokens, pieces, strict=True)
         ],
     }
 
 
-def _write(path: Path, rows: list[dict]) -> None:
+def write_rows(path: Path, rows: list[dict]) -> None:
     partial = path.with_suffix(".partial")
     with open(partial, "w", encoding="utf-8", opener=_private) as out:
         out.writelines(dumps(row) + "\n" for row in rows)
@@ -102,7 +125,7 @@ def _private(path: str, flags: int) -> int:
     return os.open(path, flags, 0o600)
 
 
-def _read(path: Path) -> list[dict]:
+def rows_of(path: Path) -> list[dict]:
     with path.open(encoding="utf-8") as held:
         return [json.loads(line) for line in held]
 
@@ -111,12 +134,12 @@ def known(connection: sqlite3.Connection, drop_id: str) -> dict:
     row = connection.execute("SELECT * FROM traces WHERE id = ?", (drop_id,)).fetchone()
     if row is None:
         raise StudioError("These conversations are no longer here")
-    return {**row, "files": json.loads(row["files"]), "words": json.loads(row["words"])}
+    return {**row, **{name: json.loads(row[name]) for name in ("files", "words", "origin", "shown")}}
 
 
 def records(paths: Paths, drop_id: str) -> list[dict]:
     """The masked conversations, each with the group it falls in."""
-    found = _read(paths.traces / drop_id / MASKED)
+    found = rows_of(paths.traces / drop_id / MASKED)
     share.group(found, SYSTEM_TOKENS_GUESSED)
     return found
 
@@ -131,11 +154,15 @@ def add_file(
     only_whole: bool,
 ) -> dict:
     """Reads one file, alone or with those already dropped. Nothing is kept when it can't be read."""
+    began = time.monotonic()
     reading = read_file(path, name, only_whole=only_whole)
+    read_seconds = time.monotonic() - began
     if not reading.conversations:
         raise StudioError(f"There is no conversation in {name}")
-    with _changing:
+    with changing:
         held = known(connection, drop_id) if drop_id else None
+        if held is not None and held["origin"]:
+            raise Refused("This import holds a dataset. Start a new import for your files.")
         if held is None and len(listed(connection)) >= MAX_TRACE_DROPS:
             raise Refused(f"The studio keeps {MAX_TRACE_DROPS} imports. Delete one first.")
         if held is not None and held["project"]:
@@ -145,8 +172,8 @@ def add_file(
             raise Refused(f"An import holds at most {MAX_TRACE_FILES} files")
         own = drop_id or uuid.uuid4().hex[:12]
         folder = paths.traces / own
-        real = _read(folder / REAL) if held else []
-        masked = _read(folder / MASKED) if held else []
+        real = rows_of(folder / REAL) if held else []
+        hidden = rows_of(folder / MASKED) if held else []
         taken = {row["id"] for row in real}
         new = [
             {
@@ -158,11 +185,15 @@ def add_file(
         if len(real) + len(new) > MAX_CONVERSATIONS:
             raise Refused(f"An import holds at most {MAX_CONVERSATIONS:,} conversations. Export fewer days.")
         words, by_model = tuple(held["words"]) if held else (), names.available()
-        masked += [_masked(Conversation.from_dict(row), words, find_names=by_model) for row in new]
+        shown, began = shown_words(held["shown"] if held else []), time.monotonic()
+        hidden += [
+            masked(own, Conversation.from_dict(row), words, find_names=by_model, only=None, shown=shown)
+            for row in new
+        ]
         paths.traces.mkdir(mode=0o700, exist_ok=True)
         folder.mkdir(mode=0o700, exist_ok=True)
-        _write(folder / REAL, real + new)
-        _write(folder / MASKED, masked)
+        write_rows(folder / REAL, real + new)
+        write_rows(folder / MASKED, hidden)
         files.append(
             {
                 "name": name,
@@ -171,26 +202,67 @@ def add_file(
                 "conversations": len(new),
                 "fields": reading.fields,
                 "not_used": reading.not_used,
+                "read_seconds": round(read_seconds, 3),
+                "mask_seconds": round(time.monotonic() - began, 3),
             }
         )
         with transaction(connection):
             connection.execute(
-                """INSERT INTO traces VALUES (?, ?, '[]', '', ?)
+                """INSERT INTO traces (id, files, words, project, created_at) VALUES (?, ?, '[]', '', ?)
                    ON CONFLICT (id) DO UPDATE SET files = excluded.files""",
                 (own, dumps(files), now()),
             )
     return report(connection, paths, own)
 
 
+def add_dataset(
+    connection: sqlite3.Connection,
+    paths: Paths,
+    rows: list[Conversation],
+    *,
+    file: dict,
+    origin: dict,
+    read_seconds: float,
+) -> dict:
+    """Keeps a sample of a public dataset. Its rows are already published, so only keys and addresses that
+    should not be there are masked. A number in it stays the number it is."""
+    if len(rows) > MAX_CONVERSATIONS:
+        raise Refused(f"An import holds at most {MAX_CONVERSATIONS:,} conversations")
+    with changing:
+        if len(listed(connection)) >= MAX_TRACE_DROPS:
+            raise Refused(f"The studio keeps {MAX_TRACE_DROPS} imports. Delete one first.")
+        own, began = uuid.uuid4().hex[:12], time.monotonic()
+        hidden = [masked(own, row, (), find_names=False, only=PUBLIC_KINDS) for row in rows]
+        folder = paths.traces / own
+        folder.mkdir(mode=0o700, parents=True)
+        write_rows(folder / REAL, [row.as_dict() for row in rows])
+        write_rows(folder / MASKED, hidden)
+        kept = {
+            **file,
+            "conversations": len(rows),
+            "read_seconds": round(read_seconds, 3),
+            "mask_seconds": round(time.monotonic() - began, 3),
+        }
+        with transaction(connection):
+            connection.execute(
+                "INSERT INTO traces (id, files, words, project, created_at, origin) "
+                "VALUES (?, ?, '[]', '', ?, ?)",
+                (own, dumps([kept]), now(), dumps(origin)),
+            )
+    return report(connection, paths, own)
+
+
 def listed(connection: sqlite3.Connection) -> list[dict]:
-    rows = connection.execute("SELECT id, files, project, created_at FROM traces ORDER BY created_at DESC")
-    return [{**row, "files": json.loads(row["files"])} for row in rows.fetchall()]
+    rows = connection.execute(
+        "SELECT id, files, project, created_at, origin FROM traces ORDER BY created_at DESC"
+    )
+    return [{**row, **{name: json.loads(row[name]) for name in ("files", "origin")}} for row in rows]
 
 
 def hide(connection: sqlite3.Connection, paths: Paths, drop_id: str, word: str) -> dict:
     """Masks a word the person noticed, in every conversation where it appears."""
     word = " ".join(word.split())
-    with _changing:
+    with changing:
         held = known(connection, drop_id)
         if held["project"]:
             raise Refused("These conversations already made a use case. Edit its examples instead.")
@@ -201,23 +273,67 @@ def hide(connection: sqlite3.Connection, paths: Paths, drop_id: str, word: str) 
         if len(held["words"]) >= MAX_MASKED_WORDS:
             raise Refused(f"At most {MAX_MASKED_WORDS} words can be added")
         words, folder = (*held["words"], word), paths.traces / drop_id
-        by_model, count, changed = names.available(), 0, []
-        for row, before in zip(_read(folder / REAL), _read(folder / MASKED), strict=True):
+        only = PUBLIC_KINDS if held["origin"] else None
+        by_model, count, changed = names.available() and only is None, 0, []
+        for row, before in zip(rows_of(folder / REAL), rows_of(folder / MASKED), strict=True):
             conversation = Conversation.from_dict(row)
             if not any(word.casefold() in message.text.casefold() for message in conversation.messages):
                 changed.append(before)
                 continue
-            after = _masked(conversation, words, find_names=by_model)
+            after = masked(
+                drop_id, conversation, words, find_names=by_model, only=only, shown=shown_words(held["shown"])
+            )
             count += after["counts"].get("word", 0) > before["counts"].get("word", 0)
             changed.append(after)
         if not count:
             raise StudioError(
                 f"“{word}” is in no conversation as a whole word. Invented words can't be masked."
             )
-        _write(folder / MASKED, changed)
+        write_rows(folder / MASKED, changed)
         with transaction(connection):
             connection.execute("UPDATE traces SET words = ? WHERE id = ?", (dumps(words), drop_id))
     return {"masked_in": count, **report(connection, paths, drop_id)}
+
+
+def _calls(record: dict) -> set[str]:
+    texts = (message["text"] for message in record["messages"] if message["role"] == "assistant")
+    return {tool for text in texts if (tool := naming.tool_of(text))}
+
+
+def shown_words(words: list[str]) -> frozenset[str]:
+    return frozenset(word.casefold() for word in words)
+
+
+def names_that_come_back(found: list[dict], shown: set[str]) -> dict | None:
+    """The names masked in many conversations: often a film or a place. Only where each one is, never the
+    name. None for an import made before the studio kept what tells them apart."""
+    inside, times, where = Counter(), Counter(), {}
+    for record in found:
+        here = Counter()
+        for at, message in enumerate(record["messages"]):
+            for place, piece in enumerate(message["pieces"]):
+                if piece.get("kind") != "name":
+                    continue
+                if "same" not in piece:
+                    return None
+                here[piece["same"]] += 1
+                where.setdefault(piece["same"], {"conversation": record["id"], "message": at, "piece": place})
+        inside.update(here.keys())
+        times.update(here)
+    least = max(NAME_COMES_BACK, -(-len(found) // ITS_SHARE))
+    often = [name for name, count in inside.most_common() if count >= least and name not in shown]
+    return {
+        "least": least,
+        "times": sum(times[name] for name in often),
+        "of": times.total(),
+        "places": [{"name": name, **where[name]} for name in often],
+    }
+
+
+def _usual_test(usable: list[dict]) -> int:
+    """More questions show smaller gaps. Long answers would take too long to write on this Mac."""
+    longest = max((record["messages"][-1]["tokens"] for record in usable), default=0)
+    return TEST_SIZES[-1] if longest <= SHORT_ANSWER_TOKENS else USUAL_CHOICES["test"]
 
 
 def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
@@ -226,10 +342,14 @@ def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
     details = Counter()
     for record in found:
         details.update(record["counts"])
+    dates = [record["at"] for record in found if record["at"]]
     written = Counter(record["written_by"] for record in usable if record["written_by"])
+    published = sum(record.get("part") == share.TEST for record in usable)
+    most_test = published or len(usable) // 3
     return {
         **held,
         "conversations": len(found),
+        "dates": [min(dates), max(dates)] if len(dates) == len(found) else ["", ""],
         "groups": {name: sum(record["group"] == name for record in found) for name in share.GROUPS},
         "unreadable": dict(
             Counter(record["problem"] for record in found if record["problem"]).most_common(5)
@@ -245,16 +365,19 @@ def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
             if details[kind] or kind == "name"
         ],
         "names_found_by_model": names.available(),
+        "names_that_come_back": names_that_come_back(found, {_same(drop_id, word) for word in held["shown"]}),
+        "suggested_name": naming.suggested(
+            held["origin"], held["files"][0]["name"], [m for record in usable for m in _calls(record)]
+        ),
         "names_measured": {"found": names.FOUND, "tried": names.TRIED},
         "rated": dict(Counter(record["rated"] or "unrated" for record in usable)),
         "written_by": dict(written.most_common()),
         "terms": terms.of(written),
-        "most_tokens": TRAIN_TOKENS,
+        "most_tokens": LONG_TOKENS - 1,
         "tokens_exact": lengths.exact(catalogue.DEFAULT_MODEL),
-        "test_sizes": [
-            size for size in (LEAST_TEST, 50, *TEST_SIZES) if size <= max(LEAST_TEST, len(usable) // 3)
-        ],
-        "usual": USUAL_CHOICES,
+        "test_sizes": [size for size in (LEAST_TEST, 50, *TEST_SIZES) if size <= max(LEAST_TEST, most_test)],
+        "usual": {**USUAL_CHOICES, "test": _usual_test(usable) if held["origin"] else USUAL_CHOICES["test"]},
+        "published_test": published,
     }
 
 
@@ -293,7 +416,7 @@ def conversation(paths: Paths, drop_id: str, conversation_id: str) -> dict:
         "messages": [
             {
                 "role": message["role"],
-                "pieces": message["pieces"],
+                "pieces": [{k: v for k, v in piece.items() if k != "same"} for piece in message["pieces"]],
                 "answer": place in answers,
                 "fits": place in answers and share.fits(record, place, SYSTEM_TOKENS_GUESSED),
             }
@@ -303,7 +426,17 @@ def conversation(paths: Paths, drop_id: str, conversation_id: str) -> dict:
 
 
 def system_tokens(system: str) -> int:
-    return lengths.count([system], catalogue.DEFAULT_MODEL)[0] if system else SYSTEM_TOKENS_GUESSED
+    return lengths.most([system])[0] if system else SYSTEM_TOKENS_GUESSED
+
+
+def _general_questions(paths: Paths) -> tuple[str, ...]:
+    """The general questions, alone and with their choices: no training on their dataset may hold them."""
+    rows = measure.general_rows(paths.projects)
+    return tuple(
+        said
+        for row in rows
+        for said in (row["question"], f"{row['question']}\n\n{columns.lettered(row['options'])}")
+    )
 
 
 def shares(
@@ -323,12 +456,13 @@ def shares(
         test=test,
         system_tokens=system_tokens(system),
         learnt=learnt,
+        kept_out=_general_questions(paths),
     )
 
 
 def delete(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> None:
     """Deletes the conversations. A use case made from them keeps its own masked examples and test."""
-    with _changing:
+    with changing:
         known(connection, drop_id)
         shutil.rmtree(paths.traces / drop_id)
         with transaction(connection):

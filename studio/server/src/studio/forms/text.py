@@ -102,7 +102,9 @@ def build(options: dict) -> dict:
                 why = ["Cut by the length limit", *why]
             formed = not why
             if row["meaning"] < 1:
-                why = [*why, "The meaning is wrong" if row["meaning"] == 0 else "The meaning is unclear"]
+                wrong = "The meaning is wrong" if allowed is None else "Wrong label"
+                broken = [f"Breaks rule {rule}" for rule in row["broken"]] if row.get("broken") else []
+                why = [*why, *(broken or [wrong if row["meaning"] == 0 else "The meaning is unclear"])]
             verdicts.append(
                 {"passed": not why, "why": why, "share": row["meaning"] if formed else 0.0, "formed": formed}
             )

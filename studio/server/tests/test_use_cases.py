@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.checks import Checker
 from studio.errors import StudioError
+from studio.settings import STARTING_SETTINGS
 
 from studio import forms, library, measure, projects, steps
 from studio.projects import load_project
@@ -138,7 +139,9 @@ def test_the_examples_that_come_with_a_use_case_need_no_claude_and_still_wait_fo
         assert (known["starters"], known["waiting"]["claude"], known["approved"]["claude"]) == (1000, 1000, 0)
         models = dict.fromkeys(("writer_model", "pilot_model"), "claude-sonnet-5-6")
         asked = {"project": "tool-call", "new_examples": 0, "max_loops": 1, "writer": "claude", **models}
-        most = client.get("/api/ceiling", params=asked).json()["claude_ceiling_usd"]
+        most = client.get("/api/ceiling", params={**STARTING_SETTINGS.model_dump(), **asked}).json()[
+            "claude_ceiling_usd"
+        ]
         assert most == steps.claude_ceiling(
             new_examples=0, max_loops=1, writer="claude", waiting=0, **models
         ), "only the proposal is left to pay"

@@ -7,17 +7,19 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from studio.asked import PERSON, TOOL, before
 from studio.checks import Asked
 from studio.examples import is_validation
 from studio.limits import (
     LEAST_TEST,
+    LONG_TOKENS,
     MAX_EXAMPLES_PER_PROJECT,
     MIN_TRAIN_EXAMPLES,
     TOKENS_KEPT_FREE,
-    TRAIN_TOKENS,
 )
 from studio.traces import lengths
 
+TEST = "test"
 RATINGS = ("good_or_unrated", "good", "all")
 ANSWERS = ("every", "last")
 USABLE, NO_ANSWER, REPEATED, TOO_LONG, UNREADABLE = (
@@ -38,6 +40,8 @@ class Item:
     history: tuple[dict, ...]
     question: str
     answer: str
+    speaker: str
+    tokens: int
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -47,23 +51,32 @@ class Shares:
     test: list[Item]
     conversations: dict[str, int]
     newest: bool
+    published: bool
     people_known: bool
     left_out: dict[str, int] = field(default_factory=dict)
 
 
 def answers_in(messages: list[dict]) -> list[int]:
-    """Where a person asks and the model answers in words. Answers that follow a tool are not learned yet."""
+    """Where the model answers a person, or goes on after the result of a tool."""
     return [
         place
         for place in range(1, len(messages))
-        if messages[place]["role"] == "assistant" and messages[place - 1]["role"] == "user"
+        if messages[place]["role"] == "assistant" and messages[place - 1]["role"] in (PERSON, TOOL)
     ]
 
 
-def fits(record: dict, place: int, system_tokens: int) -> bool:
+def tokens_to(record: dict, place: int, system_tokens: int) -> int:
     """The instructions of the trace are replaced by the use case's own, so they don't count."""
-    said = [message["tokens"] for message in record["messages"][: place + 1] if message["role"] != "system"]
-    return lengths.of_messages([system_tokens, *said]) <= TRAIN_TOKENS - TOKENS_KEPT_FREE
+    said = [
+        (message["role"], message["tokens"])
+        for message in record["messages"][: place + 1]
+        if message["role"] != "system"
+    ]
+    return lengths.of_messages([("system", system_tokens), *said]) + TOKENS_KEPT_FREE
+
+
+def fits(record: dict, place: int, system_tokens: int) -> bool:
+    return tokens_to(record, place, system_tokens) < LONG_TOKENS
 
 
 def group_of(record: dict, seen: set[str], system_tokens: int) -> str:
@@ -79,13 +92,13 @@ def group_of(record: dict, seen: set[str], system_tokens: int) -> str:
 
 
 def group(records: list[dict], system_tokens: int) -> None:
-    """The newest of two identical conversations stays."""
+    """The newest of two identical conversations stays, and the one of the test before any other."""
     seen: set[str] = set()
-    for record in sorted(records, key=lambda record: record["at"], reverse=True):
+    for record in sorted(records, key=lambda r: (r.get("part") == TEST, r["at"]), reverse=True):
         record["group"] = group_of(record, seen, system_tokens)
 
 
-def _item(record: dict, place: int) -> Item:
+def _item(record: dict, place: int, system_tokens: int) -> Item:
     said = [
         {"role": message["role"], "content": message["text"]}
         for message in record["messages"][: place - 1]
@@ -96,13 +109,15 @@ def _item(record: dict, place: int) -> Item:
         history=tuple(said),
         question=record["messages"][place - 1]["text"],
         answer=record["messages"][place]["text"],
+        speaker=record["messages"][place - 1]["role"],
+        tokens=tokens_to(record, place, system_tokens),
     )
 
 
 def _items(record: dict, answers: str, system_tokens: int, learnt: Callable[[str], bool]) -> list[Item]:
     places = [place for place in answers_in(record["messages"]) if learnt(record["messages"][place]["text"])]
     wanted = places[-1:] if answers == "last" else places
-    return [_item(record, place) for place in wanted if fits(record, place, system_tokens)]
+    return [_item(record, place, system_tokens) for place in wanted if fits(record, place, system_tokens)]
 
 
 def _wanted(record: dict, rated: str) -> bool:
@@ -115,6 +130,11 @@ def _by_chance(identifier: str) -> int:
     return int(hashlib.sha256(identifier.encode()).hexdigest(), 16)
 
 
+def _one_of(items: list[Item], identifier: str) -> Item:
+    """One answer of a test conversation, drawn once. The last ones would all be the same kind of ending."""
+    return items[_by_chance(f"answer {identifier}") % len(items)]
+
+
 def split(
     records: list[dict],
     *,
@@ -123,9 +143,11 @@ def split(
     test: int,
     system_tokens: int,
     learnt: Callable[[str], bool] = lambda _: True,
+    kept_out: tuple[str, ...] = (),
 ) -> Shares:
-    """The newest conversations become the test when every one has a date, or else a fixed draw does.
-    `learnt` says which answers are of the kind to learn."""
+    """The test comes from what the authors kept for one. Without that, the newest conversations become the
+    test when every one has a date, or else a fixed draw does.
+    `learnt` says which answers are of the kind to learn. `kept_out` holds the messages of other tests."""
     assert rated in RATINGS and answers in ANSWERS, f"unknown choice {rated!r} or {answers!r}"
     usable = [record for record in records if record["group"] == USABLE]
     chosen = [record for record in usable if _wanted(record, rated)]
@@ -137,9 +159,13 @@ def split(
     chosen.sort(
         key=(lambda r: (r["at"], r["id"])) if newest else (lambda r: _by_chance(r["id"])), reverse=True
     )
-    tests, rest = chosen[:test], chosen[test:]
-    asked_in_tests = [found[record["id"]][-1] for record in tests]
-    held = Asked({"prompt": item.question, "history": item.history} for item in asked_in_tests)
+    published = [record for record in chosen if record.get("part") == TEST]
+    tests = (published or chosen)[:test]
+    taken = {record["id"] for record in (*published, *tests)}
+    rest = [record for record in chosen if record["id"] not in taken]
+    asked_in_tests = [_one_of(found[record["id"]], record["id"]) for record in tests]
+    asked = [{"prompt": item.question, **before(vars(item))} for item in asked_in_tests]
+    held = Asked([*asked, *({"prompt": prompt} for prompt in kept_out)])
     people = {record["person"] for record in tests if record["person"]}
     parts: dict[str, list[Item]] = {"learn": [], "aside": []}
     counted = Counter(test=len(tests))
@@ -159,7 +185,8 @@ def split(
         **parts,
         test=asked_in_tests,
         conversations={name: counted[name] for name in ("learn", "aside", "test")},
-        newest=newest,
+        newest=newest and not published,
+        published=bool(published),
         people_known=any(record["person"] for record in chosen),
         left_out=dict(left_out),
     )

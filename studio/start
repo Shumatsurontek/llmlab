@@ -1,5 +1,5 @@
 #!/bin/sh
-# usage: studio/start [--simulate] [--port 4600]
+# usage: studio/start [--simulate] [--preview] [--port 4600]
 set -eu
 cd "$(dirname "$0")"
 
@@ -11,12 +11,14 @@ for tool in uv pnpm; do
 done
 
 simulate=
+preview=
 port=4600
 while [ $# -gt 0 ]; do
     case "$1" in
         --simulate) simulate=--simulate; shift ;;
+        --preview) preview=--preview; shift ;;
         --port) port="$2"; shift 2 ;;
-        *) echo "usage: studio/start [--simulate] [--port 4600]" >&2; exit 2 ;;
+        *) echo "usage: studio/start [--simulate] [--preview] [--port 4600]" >&2; exit 2 ;;
     esac
 done
 
@@ -26,8 +28,13 @@ if [ -z "$simulate" ]; then
     (cd gpu && uv sync --frozen --quiet --extra train)
 fi
 sources="web/app web/components web/lib web/theme web/package.json web/pnpm-lock.yaml web/next.config.ts"
-if [ ! -f web/out/index.html ] || [ -n "$(find $sources -newer web/out/index.html -type f | head -1)" ]; then
+pages=web/out
+if [ -n "$preview" ]; then
+    pages=web/out-preview
+    export NEXT_PUBLIC_STUDIO_PREVIEW=1
+fi
+if [ ! -f "$pages/index.html" ] || [ -n "$(find $sources -newer "$pages/index.html" -type f | head -1)" ]; then
     echo "Building the page..."
     (cd web && pnpm install --frozen-lockfile --silent && NEXT_TELEMETRY_DISABLED=1 pnpm exec next build >/dev/null && rm -rf .next)
 fi
-exec server/.venv/bin/studio $simulate open --port "$port" --web web/out
+exec server/.venv/bin/studio $simulate $preview open --port "$port" --web "$pages"

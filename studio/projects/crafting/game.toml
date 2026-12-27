@@ -1,0 +1,27 @@
+name = "Crafting game"
+goal = "Can training teach a small model a game with tools?"
+note = "Shows what training adds. Doesn't rank untrained models."
+model = "Qwen/Qwen3-1.7B"
+
+[benchmark]
+name = "TextCraft-Synth"
+link = "https://huggingface.co/datasets/apurvaga/textcraft-synth"
+licence = "MIT"
+revision = "c6147997297b16b144d6dec69088897c25639d34"
+
+# The games to learn from are made by code, always the same ones for one seed.
+[training]
+seed = 20
+games = 3000
+
+[version]
+trained_on = "2026-12-27"
+steps = 750
+kept_step = 651
+general_questions = 200
+general_before = 171
+general_after = 177
+general_low = -0.005
+general_high = 0.064
+file_bytes = 1834426208
+file_sha256 = "49e4c714463a64b282afa7e0bb7e251c24e93b23cddcdd21d9e946de452c61b7"

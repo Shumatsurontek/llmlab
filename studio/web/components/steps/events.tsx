@@ -9,16 +9,40 @@ export function eventsOf<K extends RunEvent["type"]>(events: RunEvent[], loop: n
 
 const FIRST_PHASES = ["Starting the machine", "Loading the tools"];
 
-/** Only the events after the last start of the step, so that a second attempt draws a clean curve. */
+const startOf = (events: RunEvent[]) => events.findLastIndex((event) => event.type === "phase" && FIRST_PHASES.includes(event.payload.name));
+const reachedBy = (event: RunEvent) => (event.type === "metric" || event.type === "sample" || event.type === "checkpoint" ? event.payload.step : 0);
+
+/** The events of the training on the page. One that started again from step 1 draws a clean curve. One that goes on from a
+ *  checkpoint keeps what came before that step, and its time and its cost add up. A job that Modal moved counts from its first machine already. */
 export function sinceLastStart(events: RunEvent[], loop: number, step: StepName): RunEvent[] {
-  const own = events.filter((event) => event.loop === loop && event.step === step);
-  const start = own.findLastIndex((event) => event.type === "phase" && FIRST_PHASES.includes(event.payload.name));
-  return start < 0 ? own : own.slice(start);
+  let left = events.filter((event) => event.loop === loop && event.step === step);
+  const attempts: RunEvent[][] = [];
+  for (;;) {
+    const start = Math.max(0, startOf(left));
+    const attempt = left.slice(start);
+    attempts.unshift(attempt);
+    left = left.slice(0, start);
+    if (left.length === 0 || !attempt.some((event) => event.type === "resumed")) break;
+  }
+  return attempts.reduce((before, attempt) => {
+    const from = attempt.find((event) => event.type === "resumed")?.payload as { step: number } | undefined;
+    if (!from) return attempt;
+    const moved = before.at(-1)?.type === "moved";
+    const last = moved ? undefined : before.findLast((event) => "elapsed" in event.payload)?.payload as { elapsed: number; usd: number } | undefined;
+    const kept = before.filter((event) => reachedBy(event) <= from.step);
+    const later = attempt.map((event) => (last && "elapsed" in event.payload ? { ...event, payload: { ...event.payload, elapsed: event.payload.elapsed! + last.elapsed, usd: event.payload.usd! + last.usd } } as RunEvent : event));
+    return [...kept, ...later];
+  }, [] as RunEvent[]);
 }
+
+/** The step that a stopped training would go on from, or 0. */
+export const savedAt = (events: RunEvent[], loop: number) => eventsOf(sinceLastStart(events, loop, "train"), loop, "train", "checkpoint").at(-1)?.payload.step ?? 0;
 
 function lineOf(event: RunEvent): string {
   if (event.type === "log") return event.payload.line;
   if (event.type === "phase") return event.payload.name;
+  if (event.type === "moved") return "Modal moved it to another machine";
+  if (event.type === "checkpoint") return `Saved at step ${event.payload.step}`;
   if (event.type === "connection") return event.payload.online ? "The machine answers again" : `The machine does not answer: ${event.payload.detail}`;
   return "";
 }

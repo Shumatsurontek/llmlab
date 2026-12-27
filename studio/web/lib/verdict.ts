@@ -1,11 +1,17 @@
 import { exact, lower, perAnswer } from "./format";
-import type { BenchmarkLine, StepStatus, Verdict, Versus } from "./types";
+import type { BenchmarkLine, Lost, StepStatus, Verdict, Versus } from "./types";
 
 type Side = { score: number; seconds: number };
 export type Said = { title: string; text: string };
 
 const whole = (share: number) => Math.round(Math.abs(share) * 100);
 const points = (share: number) => (whole(share) === 1 ? "1 point" : `${whole(share)} points`);
+
+/** A sentence about the scores of a version, with what it lost elsewhere. A gain is never told alone. */
+export function withLoss(title: string, name: string, lost: Lost | null | undefined, ahead: boolean): string {
+  if (!lost) return title;
+  return `${title}${ahead ? ", but " : `, and ${lower(name)} `}${lost.said}`;
+}
 
 /** Where the true gap likely is, in words that stay right when the range holds zero. */
 function range({ low, high }: Versus): string {
@@ -51,20 +57,21 @@ function faster(mine: number, theirs: number): string {
 }
 
 /** A version against the best prompt in one line, for the first page. */
-export function shortGap(versus: Versus, mine: number, theirs: number, prompt: string): string {
+export function shortGap(versus: Versus, lost: Lost | null | undefined, mine: number, theirs: number, prompt: string): string {
   const place = whole(versus.gain) === 0 ? `Level with ${prompt}` : `${points(versus.gain).replace(/^./, (first) => first.toUpperCase())} ${versus.gain < 0 ? "behind" : "ahead of"} ${prompt}, ${versus.certain ? "a real gap" : "which could be chance"}`;
   const speed = faster(mine, theirs);
-  return `${place}${speed && `, and ${speed}`}.`;
+  return `${lost ? `${lost.fell} ` : ""}${place}${speed && `, and ${speed}`}.`;
 }
 
 /** A trained version against the best prompt: the gap with its range, then the time. A gap that the test can't show is never called a gain or a loss. */
-export function verdictOf(name: string, verdict: Verdict, mine: Side, best: Side, questions: number, prompt: string): Said {
+export function verdictOf(name: string, verdict: Verdict, lost: Lost | null | undefined, mine: Side, best: Side, questions: number, prompt: string): Said {
   const { versus } = verdict;
   const title = versus.certain
     ? `${name} is ${points(versus.gain)} ${versus.gain < 0 ? "behind" : "ahead of"} ${prompt}`
     : `${name} and ${prompt} are too close to call`;
   const [own, theirs] = [perAnswer(mine.seconds, questions), perAnswer(best.seconds, questions)];
-  return { title, text: [`${exact(mine.score)} against ${exact(best.score)}.`, gap(versus), ...(own === theirs ? [] : [`It answers in ${own} instead of ${theirs}.`])].join(" ") };
+  const ahead = versus.certain && versus.gain > 0;
+  return { title: withLoss(title, name, lost, ahead), text: [...(lost ? [lost.fell, "On its own test,"] : []), `${exact(mine.score)} against ${exact(best.score)}.`, gap(versus), ...(own === theirs ? [] : [`It answers in ${own} instead of ${theirs}.`])].join(" ") };
 }
 
 /** The fair comparison at a similar speed: against the best prompt that does not think first. */

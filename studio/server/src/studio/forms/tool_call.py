@@ -57,7 +57,7 @@ def _read(answer: str, tools: dict[str, dict[str, str]]) -> tuple[dict | None, s
     except (ValueError, RecursionError):
         return None, "Not valid JSON"
     if not isinstance(call, dict) or set(call) != set(PARTS) or not isinstance(call["arguments"], dict):
-        return None, "Not a tool call: it needs `tool` and `arguments`, and nothing else"
+        return None, "Not a tool call: it needs a tool and its arguments, and nothing else"
     if not isinstance(call["tool"], str) or call["tool"] not in tools:
         return None, f"Unknown tool: {str(call['tool'])[:QUOTED_CHARS]}"
     wanted = tools[call["tool"]]

@@ -8,12 +8,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-from studio_gpu.export import export
+from studio_gpu.activations import activations
+from studio_gpu.export import export, original
 from studio_gpu.inside import inside
 from studio_gpu.report import FolderReport, claim, end_after
 from studio_gpu.train import train
 
-JOBS = {"train": train, "export": export, "inside": inside}
+JOBS = {"train": train, "export": export, "original": original, "inside": inside, "activations": activations}
 
 
 def main() -> None:

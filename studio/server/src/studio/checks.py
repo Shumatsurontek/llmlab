@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
+from studio.asked import PERSON
 from studio.limits import NEAR_DUPLICATE_SIMILARITY
-from studio.projects import Project
+
+if TYPE_CHECKING:
+    from studio.projects import Project
 
 GRAM = 3
 QUOTED_WORDS = 4
@@ -25,8 +29,15 @@ def grams(text: str) -> frozenset[str]:
 
 
 def similarity(left: frozenset[str], right: frozenset[str]) -> float:
-    union = len(left | right)
-    return len(left & right) / union if union else 0.0
+    shared = len(left & right)
+    union = len(left) + len(right) - shared
+    return shared / union if union else 0.0
+
+
+def nearly_the_same(left: frozenset[str], right: frozenset[str]) -> bool:
+    """Texts of very different sizes can't be: the smaller one is at most all of what they share."""
+    small, large = sorted((len(left), len(right)))
+    return small >= NEAR_DUPLICATE_SIMILARITY * large and similarity(left, right) >= NEAR_DUPLICATE_SIMILARITY
 
 
 def everything_asked(question: str, history: Iterable[dict]) -> str:
@@ -40,7 +51,8 @@ class Asked:
     def __init__(self, rows: Iterable[dict]) -> None:
         self._alone, self._whole = [], []
         for row in rows:
-            self._alone.append((row["prompt"], normalise(row["prompt"])))
+            if row.get("speaker", PERSON) == PERSON:
+                self._alone.append((row["prompt"], normalise(row["prompt"])))
             if row.get("history"):
                 whole = everything_asked(row["prompt"], row["history"])
                 self._whole.append((whole, normalise(whole)))
@@ -51,7 +63,7 @@ class Asked:
         text = normalise(everything_asked(question, history))
         own = grams(text)
         for asked, other in [*self._grams[0], *self._grams[1]] if history else self._grams[0]:
-            if text in self.exact or similarity(own, other) >= NEAR_DUPLICATE_SIMILARITY:
+            if text in self.exact or nearly_the_same(own, other):
                 return asked
         return None
 
