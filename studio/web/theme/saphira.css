@@ -1,5 +1,5 @@
 /* Added to theme/studio.css for Saphira, use cases and traces. Uses the same tokens. */
-:root { --tile-saphira: #3f62b8; }
+:root { --tile-saphira: #3f62b8; --tile-check: #a2546f; }
 @layer components {
   .tile .mark { width: 16px; height: 16px; }
   .side { z-index: 20; }
@@ -29,6 +29,7 @@
   .her p { text-wrap: pretty; }
   .her h3 { font-weight: 500; }
   .her .wide { width: 100%; }
+  .her .labelled { width: 100%; }
   .her ul.plain-list { display: grid; gap: 6px; }
   .her ul.plain-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr); }
   .her ul.plain-list li::before { content: ""; width: 4px; height: 4px; margin-top: 8px; border-radius: 50%; background: var(--line-strong); }
@@ -100,7 +101,7 @@
   .panel .rows > div { gap: 2px; }
   .icon-button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--ink-quiet); }
   .icon-button:hover { background: var(--surface-active); color: var(--ink); }
-  .call { width: 32px; padding: 0; }
+  .call { flex: none; width: 32px; padding: 0; }
   .call .mark { color: var(--saphira); }
   .panel .claude-foot .plain[aria-haspopup] { display: none; }
   .trace td button { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -167,6 +168,13 @@
   @media (max-width: 1359px) { .frame[data-panel] { --range: 140px; } .frame[data-panel="open"] { grid-template-columns: var(--side-width) minmax(0, 1fr) 360px; } }
   @media (max-width: 1359px) { .trace { grid-template-columns: minmax(0, 1fr) 400px; gap: 32px; } .duo { gap: 40px; } }
   @media (max-width: 1279px) { .frame[data-panel="open"] { grid-template-columns: var(--side-width) minmax(0, 1fr); } .panel { position: fixed; z-index: 30; right: 0; top: 0; bottom: 8px; width: 400px; box-shadow: var(--shadow-raised); border: 1px solid var(--line-control); } }
+  .frame[data-panel="open"] .head:has(> .steps) { flex-wrap: wrap; padding: 12px 0 8px; }
+  .frame[data-panel="open"] .head:has(> .steps) h1 { margin-right: auto; }
+  .frame[data-panel="open"] .head > .steps { order: 1; width: 100%; margin: 0 -12px; }
+  @media (min-width: 1280px) and (max-width: 1439px) {
+    .frame[data-panel="open"] .head:has(> .bar) { flex-wrap: wrap; padding-block: 12px; }
+    .frame[data-panel="open"] .head > .bar { margin-left: auto; }
+  }
   @media (max-width: 960px) { .trace, .duo { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 800px) {
     .cases { left: 6px; top: 46px; }
@@ -179,7 +187,7 @@
     .starts { --starts: minmax(0, 1fr) !important; } .starts > * { gap: 0; }
     .part { grid-template-columns: 18px minmax(0, 1fr); gap: 4px 10px; } .part > :nth-child(n+3) { grid-column: 2; justify-self: start; } .part .button { margin-top: 8px; }
     .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .panel { left: 0; width: auto; margin: 6px; top: 0; }
+    .frame .panel { inset: 0; width: auto; height: auto; margin: 0; border: 0; border-radius: 0; }
     .drop { padding: 32px; }
   }
 }

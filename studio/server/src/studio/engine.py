@@ -14,32 +14,41 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-from studio import catalogue, claude_cli, gpu_job, inside, ledger
+from studio import activations, catalogue, claude_cli, gpu_job, inside, ledger, prompt_check
+from studio.benchmarks import desk as benchmark_desk
+from studio.benchmarks import offered
 from studio.checks import Checker
-from studio.config import Paths
+from studio.config import Paths, previewing, training_off
 from studio.db import add_event, dumps, now, number_versions, session, transaction
 from studio.errors import Refused, Skipped, Stopped, StudioError, Waiting
 from studio.examples import STAND_IN, unchecked
+from studio.judging import desk as judge_desk
 from studio.limits import (
     CLAUDE_EXAMPLES_PER_CALL,
     CLAUDE_MAX_CALLS_PER_BATCH,
+    CLEAR_AGAIN_SECONDS,
     MAX_ACTIVE_PIPELINES,
-    MAX_ATTEMPTS_PER_STEP,
+    MAX_FAILURES_PER_STEP,
     MAX_LOOPS,
+    MAX_RESUMES_PER_STEP,
 )
 from studio.projects import load_project
-from studio.settings import TrainSettings
+from studio.settings import TrainSettings, saved
 from studio.steps import (
     GPU_STEPS,
+    KEPT_ASIDE,
+    MAKE_A_VERSION,
     ON_VALIDATION,
     STEP_NAMES,
     STEPS,
     Context,
     affordable,
     claude_ceiling,
+    last_checkpoint,
     make_plan,
     no_room,
 )
+from studio.swarms import desk as swarm_desk
 from studio.trainer import Job, Trainer
 from studio.trainer.fake import FakeTrainer
 from studio.trainer.real import RealTrainer
@@ -48,8 +57,12 @@ from studio.writer import WRITERS
 IDLE_SECONDS = 0.4
 LOCK_RETRY_SECONDS = 1.0
 TROUBLE_SECONDS = 10.0
-MAX_STEP_RUNS = MAX_LOOPS * len(STEPS) * MAX_ATTEMPTS_PER_STEP
+MAX_STEP_RUNS = MAX_LOOPS * len(STEPS) * MAX_FAILURES_PER_STEP
 FINISHED = ("done", "skipped")
+STEERED = (
+    "This proposal was made from scores by type of a test, which would flatter the next score. "
+    "Ask Saphira for a new one: she now reads the messages kept aside only."
+)
 
 
 def make_trainer(name: str, paths: Paths) -> Trainer:
@@ -60,7 +73,7 @@ def get(connection: sqlite3.Connection, pipeline_id: str) -> dict:
     row = connection.execute("SELECT * FROM pipelines WHERE id = ?", (pipeline_id,)).fetchone()
     if row is None:
         raise StudioError(f"There is no run {pipeline_id!r}")
-    return {**dict(row), "config": json.loads(row["config"])}
+    return {**dict(row), "config": saved(row["config"])}
 
 
 def steps_of(connection: sqlite3.Connection, pipeline_id: str) -> list[dict]:
@@ -69,7 +82,7 @@ def steps_of(connection: sqlite3.Connection, pipeline_id: str) -> list[dict]:
     found = []
     for row in rows:
         entry = {key: row[key] for key in row.keys() if key not in ("inputs", "outputs", "decision", "job")}  # noqa: SIM118
-        entry |= {"inputs": json.loads(row["inputs"]), "outputs": json.loads(row["outputs"])}
+        entry |= {"inputs": saved(row["inputs"]), "outputs": saved(row["outputs"])}
         entry["cost"] = costs.get((row["loop"], row["name"]))
         found.append(entry)
     return sorted(found, key=lambda entry: (entry["loop"], STEP_NAMES.index(entry["name"])))
@@ -100,7 +113,14 @@ def best_score(connection: sqlite3.Connection, pipeline_id: str) -> float | None
     return max(scores, default=None)
 
 
+def _can_run(trainer: str) -> None:
+    if training_off(trainer):
+        raise Refused(training_off(trainer))
+
+
 def _set_pipeline(connection: sqlite3.Connection, pipeline_id: str, status: str, reason: str) -> None:
+    if status == "running":
+        _can_run(get(connection, pipeline_id)["trainer"])
     connection.execute(
         "UPDATE pipelines SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
         (status, reason, now(), pipeline_id),
@@ -112,6 +132,12 @@ def _add_loop(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> No
         "INSERT INTO steps VALUES (?, ?, ?, 'todo', 0, '{}', '{}', NULL, '', NULL, NULL, NULL, 0)",
         [(pipeline_id, loop, name) for name in STEP_NAMES],
     )
+
+
+def _judge_is_ready(paths: Paths, project_id: str) -> None:
+    refusal = load_project(paths.holding(project_id), project_id).judge_refusal
+    if refusal:
+        raise Refused(refusal)
 
 
 def create(
@@ -130,8 +156,10 @@ def create(
     settings: TrainSettings,
     score_tests: bool,
     keep_weights: bool,
+    benchmarks: list[str],
     focus: str,
 ) -> str:
+    _can_run(trainer)
     project = load_project(paths.holding(project_id), project_id)
     if focus and Checker(project).quotes_a_test(focus):
         raise Refused("What the examples should cover repeats a test message. Say it in other words.")
@@ -141,6 +169,9 @@ def create(
         raise Refused(
             "These examples come from your traces. Nothing about them is sent to Claude to write more."
         )
+    if new_examples and not project.writable:
+        raise Refused("This use case learns from its dataset. Claude can't write more examples for it yet.")
+    _judge_is_ready(paths, project_id)
     if not 1 <= max_loops <= MAX_LOOPS:
         raise Refused(f"A run makes 1 to {MAX_LOOPS} versions")
     if not score_tests and max_loops > 1:
@@ -168,6 +199,7 @@ def create(
         "settings": settings.model_dump(),
         "score_tests": score_tests,
         "keep_weights": keep_weights,
+        "benchmarks": [benchmark.id for benchmark in offered.chosen(benchmarks)],
         "new_examples": new_examples,
         "focus": focus if new_examples else "",
         "writer_model": writer_model,
@@ -210,7 +242,7 @@ def context_for(
         pipeline=pipeline,
         loop=pipeline["loop"],
         step=step,
-        decision=None if row["decision"] is None else json.loads(row["decision"]),
+        decision=None if row["decision"] is None else saved(row["decision"]),
     )
 
 
@@ -230,6 +262,7 @@ def decide(
 ) -> None:
     """Records the person's click. For the price, the amount they saw must still be the amount."""
     pipeline = get(connection, pipeline_id)
+    _judge_is_ready(paths, pipeline["project"])
     if step == "price":
         plan = preview(
             connection, paths, trainer, pipeline_id, TrainSettings.model_validate(decision["settings"])
@@ -271,20 +304,23 @@ def _check_room(connection: sqlite3.Connection) -> None:
         raise Refused(f"{active} pipelines are already open. Finish or stop one first.")
 
 
-def next_version(connection: sqlite3.Connection, pipeline: dict) -> dict | None:
+def next_version(connection: sqlite3.Connection, paths: Paths, pipeline: dict) -> dict | None:
     """The last proposal as it can be accepted now, or nothing when it can't be. When Claude's limit no longer
     pays for every example it asked for, the offer is the largest number that fits."""
     if pipeline["status"] != "done" or pipeline["loop"] >= MAX_LOOPS or not pipeline["config"]["score_tests"]:
         return None
     step = connection.execute(
-        "SELECT status, outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'propose'",
+        "SELECT status, inputs, outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'propose'",
         (pipeline["id"], pipeline["loop"]),
     ).fetchone()
     if step["status"] == "skipped":
         return None
-    proposal = json.loads(step["outputs"])
+    proposal = saved(step["outputs"])
     if proposal["action"] != "run":
         return None
+    if json.loads(step["inputs"]).get("chosen_on") != KEPT_ASIDE:
+        return {"claude_usd": 0.0, "new_examples": proposal["new_examples"], "refusal": STEERED}
+    judge = load_project(paths.holding(pipeline["project"]), pipeline["project"]).judge_refusal
     account, asked = _claude_account(pipeline["writer"]), proposal["new_examples"]
     count, worst = affordable(
         connection,
@@ -295,7 +331,11 @@ def next_version(connection: sqlite3.Connection, pipeline: dict) -> dict | None:
         writer_model=pipeline["config"]["writer_model"],
         pilot_model=pipeline["config"]["pilot_model"],
     )
-    refusal = ledger.claude_refusal(connection, account=account, worst_usd=worst)
+    refusal = (
+        training_off(pipeline["trainer"])
+        or judge
+        or ledger.claude_refusal(connection, account=account, worst_usd=worst)
+    )
     if not refusal and count == 0 < asked and proposal["settings"] == proposal["previous"]:
         refusal = (
             "This proposal only adds new examples, and Claude's limit no longer pays for any. "
@@ -304,10 +344,13 @@ def next_version(connection: sqlite3.Connection, pipeline: dict) -> dict | None:
     return {"claude_usd": worst, "new_examples": count, "refusal": refusal}
 
 
-def accept(connection: sqlite3.Connection, pipeline_id: str, *, claude_usd: float, new_examples: int) -> None:
+def accept(
+    connection: sqlite3.Connection, paths: Paths, pipeline_id: str, *, claude_usd: float, new_examples: int
+) -> None:
     """Adds the version that Claude proposed. The person still approves its examples and its price."""
     pipeline = get(connection, pipeline_id)
-    offered = next_version(connection, pipeline)
+    _judge_is_ready(paths, pipeline["project"])
+    offered = next_version(connection, paths, pipeline)
     if offered is None:
         raise Refused("This run has no proposal left to accept")
     check_writer(pipeline["writer"], pipeline["trainer"])
@@ -340,20 +383,53 @@ def accept(connection: sqlite3.Connection, pipeline_id: str, *, claude_usd: floa
         add_event(connection, pipeline_id, pipeline["loop"], "propose", "step", {"status": "done"})
 
 
-def resume(connection: sqlite3.Connection, trainer: Trainer, pipeline_id: str) -> None:
+def _tries(connection: sqlite3.Connection, pipeline_id: str, loop: int, step: str) -> tuple[int, int]:
+    """How often this step failed, and how often it was resumed, since it last ended well. A stop, a pause to
+    charge or a closed studio is no failure."""
+    failures = resumes = 0
+    for row in connection.execute(
+        """SELECT payload FROM events WHERE pipeline_id = ? AND loop = ? AND step = ? AND type = 'step'
+           ORDER BY seq""",
+        (pipeline_id, loop, step),
+    ):
+        told = json.loads(row["payload"])
+        if told["status"] in (*FINISHED, "waiting"):
+            failures = resumes = 0
+        failures += told["status"] == "failed"
+        resumes += told.get("resumed", False)
+    return failures, resumes
+
+
+def _refuse_endless_tries(connection: sqlite3.Connection, pipeline: dict, step: str) -> None:
+    failures, resumes = _tries(connection, pipeline["id"], pipeline["loop"], step)
+    if failures >= MAX_FAILURES_PER_STEP:
+        said = f"This step failed {MAX_FAILURES_PER_STEP} times."
+    elif resumes >= MAX_RESUMES_PER_STEP:
+        said = f"This step was resumed {MAX_RESUMES_PER_STEP} times, the most allowed."
+    else:
+        return
+    if step == "train" and last_checkpoint(connection, pipeline["id"], pipeline["loop"]) is not None:
+        raise Refused(f"{said} Make a version from its best saved step, or start a new run.")
+    raise Refused(f"{said} Start a new run.")
+
+
+def resume(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipeline_id: str) -> None:
     pipeline = get(connection, pipeline_id)
     if pipeline["status"] not in ("failed", "stopped"):
         raise Refused("Only a stopped or failed run can be resumed")
+    _can_run(pipeline["trainer"])
+    _judge_is_ready(paths, pipeline["project"])
     check_writer(pipeline["writer"], pipeline["trainer"])
     _clear_unconfirmed(connection, trainer, pipeline_id)
     step = _current(connection, pipeline)
     assert step is not None, "a failed or stopped pipeline has a step to resume"
-    if step["attempts"] >= MAX_ATTEMPTS_PER_STEP:
-        raise Refused(f"This step already ran {MAX_ATTEMPTS_PER_STEP} times. Start a new run.")
+    _refuse_endless_tries(connection, pipeline, step["name"])
     loop = pipeline["loop"]
     with transaction(connection):
         connection.execute(
-            "UPDATE steps SET status = 'todo', error = '' WHERE pipeline_id = ? AND loop = ? AND name = ?",
+            """UPDATE steps SET status = 'todo', error = '',
+               decision = CASE WHEN name = 'train' THEN NULL ELSE decision END
+               WHERE pipeline_id = ? AND loop = ? AND name = ?""",
             (pipeline_id, loop, step["name"]),
         )
         if step["name"] in GPU_STEPS and _needs_new_price(connection, pipeline, step["name"]):
@@ -364,7 +440,30 @@ def resume(connection: sqlite3.Connection, trainer: Trainer, pipeline_id: str) -
             )
         connection.execute("UPDATE pipelines SET stop_requested = 0 WHERE id = ?", (pipeline_id,))
         _set_pipeline(connection, pipeline_id, "running", "")
-        add_event(connection, pipeline_id, loop, step["name"], "step", {"status": "todo"})
+        add_event(connection, pipeline_id, loop, step["name"], "step", {"status": "todo", "resumed": True})
+
+
+def make_a_version(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, pipeline_id: str) -> None:
+    """Ends a stopped training there: its best saved step becomes the version, and the next steps follow."""
+    pipeline = get(connection, pipeline_id)
+    loop, step = pipeline["loop"], _current(connection, pipeline)
+    if pipeline["status"] not in ("failed", "stopped") or step is None or step["name"] != "train":
+        raise Refused("Only a training that stopped before its end can become a version")
+    _can_run(pipeline["trainer"])
+    last = last_checkpoint(connection, pipeline_id, loop)
+    if last is None or "job" not in last:
+        raise Refused("This training left no saved step to make a version from")
+    _judge_is_ready(paths, pipeline["project"])
+    _clear_unconfirmed(connection, trainer, pipeline_id)
+    with transaction(connection):
+        connection.execute(
+            """UPDATE steps SET status = 'todo', error = '', decision = ?
+               WHERE pipeline_id = ? AND loop = ? AND name = 'train'""",
+            (dumps({MAKE_A_VERSION: True, "at": now()}), pipeline_id, loop),
+        )
+        connection.execute("UPDATE pipelines SET stop_requested = 0 WHERE id = ?", (pipeline_id,))
+        _set_pipeline(connection, pipeline_id, "running", "")
+        add_event(connection, pipeline_id, loop, "train", "step", {"status": "todo"})
 
 
 def score_on_tests(connection: sqlite3.Connection, paths: Paths, pipeline_id: str) -> None:
@@ -373,6 +472,7 @@ def score_on_tests(connection: sqlite3.Connection, paths: Paths, pipeline_id: st
     pipeline = get(connection, pipeline_id)
     if pipeline["config"]["score_tests"] or pipeline["status"] != "done":
         raise Refused("Only a finished version that has not seen the tests can be scored on them")
+    _judge_is_ready(paths, pipeline["project"])
     check_writer(pipeline["writer"], pipeline["trainer"])
     config = {**pipeline["config"], "score_tests": True}
     folder, again = paths.run_dir(pipeline_id, pipeline["loop"]), ("score", "compare", "propose")
@@ -475,14 +575,17 @@ def _end_step(
 
 
 def _finish_loop(connection: sqlite3.Connection, pipeline: dict) -> None:
-    proposal = next(
-        s["outputs"]
+    step = next(
+        s
         for s in steps_of(connection, pipeline["id"])
         if s["loop"] == pipeline["loop"] and s["name"] == "propose"
     )
+    proposal = step["outputs"]
     with transaction(connection):
         if not pipeline["config"]["score_tests"]:
             _set_pipeline(connection, pipeline["id"], "done", ON_VALIDATION)
+        elif step["status"] == "skipped":
+            _set_pipeline(connection, pipeline["id"], "done", step["error"])
         elif proposal["action"] == "stop":
             _set_pipeline(connection, pipeline["id"], "done", "Claude advises to stop here")
         elif pipeline["loop"] >= pipeline["max_loops"]:
@@ -507,12 +610,41 @@ def advance(
         if pipeline["status"] != "running":
             return pipeline["status"]
         step = _current(connection, pipeline)
+        off = training_off(pipeline["trainer"])
+        if off:
+            with transaction(connection):
+                if step is not None:
+                    _end_step(connection, pipeline, step["name"], "stopped", error=off, seconds=0)
+                _set_pipeline(connection, pipeline_id, "stopped", off)
+            return "stopped"
         if step is None:
             _finish_loop(connection, pipeline)
             continue
         _run_step(connection, paths, trainer, pipeline, step["name"])
         on_step(pipeline_id)
     raise AssertionError(f"pipeline {pipeline_id} ran more than {MAX_STEP_RUNS} steps")
+
+
+def _take_checks(context: Context) -> None:
+    """The benchmarks chosen for this run, right after its scores and before anyone reads the results. One
+    that can't finish leaves the scores as they are, and can start again from the page."""
+    if not context.config["benchmarks"]:
+        return
+    trouble = benchmark_desk.in_a_run(
+        context.connection,
+        context.paths,
+        context.trainer,
+        context.project,
+        context.id,
+        context.loop,
+        context.config["benchmarks"],
+        should_stop=context.should_stop,
+        say=lambda phase: context.emit("phase", name=phase),
+    )
+    if context.should_stop():
+        raise Stopped("You stopped the run. The Mac is free again.")
+    if trouble:
+        context.emit("log", line=f"The benchmarks stopped before their end. {trouble}")
 
 
 def _run_step(connection, paths, trainer, pipeline: dict, name: str) -> None:
@@ -533,6 +665,8 @@ def _run_step(connection, paths, trainer, pipeline: dict, name: str) -> None:
         if context.should_stop():
             raise Stopped("You stopped the run")
         status, outcome["outputs"] = "done", definition.run(context)
+        if name == "score":
+            _take_checks(context)
     except Waiting as waiting:
         status, outcome["outputs"], ending = "waiting", waiting.outputs, "waiting"
         reason = definition.title
@@ -590,10 +724,12 @@ def _work_once(paths: Paths, trainer: Trainer) -> None:
         if pipeline_id is not None:
             advance(connection, paths, trainer, pipeline_id, lambda _: None)
             return
-        asked = inside.next_asked(connection)
-        if asked is not None:
-            project = load_project(paths.holding(asked[2]), asked[2])
-            inside.work_one(connection, paths, trainer, project, asked)
+        for measure in (swarm_desk, prompt_check, activations, inside, judge_desk, benchmark_desk):
+            asked = measure.next_asked(connection)
+            if asked is not None:
+                project = load_project(paths.holding(asked[2]), asked[2])
+                measure.work_one(connection, paths, trainer, project, asked)
+                return
 
 
 def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: Health) -> None:
@@ -601,11 +737,16 @@ def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: He
 
     A full disk is not a bug: the worker says so, waits, and goes on once the database can be written again.
     """
+    cleared = float("-inf")
     try:
         while not quit_event.is_set():
             try:
                 with worker_lock(paths) as mine:
                     while mine and not quit_event.is_set():
+                        if time.monotonic() - cleared > CLEAR_AGAIN_SECONDS and not previewing():
+                            with session(paths.database) as connection:
+                                gpu_job.clear_unconfirmed(connection, trainer)
+                            cleared = time.monotonic()
                         _work_once(paths, trainer)
                         health.trouble = ""
                         quit_event.wait(IDLE_SECONDS)

@@ -12,6 +12,7 @@ WEIGHT_DECAY = 0.01
 ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
 FULL_FILES = ("config.json", "model.safetensors")
 ONE_FILE = "20GB"
+PART_OF_THE_HEAD = "proportional"
 
 
 def files(method: str) -> tuple[str, ...]:
@@ -19,11 +20,25 @@ def files(method: str) -> tuple[str, ...]:
     return FULL_FILES if method == FULL else ADAPTER_FILES
 
 
-def load(method: str, folder: str, *, device: str, bf16: bool):
+def positions(folder: str, *, long_texts: bool):
+    """The configuration of a model. LFM3 turns half of each head with the position, and its file labels that
+    in a way that transformers reads as the whole head. Short texts keep the label they were trained with."""
+    from transformers import AutoConfig
+
+    config = AutoConfig.from_pretrained(folder)
+    if long_texts:
+        for held in (getattr(config, "rope_parameters", None) or {}).values():
+            if isinstance(held, dict) and held.get("partial_rotary_factor", 1.0) < 1:
+                held["rope_type"] = PART_OF_THE_HEAD
+    return config
+
+
+def load(method: str, folder: str, *, device: str, bf16: bool, long_texts: bool):
     """The original weights, ready for this method. Full fine-tuning trains in 32 bits."""
     import torch
     from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 
+    config = positions(folder, long_texts=long_texts)
     if method == QLORA:
         squeezed = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -32,10 +47,10 @@ def load(method: str, folder: str, *, device: str, bf16: bool):
             bnb_4bit_compute_dtype=torch.bfloat16 if bf16 else torch.float32,
         )
         return AutoModelForCausalLM.from_pretrained(
-            folder, quantization_config=squeezed, device_map={"": device}
+            folder, config=config, quantization_config=squeezed, device_map={"": device}
         )
     dtype = torch.bfloat16 if bf16 and method != FULL else torch.float32
-    return AutoModelForCausalLM.from_pretrained(folder, dtype=dtype).to(device)
+    return AutoModelForCausalLM.from_pretrained(folder, config=config, dtype=dtype).to(device)
 
 
 def untouched(method: str, model) -> list[str]:
@@ -99,10 +114,11 @@ def trainer_class(method: str, *, learning_rate: float, device: str):
     return WithOwnOptimizer
 
 
-def save(method: str, model, out: Path) -> None:
+def save(method: str, model, out: Path, *, original: str) -> None:
     import torch
 
     if method == FULL:
+        model.config.rope_parameters = positions(original, long_texts=False).rope_parameters
         model.to(torch.bfloat16).save_pretrained(out, max_shard_size=ONE_FILE)
     else:
         model.save_pretrained(out)
@@ -110,14 +126,15 @@ def save(method: str, model, out: Path) -> None:
     assert not missing, f"the trained files lack {missing}"
 
 
-def merged(method: str, *, original: str, trained: str):
+def merged(method: str, *, original: str, trained: str, long_texts: bool = False):
     """The complete trained model in 16 bits, always on top of the exact original weights."""
     import torch
     from transformers import AutoModelForCausalLM
 
+    config = positions(original, long_texts=long_texts)
     if method == FULL:
-        return AutoModelForCausalLM.from_pretrained(trained, dtype=torch.bfloat16)
+        return AutoModelForCausalLM.from_pretrained(trained, config=config, dtype=torch.bfloat16)
     from peft import PeftModel
 
-    model = AutoModelForCausalLM.from_pretrained(original, dtype=torch.float32)
+    model = AutoModelForCausalLM.from_pretrained(original, config=config, dtype=torch.float32)
     return PeftModel.from_pretrained(model, trained).merge_and_unload().to(torch.bfloat16)

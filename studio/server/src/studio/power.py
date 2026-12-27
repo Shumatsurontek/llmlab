@@ -9,7 +9,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from studio.errors import StepFailed
+from studio.errors import Stopped
 from studio.limits import (
     BATTERY_CHECK_SECONDS,
     PAUSE_BATTERY_PERCENT,
@@ -78,7 +78,7 @@ class Gate:
     def wait(self) -> None:
         with self._lock:
             if self._gave_up:
-                raise StepFailed("The battery stayed too low. Plug the Mac in, then resume.")
+                raise Stopped("The battery stayed too low. Plug the Mac in, then resume.")
             if time.monotonic() - self._read_at < BATTERY_CHECK_SECONDS:
                 return
             text, self._read_at = self._look(), time.monotonic()
@@ -95,7 +95,7 @@ class Gate:
         while not can_resume(text):
             if time.monotonic() - started > REST_MAX_SECONDS:
                 self._gave_up = True
-                raise StepFailed("The battery stayed too low. Plug the Mac in, then resume.")
+                raise Stopped("The battery stayed too low. Plug the Mac in, then resume.")
             time.sleep(REST_POLL_SECONDS)
             text = self._look()
         self._read_at = time.monotonic()

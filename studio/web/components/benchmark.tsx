@@ -1,18 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Answer, Axis, CodeBlock, Fold, Cell, Bar, MessageCell, More, NoRow, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, PlotWait, ReplyCell, Row, Section, Switch, Table } from "@/components/kit";
+import { Answer, Axis, CodeBlock, CopyButton, Fold, Cell, Bar, MessageCell, More, NoRow, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, PlotWait, ReplyCell, Row, Section, Switch, Table } from "@/components/kit";
 import { usePanel } from "@/components/saphira";
-import { count, lower, METHOD_NAMES, percent, perAnswer, plural, size, upper, usd } from "@/lib/format";
+import { count, lower, METHOD_NAMES, modelName, percent, perAnswer, plural, size, upper, usd } from "@/lib/format";
+import { promptText } from "@/lib/path";
 import type { Baseline, Benchmark, BenchmarkLine, Measurement, Scoring, Versus } from "@/lib/types";
 import { useCase } from "@/lib/use-case";
 import { useLoaded } from "@/lib/use-loaded";
-import { gapOf, helpOf, scoreOf, verdictOf, withoutThinking } from "@/lib/verdict";
+import { gapOf, helpOf, scoreOf, verdictOf, withLoss, withoutThinking } from "@/lib/verdict";
 
 const FIRST_ROWS = 10;
 const ROOMY_ROWS = 7;
 const WAITS: Record<Scoring, string> = { scoring: "Being scored", "scored aside": "Not on the tests yet", "not scored": "Not scored", scored: "Not scored on this test" };
-const PLOT_WIDTH = "var(--range, clamp(200px, calc(100vw - 1000px), 400px))";
+const PLOT_WIDTH = "var(--range, clamp(200px, calc(100vw - 1110px), 400px))";
 type Side = "worse" | "better";
 
 export const idOf = (line: BenchmarkLine) => `${line.model} ${line.kind} ${line.train_job}`;
@@ -22,7 +23,8 @@ const isPrompt = (line: BenchmarkLine) => line.kind !== "trained" && line.kind !
 function linesOf(data: Benchmark, test: string) {
   const score = (line: BenchmarkLine) => scoreOf(line, test, data.main_metric) ?? -1;
   const place = (line: BenchmarkLine) => (line.kind === "reference" ? 2 : line.tests[test] ? 0 : 1);
-  return data.lines.filter((line) => line.tests[test] || (line.kind === "trained" && line.state !== "scored aside")).sort((a, b) => place(a) - place(b) || score(b) - score(a));
+  const timeOf = (line: BenchmarkLine) => line.tests[test]?.seconds ?? 0;
+  return data.lines.filter((line) => line.tests[test] || (line.kind === "trained" && line.state !== "scored aside")).sort((a, b) => place(a) - place(b) || score(b) - score(a) || timeOf(a) - timeOf(b));
 }
 
 /** The version that a page speaks about, the latest one unless another is asked for, and the best prompt for the same model. */
@@ -35,26 +37,25 @@ export function leadOf(data: Benchmark, test: string, focus?: string) {
   return { lines, lead, best };
 }
 
-const nameOf = (model: string) => model.split("/").at(-1)!;
 
 const severalIn = (data: Benchmark) => new Set(data.lines.filter(isPrompt).map((line) => line.model)).size > 1;
 
 /** A set-up in a menu. */
 export function shortOf(data: Benchmark, line: BenchmarkLine, best: BenchmarkLine | undefined): string {
   const name = line === best ? "Best prompt" : line.label;
-  return isPrompt(line) && severalIn(data) ? `${name}, ${nameOf(line.model)}` : name;
+  return isPrompt(line) && severalIn(data) ? `${name}, ${modelName(data.models, line.model)}` : name;
 }
 
 /** "the best prompt", or whose it is once versions come from several original models. */
 export function promptOf(data: Benchmark, model: string): string {
-  return severalIn(data) ? `the best prompt for ${nameOf(model)}` : "the best prompt";
+  return severalIn(data) ? `the best prompt for ${modelName(data.models, model)}` : "the best prompt";
 }
 
 /** The highest score of a test when it belongs to another original model: a lead over a weak model must not hide it. */
 export function highestOf(data: Benchmark, test: string, lead: BenchmarkLine): string {
   const first = linesOf(data, test).find((line) => line.kind !== "reference" && line.tests[test]);
   if (!first || first.model === lead.model) return "";
-  const who = isPrompt(first) ? promptOf(data, first.model) : `${first.label}, made from ${nameOf(first.model)},`;
+  const who = isPrompt(first) ? promptOf(data, first.model) : `${first.label}, made from ${modelName(data.models, first.model)},`;
   return `On this test, ${who} gets the highest score, ${percent(scoreOf(first, test, data.main_metric)!)}.`;
 }
 
@@ -62,10 +63,11 @@ export function highestOf(data: Benchmark, test: string, lead: BenchmarkLine): s
 function othersApart(lines: BenchmarkLine[], lead: BenchmarkLine, test: string, prompt: string) {
   const others = lines.filter((line) => line.kind === "trained" && line !== lead && line.model === lead.model && line.verdicts[test]?.versus.certain);
   return [["behind", -1], ["ahead of", 1]].flatMap(([place, sign]) => {
-    const names = others.filter((line) => Math.sign(line.verdicts[test]!.versus.gain) === sign).map((line) => line.version).sort();
+    const found = others.filter((line) => Math.sign(line.verdicts[test]!.versus.gain) === sign).sort((a, b) => a.version! - b.version!);
+    const names = found.map((line) => line.version);
     if (names.length === 0) return [];
     const who = names.length === 1 ? `Version ${names[0]} is` : `Versions ${names.slice(0, -1).join(", ")} and ${names.at(-1)} are`;
-    return [`${who} really ${place} ${prompt}.`];
+    return [[`${who} really ${place} ${prompt}.`, ...found.filter((line) => line.lost).map((line) => `${line.label} ${line.lost!.said}.`)].join(" ")];
   });
 }
 
@@ -77,7 +79,7 @@ export function sayOf(data: Benchmark, test: string, focus?: string) {
     const side = (line: BenchmarkLine) => ({ score: scoreOf(line, test, data.main_metric)!, seconds: line.tests[test]!.seconds });
     const whose = promptOf(data, lead.model);
     const prompt = (kind: string) => side(lines.find((entry) => entry.kind === kind && entry.model === lead.model)!);
-    const { title, text } = verdictOf(lead.label, verdict, side(lead), prompt(verdict.best), questions, whose);
+    const { title, text } = verdictOf(lead.label, verdict, lead.lost, side(lead), prompt(verdict.best), questions, whose);
     return { title, text: `${text} ${highestOf(data, test, lead)}`.trim(), more: [withoutThinking(lead.label, verdict, prompt(verdict.fast), whose), ...othersApart(lines, lead, test, whose)].filter(Boolean) };
   }
   const waits = lines.find((line) => line.kind === "trained");
@@ -117,7 +119,7 @@ function Answers({ data, test, mine, rival, rivals, told, onRival }: {
           const reason = (loser === mine ? answer : theirs).reason;
           return (
             <Row key={index}>
-              <MessageCell history={answer.history}>{answer.question}</MessageCell>
+              <MessageCell history={answer.history} speaker={answer.speaker}>{answer.question}</MessageCell>
               <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>
               <ReplyCell>{answer.answer}</ReplyCell>
               <Cell tone="quiet" tip={reason}>{reason}</Cell>
@@ -133,17 +135,18 @@ function Answers({ data, test, mine, rival, rivals, told, onRival }: {
 }
 
 /** What the original receives in one set-up, so that a person can use it without the studio. */
-function Recipe({ data, line, name }: { data: Benchmark; line: BenchmarkLine; name: string }) {
-  const { system, examples, forced, thinking_tokens: thinking } = data.prompts[line.kind as Baseline];
+export function Recipe({ data, kind, name, open }: { data: Benchmark; kind: Baseline; name: string; open?: boolean }) {
+  const { system, examples, forced, thinking_tokens: thinking } = data.prompts[kind];
   return (
-    <Fold title={`What ${name} sends to the model`}>
+    <Fold title={`What ${name} sends to the model`} open={open}>
+      {(system || examples.length > 0) && <Bar><CopyButton text={promptText({ system, examples })} /></Bar>}
       {system ? <CodeBlock>{system}</CodeBlock> : <Note>The message alone, with no instruction.</Note>}
       {examples.length > 0 && (
         <Table label="Examples in the prompt" least={0} columns={[{ label: "Example message" }, { label: "Example answer", width: "40%" }]}>
           {examples.map(([message, answer]) => <Row key={message}><MessageCell>{message}</MessageCell><ReplyCell>{answer}</ReplyCell></Row>)}
         </Table>
       )}
-      {forced && <Note>Forced: a grammar given to llama.cpp lets the model write only what this project allows.</Note>}
+      {forced && <Note>Forced: a grammar given to llama.cpp lets the model write only what this project allows. The copied text doesn&apos;t include it, and can score lower without it.</Note>}
       {thinking > 0 && <Note>Thinking: the model writes up to {count(thinking)} tokens for itself before it answers.</Note>}
     </Fold>
   );
@@ -155,7 +158,7 @@ function OtherAbilities({ data, lines }: { data: Benchmark; lines: BenchmarkLine
   if (shown.length === 0) return null;
   const best = Math.max(...shown.map((line) => line.general!));
   const trained = shown.some((line) => line.general_gap);
-  const fell = shown.filter((line) => line.general_gap?.certain && line.general_gap.gain < 0);
+  const fell = shown.filter((line) => line.lost);
   return (
     <Section title="Other abilities and cost">
       <Table label="Other abilities and cost" columns={[{ label: "Model" }, { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, { label: "File", width: 112, end: true }, { label: "GPU cost", width: 128, end: true }, { label: "Examples cost", width: 124, end: true }]}>
@@ -170,7 +173,7 @@ function OtherAbilities({ data, lines }: { data: Benchmark; lines: BenchmarkLine
           </Row>
         ))}
       </Table>
-      <Note>{fell.length > 0 && `${fell.map((line) => `${line.label} lost ${percent(-line.general_gap!.gain)}`).join(", ")}, which is a real fall. `}{trained && fell.length === 0 && "No version lost more here than chance explains. "}{data.general.note} Examples are paid with your Claude plan, not in dollars.</Note>
+      <Note>{fell.map((line) => `${line.label}: ${line.lost!.fell} `)}{trained && fell.length === 0 && "No version lost more than chance explains on what was measured. "}The table shows general questions only. {data.general.note} Examples are paid with your Claude plan, not in dollars.</Note>
     </Section>
   );
 }
@@ -196,12 +199,13 @@ export function Results({ data, test, focus }: { data: Benchmark; test: string; 
   const untested = data.lines.filter((line) => line.state === "scored aside").length;
   const noteOf = (line: BenchmarkLine) => {
     if (line.kind === "trained") return [methods ? METHOD_NAMES[line.settings!.method] : "", plural(line.examples ?? 0, "example"), line.kept_step === line.steps ? "last step" : `step ${count(line.kept_step ?? 0)}`].filter(Boolean).join(", ");
-    return [line === best ? "best" : "", several ? nameOf(line.model) : ""].filter(Boolean).join(", ");
+    return [line === best ? "best" : "", several ? modelName(data.models, line.model) : ""].filter(Boolean).join(", ");
   };
   return (
     <>
-      <Answer title={said.title}>{said.text}</Answer>
-      <Table label="Scores" pick top tall={!tight} least={extra.length > 0 ? 860 : 520} columns={[{ label: "Set-up" }, { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, ...extra.map((name) => ({ label: data.metrics[name], width: 120, end: true })), { label: "Per answer", width: 124, end: true }]}>
+      <Answer title={said.title}>{said.text} {data.tests.find((entry) => entry.id === test)?.caution}</Answer>
+      {scored.filter((line) => line.flattered && (line === lead || line === picked)).map((line) => <Note key={idOf(line)}>{line.flattered}</Note>)}
+      <Table label="Scores" look="scores" pick top tall={!tight} least={extra.length > 0 ? 860 : 520} columns={[{ label: "Set-up" }, useful.ruled ? { label: data.metrics[data.main_metric], width: 108, end: true } : { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, ...extra.map((name) => ({ label: data.metrics[name], width: 120, end: true })), { label: "Per answer", width: 124, end: true }]}>
         {lines.map((line) => {
           const found = line.tests[test];
           const own = line.kind === "trained";
@@ -222,8 +226,9 @@ export function Results({ data, test, focus }: { data: Benchmark; test: string; 
       <Fold title="How this is scored">
         {[...said.more, `${data.rule} Lines show the 95% range. ${useful.scoredBy(data.judge)}.${useful.judged ? " Reference answers come with the test and are judged the same way: they show how far to trust this judge." : ""} ${data.correction}`, helpOf(lead?.verdicts[test]?.versus, versions)].map((text) => <Paragraph key={text}>{text}</Paragraph>)}
         {picked && <Paragraph><OutLink href={`/evaluate/?key=${picked.tests[test]!.key}`}>Read every answer</OutLink></Paragraph>}
+        {useful.ruled && <Paragraph><OutLink href="/judge/">See the rules and check the judge</OutLink></Paragraph>}
       </Fold>
-      {best && (picked && isPrompt(picked) && picked !== best ? <Recipe key={idOf(picked)} data={data} line={picked} name={`“${picked.label}”`} /> : <Recipe key={idOf(best)} data={data} line={best} name="the best prompt" />)}
+      {best && (picked && isPrompt(picked) && picked !== best ? <Recipe key={idOf(picked)} data={data} kind={picked.kind as Baseline} name={`“${picked.label}”`} /> : <Recipe key={idOf(best)} data={data} kind={best.kind as Baseline} name="the best prompt" />)}
       {picked && rival && <Answers key={`${idOf(picked)} ${idOf(rival)} ${test}`} data={data} test={test} mine={picked} rival={rival} rivals={rivals} told={picked === lead && rival === best} onRival={setOpponent} />}
       <OtherAbilities data={data} lines={lines} />
     </>

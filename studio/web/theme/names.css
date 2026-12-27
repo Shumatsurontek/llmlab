@@ -1,0 +1,25 @@
+@layer components {
+  .head:has(.steps) h1 { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .naming { display: flex; align-items: center; gap: 12px 16px; margin-top: 16px; }
+  .naming label { font-weight: 500; white-space: nowrap; }
+  .naming .field { width: 280px; }
+  .naming p { color: var(--ink-quiet); text-wrap: pretty; }
+  .naming p.refusal { margin: 0; color: var(--error); }
+
+  .mask-button { font: inherit; border: 0; cursor: pointer; }
+  .mask-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .behind { font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; }
+  .behind:focus { outline: none; }
+  .behind + p { color: var(--ink-quiet); }
+  .real-word { background: none; color: inherit; font-weight: 600; box-shadow: inset 0 -2px 0 var(--primary-line); }
+  .seen-in { display: grid; gap: 10px; margin-top: 6px; }
+  .seen-in li { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; text-wrap: pretty; overflow-wrap: anywhere; }
+  .choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+  .choice p { margin-right: 4px; }
+  .aside-part { margin-top: 28px; }
+  .aside-part .button { margin-top: 12px; }
+  .aside-part p { color: var(--ink-quiet); text-wrap: pretty; margin-top: 4px; }
+  .aside-part .table-box { margin-top: 8px; }
+  .aside-part .table .plain { display: inline-flex; width: auto; margin-right: -10px; }
+  @media (max-width: 800px) { .naming { flex-wrap: wrap; } .naming .field { flex: 1 0 200px; width: auto; } .naming p { flex-basis: 100%; } }
+}

@@ -98,6 +98,37 @@ def conversations(count, *, calls=True, seed=3):
     return rows
 
 
+def _word(rng):
+    return "".join(rng.choice("bcdfglmnprstvz") + rng.choice("aeiou") for _ in range(3))
+
+
+def agents(count, *, words=0, seed=5):
+    """An agent that looks an order up, then acts on what it found. `words` makes the results longer."""
+    rng, rows = random.Random(seed), []
+    for index in range(count):
+        number, late = rng.randint(100_000, 999_999), rng.random() < 0.5
+        found = {"order": number, "state": "late" if late else "sent", "item": rng.choice(ITEMS)}
+        found |= {"note": " ".join(_word(rng) for _ in range(words))} if words else {}
+        then = ("refund", {"number": number, "why": "late"}) if late else ("send_link", {"number": number})
+        calls = [("find_order", {"number": number}), then]
+        messages = [{"role": "system", "content": SYSTEM}]
+        item, city = rng.choice(ITEMS), rng.choice(CITIES)
+        asked = f"{rng.choice(PLACES)} I ask again: {item}, order {number}, for {city}?"
+        messages.append({"role": "user", "content": asked})
+        for turn, ((name, arguments), result) in enumerate(zip(calls, [found, {"done": True}], strict=True)):
+            call = {"name": name, "arguments": json.dumps(arguments)}
+            messages += [
+                {
+                    "role": "assistant",
+                    "tool_calls": [{"id": str(turn), "type": "function", "function": call}],
+                },
+                {"role": "tool", "tool_call_id": str(turn), "content": json.dumps(result)},
+            ]
+        messages.append({"role": "assistant", "content": "It is done."})
+        rows.append({"conversation_id": f"g{index}", "user_id": f"v{index}", "messages": messages})
+    return rows
+
+
 def lines(rows):
     return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
 
@@ -220,3 +251,18 @@ def langsmith_runs():
         run(2, [*asked, call, result], last, feedback_stats={"thumbs": {"n": 1, "avg": 1}}),
         run(3, asked, last, error="timeout", extra={"metadata": {"thread_id": "t2"}}),
     ]
+
+
+def with_a_film(count=14):
+    """Someone who isn't well known, a film that is taken for a person, and people who have its name."""
+    rows = conversations(count)
+    for row in rows[:5]:
+        row["messages"][-2]["content"] = (
+            "My name is Ottoline Brackwater, mulan@example.org. "
+            f"Is the room open for {row['conversation_id']}?"
+        )
+        row["messages"].insert(-2, {"role": "user", "content": "I would like to buy 2 tickets to see Mulan."})
+        row["messages"].insert(-2, {"role": "assistant", "content": "Is it for Mulan tonight?"})
+    rows[5]["messages"][-2]["content"] = "My name is Mulan. Is my parcel for Mulan late?"
+    rows[6]["messages"][-2]["content"] = "My name is Mulan Woodhouse. Is there a parcel for Mulan?"
+    return rows

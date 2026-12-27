@@ -7,6 +7,7 @@ from studio.limits import (
     CLAUDE_LIMIT_USD,
     CLAUDE_READ_USD,
     GPU_BUDGET_USD,
+    GUARD_LATE_SECONDS,
     SCALEDOWN_SECONDS,
     STARTUP_MAX_SECONDS,
 )
@@ -68,9 +69,11 @@ def test_the_worst_price_covers_startup_the_time_limit_and_shutdown(connection):
         rows=[{"question": "Hello there", "answer": "👋"}] * 200,
         scoring_seconds=300,
     )
-    for job in plan["jobs"]:
-        seconds = STARTUP_MAX_SECONDS + job["max_seconds"] + SCALEDOWN_SECONDS
-        assert job["worst_usd"] == pytest.approx(seconds * catalogue.usd_per_second(job["gpu"]), abs=1e-4)
+    train = plan["jobs"][0]
+    rented = STARTING_SETTINGS.model_copy(update={"gpu": "L4"})
+    for job in [train]:
+        seconds = STARTUP_MAX_SECONDS + job["max_seconds"] + SCALEDOWN_SECONDS + GUARD_LATE_SECONDS
+        assert job["worst_usd"] == pytest.approx(seconds * catalogue.most_usd_per_second(rented), abs=1e-4)
     assert [job["worst_usd"] > 0 for job in plan["jobs"]] == [True, False, False]
     assert plan["expected_usd"] < plan["worst_usd"]
 
@@ -126,6 +129,7 @@ def test_stand_in_examples_cannot_reach_a_real_gpu(studio):
             settings=STARTING_SETTINGS,
             score_tests=True,
             keep_weights=False,
+            benchmarks=[],
             focus="",
         )
 
@@ -148,7 +152,7 @@ def test_every_paid_job_is_settled_with_its_measured_time(studio):
 def test_a_job_that_hangs_is_stopped_by_its_age(studio, monkeypatch):
     monkeypatch.setenv("STUDIO_FAKE_FAULT", "hang")
     monkeypatch.setenv("STUDIO_FAKE_SPEED", "50")
-    monkeypatch.setattr(gpu_job, "STARTUP_MAX_SECONDS", -599)
+    monkeypatch.setattr(gpu_job, "most_paid_seconds", lambda max_seconds: 1)
     pipeline_id = studio.to_training()
     assert studio.advance(pipeline_id) == "failed"
     assert "passed its time limit" in studio.pipeline(pipeline_id)["reason"]
@@ -158,17 +162,19 @@ def test_a_job_that_hangs_is_stopped_by_its_age(studio, monkeypatch):
 def test_accepting_the_last_proposal_adds_one_round_that_still_waits_for_its_approvals(studio):
     pipeline_id = studio.to_training()
     assert studio.advance(pipeline_id) == "done"
-    offered = engine.next_version(studio.connection, studio.pipeline(pipeline_id))
+    offered = engine.next_version(studio.connection, studio.paths, studio.pipeline(pipeline_id))
     assert offered == {"claude_usd": 0.0, "new_examples": 25, "refusal": ""}
     with pytest.raises(Refused, match="Check it again"):
-        engine.accept(studio.connection, pipeline_id, claude_usd=1.0, new_examples=25)
-    engine.accept(studio.connection, pipeline_id, claude_usd=offered["claude_usd"], new_examples=25)
+        engine.accept(studio.connection, studio.paths, pipeline_id, claude_usd=1.0, new_examples=25)
+    engine.accept(
+        studio.connection, studio.paths, pipeline_id, claude_usd=offered["claude_usd"], new_examples=25
+    )
     assert studio.advance(pipeline_id) == "waiting"
     assert studio.pipeline(pipeline_id)["loop"] == 2
     assert studio.step(pipeline_id, "approve")["status"] == "waiting"
     assert studio.step(pipeline_id, "train")["status"] == "todo"
     with pytest.raises(Refused, match="no proposal left"):
-        engine.accept(studio.connection, pipeline_id, claude_usd=0.0, new_examples=25)
+        engine.accept(studio.connection, studio.paths, pipeline_id, claude_usd=0.0, new_examples=25)
 
 
 def test_a_run_never_grows_past_the_most_rounds(studio, monkeypatch):
@@ -176,7 +182,7 @@ def test_a_run_never_grows_past_the_most_rounds(studio, monkeypatch):
     assert studio.advance(pipeline_id) == "done"
     monkeypatch.setattr(engine, "MAX_LOOPS", 1)
     with pytest.raises(Refused, match="no proposal left"):
-        engine.accept(studio.connection, pipeline_id, claude_usd=0.0, new_examples=25)
+        engine.accept(studio.connection, studio.paths, pipeline_id, claude_usd=0.0, new_examples=25)
 
 
 def claude_spent(connection, usd: float) -> None:

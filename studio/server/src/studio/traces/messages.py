@@ -16,6 +16,8 @@ SPEAKERS = {
     "human": "user",
     "assistant": "assistant",
     "ai": "assistant",
+    "gpt": "assistant",
+    "observation": "tool",
     "tool": "tool",
     "function": "tool",
 }
@@ -104,6 +106,8 @@ def read_message(message: object) -> list[Message]:
     if not isinstance(message, dict):
         raise Unreadable("A message isn't an object")
     message = _unwrapped(message)
+    if "from" in message and "value" in message:
+        message = {"role": message["from"], "content": message["value"]}
     speaker = SPEAKERS.get(str(message.get("role") or message.get("type")))
     if speaker is None:
         raise Unreadable(f"Unknown role: {str(message.get('role') or message.get('type'))[:40]}")

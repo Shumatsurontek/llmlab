@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 4601",
     "build": "next build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/latest.test.mjs tests/lost.test.mjs tests/path.test.mjs tests/replay.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "5.3.1",

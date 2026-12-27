@@ -10,19 +10,27 @@
   @media (min-width: 801px) { .side .budget { display: block; border-radius: var(--round); } }
   .settings + .reading { margin-top: 16px; }
   .chart[data-free="true"] { height: 320px; }
+  .judge .fold { margin-top: 28px; }
+  .table td:has(> .clamped) { height: auto; padding-block: 10px; vertical-align: top; white-space: normal; }
+  .table tr:has(.clamped) td { vertical-align: top; padding-block: 10px; }
+  .table tr:has(.clamped) .message { white-space: normal; }
+  .clamped { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; white-space: pre-line; }
   .answer + .fold { margin-top: 10px; }
   .table td[data-picks] { cursor: pointer; }
   @media (max-width: 800px) {
     .table .wrap { height: auto; padding-block: 7px; white-space: normal; }
-    .side nav { justify-content: space-between; }
+    .side nav { justify-content: flex-start; }
     .side .place { padding: 0 6px; gap: 6px; font-size: var(--size-small); }
+    .side-end { display: flex; gap: 0; } .project { max-width: calc(100% - 148px); }
+    .way-head { padding-bottom: 4px; }
   }
+  @media (max-width: 430px) { .side .place { padding: 0 4px; } }
   @media (min-width: 1360px) { .section > .bar + .split { --kinds: 184px; margin-top: 8px; } }
 }
 /* Saphira in the real app */
 @layer components {
   main:has(> .talk) { padding-bottom: 0; }
-  .frame[data-panel="open"] .table-box > .table { min-width: var(--table-least, 100%); }
+  .frame[data-panel="open"] .table-box > .table:not(.score, .checks, .saved, .ways, .scores) { min-width: var(--table-least, 100%); }
   .exchange { display: grid; gap: 24px; scroll-margin-top: 16px; }
   .you { white-space: pre-line; overflow-wrap: anywhere; }
   .her .checked { padding-left: 12px; border-left: 2px solid var(--line-strong); color: var(--ink-quiet); }
@@ -33,6 +41,9 @@
   .earlier button > :last-child { flex: none; }
   .earlier button:hover { background: var(--surface-quiet); }
   .starts button { text-align: left; }
+  .section .buttons.end { align-items: center; margin-top: 12px; }
+  .side { --tile-new: var(--tile-settings); }
+  .project > span { min-width: 0; } .project b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .project svg { flex: none; }
   .claude-foot .claude-price + .button { margin-left: 8px; }
   .doubts li[data-long="true"] { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: 8px 0; }
   .doubts li[data-long="true"] > :nth-child(1) { order: 1; grid-column: 1 / -1; overflow-wrap: anywhere; font-size: var(--size-small); color: var(--ink-quiet); }
@@ -50,12 +61,15 @@
   .turns-tools { display: flex; gap: 8px; }
   .turn > p { white-space: pre-line; overflow-wrap: anywhere; }
   .choices label:has(:disabled) { color: var(--ink-quiet); cursor: default; }
-  .button[data-files] { position: relative; cursor: pointer; }
-  .button[data-files] input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
-  .button[data-files]:has(:focus-visible) { outline: 2px solid var(--primary-line); outline-offset: 2px; }
+  :is(.button, .plain)[data-files] { position: relative; cursor: pointer; }
+  :is(.button, .plain)[data-files] input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+  :is(.button, .plain)[data-files]:has(:focus-visible) { outline: 2px solid var(--primary-line); outline-offset: 2px; }
   .button[data-files][data-off] { background: var(--surface-active); color: var(--ink-quiet); box-shadow: none; }
-  .drop-here { position: fixed; inset: 12px; z-index: 40; display: grid; place-items: center; border: 2px dashed var(--primary-line); border-radius: var(--round); background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: var(--size-verdict); pointer-events: none; }
+  .drop { position: fixed; inset: 8px 8px 8px var(--side-width); z-index: 40; }
+  @media (max-width: 899px) { .drop { inset: 8px; } }
+  .panel .drop { position: absolute; inset: 0; }
   textarea.field { height: auto; padding-block: 8px; resize: vertical; color: var(--ink); }
+  textarea.field.long { field-sizing: content; min-height: 32px; width: 100%; padding-block: 6px; resize: none; overflow-wrap: anywhere; font-size: var(--size-small); line-height: var(--lead-small); }
   .reading > .labelled + .labelled { margin-top: 16px; }
   .part .button { white-space: nowrap; }
 }

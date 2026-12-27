@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.settings import STARTING_SETTINGS
 
-from studio import claude_cli
+from studio import claude_cli, examples
 
 ORIGIN = "http://127.0.0.1:4600"
 
@@ -31,6 +31,7 @@ BODY = {
     "settings": {**STARTING_SETTINGS.model_dump(), "gpu": "L4", "batch_size": 16},
     "score_tests": True,
     "keep_weights": False,
+    "benchmarks": [],
     "focus": "",
 }
 
@@ -129,3 +130,27 @@ def test_every_page_of_every_use_case_has_its_data(client, project):
     ):
         answered = client.get(f"/api/projects/{project}/{address}")
         assert answered.status_code == 200, f"{address}: {answered.text}"
+
+
+def test_every_page_counts_the_examples_without_reading_them(client, connection, monkeypatch):
+    """Reading them all, twenty times at once, kept the home page empty for more than 15 seconds."""
+    rows = [
+        {"question": f"message {n}", "answer": "🙂", "language": "English", "topic": "a"} for n in range(9)
+    ]
+    examples.add(connection, "emoji", batch_id="b", source="template", rows=rows[:6])
+    examples.add(connection, "emoji", batch_id="c", source=examples.STAND_IN, rows=rows[6:])
+    connection.execute("UPDATE examples SET status = 'approved' WHERE id % 2 = 0")
+    held = {
+        (writer, status): len(examples.pool(connection, "emoji", writer=writer, status=status))
+        for writer in ("claude", examples.STAND_IN)
+        for status in ("pending", "approved")
+    }
+
+    def read_all(*_, **__):
+        raise AssertionError("a page read every example")
+
+    monkeypatch.setattr(examples, "pool", read_all)
+    emoji = next(one for one in client.get("/api/studio").json()["projects"] if one["id"] == "emoji")
+    told = {(writer, "pending"): count for writer, count in emoji["waiting"].items()}
+    assert told | {(writer, "approved"): count for writer, count in emoji["approved"].items()} == held
+    assert sum(held.values()) == 6 + 9

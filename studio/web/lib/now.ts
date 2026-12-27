@@ -1,3 +1,4 @@
+import { modelName } from "./format";
 import type { Benchmark, PipelineSummary, StepName, Studio } from "./types";
 
 export type Now = { title: string; text: string; action: { label: string; href: string } };
@@ -17,7 +18,7 @@ const WORK: Record<StepName, (version: string) => string> = {
 /** The one thing to say about a run, and the one thing to do. */
 export function nowOf(run: PipelineSummary, studio: Studio, data: Benchmark | null, pending?: number): Now {
   const href = `/run/?id=${run.id}`;
-  const name = studio.models.find((entry) => entry.id === run.model)?.name ?? run.model;
+  const name = modelName(studio.models, run.model);
   const approved = studio.projects.find((entry) => entry.id === run.project)?.approved[run.writer] ?? 0;
   if (run.status === "waiting" && run.at === "approve")
     return { title: pending ? `${pending.toLocaleString("en-US")} new examples to read` : "New examples to read", text: "Read them, then approve them. Nothing trains before that.", action: { label: "Read the examples", href } };

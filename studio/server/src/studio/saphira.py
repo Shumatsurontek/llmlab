@@ -8,6 +8,7 @@ says.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 import uuid
@@ -18,7 +19,7 @@ from urllib.parse import urlencode
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from studio import catalogue, claude_cli, engine, ledger, pilot, tools
+from studio import advice, catalogue, claude_cli, engine, ledger, pilot, tools
 from studio.checks import Checker
 from studio.config import Paths
 from studio.db import dumps, get_setting, now, transaction
@@ -29,6 +30,7 @@ from studio.limits import (
     CLAUDE_ASK_USD,
     MAX_QUESTION_CHARS,
     MAX_TURNS_PER_TALK,
+    REASON_CHARS,
     SAPHIRA_CALLS,
     SAPHIRA_EARLIER_TURNS,
     SAPHIRA_LOOKS,
@@ -36,8 +38,9 @@ from studio.limits import (
 )
 from studio.projects import Project
 from studio.steps import CONFIG_DIR_SETTING
+from studio.traces import card, drops
 
-FOCUS_CHARS = 300
+FOCUS_CHARS, ASKS_CHARS = 300, 90
 MOST_NEW_EXAMPLES = 1000
 LEAD_CHARS, TEXT_CHARS, ROW_CHARS, NEXT_CHARS = 200, 420, 240, 180
 MOST_ROWS, MOST_NEXT = 8, 3
@@ -50,11 +53,24 @@ PAGES = {
     "training": ("/training/", "See the runs"),
 }
 NEW_VERSION = "new_version"
+NEW_USE_CASE = "new_use_case"
+CHANGE_DATA = "change_data"
+FIND_DATASET = "find_dataset"
+MEASURE_PROMPTS = "measure_prompts"
 NOTHING = "none"
 REFUSED = "Saphira also suggested something she may not do. The studio ignored it."
+NOTHING_SENT = "nothing"
+READ_TEST_TYPES = "Read the settings, curve and scores of version"
+LEFT_OUT = "Left out: it used scores by type of a frozen test, which must not steer what comes next."
+FILES_DROPPED = (
+    "The person dropped files of conversations. They stay on this Mac: you only have these counts."
+)
+NAMED = re.compile(
+    r"\bversions?\s+(\d+(?:(?:\s*,\s*|\s+)(?:(?:and|or|to|et|ou|à)\s+)?(?:version\s+)?\d+)*)", re.I
+)
 PROMPT_FIRST = (
-    "No prompt has been scored on {model} for this use case. A good prompt can be enough, so compare with "
-    "its score before you keep a trained version."
+    "No prompt has been scored on {model} for this use case. A good prompt can be enough: on its page, "
+    'start with "Measure the prompts first". It is free.'
 )
 
 SYSTEM = f"""
@@ -85,8 +101,13 @@ Each `verdict` was computed from the answers. When a gap could be chance, never 
 loss.
 Never call a real gap a tie. A difference for one type of message, or between two gaps, could always be
 chance.
-You never see the messages of the tests, only scores by type. For wrong answers on a test, use the failed
-answers kept aside from training, and say that you don't see the test messages.
+Of a test you get whole scores and gaps: they say where a version stands. You never get its messages, nor its
+scores by type, because a test must not choose settings or examples. When the person asks for them, say so,
+and offer the button "answers", whose page shows them to the person.
+What to improve comes from the messages kept aside from training: their scores by type and failed answers.
+When the answers are tool calls, the types are the tools of the person's use case, and you can name them.
+Name a type as weak only when it is in `surely_weak_types`. When this list is empty, say that the messages
+kept aside are too few to name a weak type, and don't ask for examples about one.
 Before you advise a training, compare with a good prompt: it can make the training useless. Fine-tuning
 teaches a form of answer more than new knowledge. Don't promise a gain.
 On a curve, the error on unseen examples is what counts. When it stops falling while the error on studied
@@ -98,10 +119,31 @@ You can't start, resume or stop a run, write examples, spend, approve or delete,
 did.
 You may offer one `button`, which only opens a page:
 - "{NEW_VERSION}" opens the form of a new version, filled with your values, for the person to start or not.
-  Give `model` and `method` by their id, or leave them empty for the usual ones. Put the number of new
-  examples, and in `focus` what they should cover, in English, without quoting any message.
+  `follows` is the version it is compared with, or 0 for the last one. `asks` is the question that this run
+  answers, in 10 words at most, with a question mark. Give `model` and `method` by their id, or leave them
+  empty to keep those of that version. Put the number of new examples, and in `focus` what they should cover,
+  in English, without quoting any message.
+  In `reasons`, say why for each setting that you change or that matters, in one sentence of {REASON_CHARS}
+  characters at most, with the fact behind it. Leave the others empty: the studio gives its usual reason.
+  Change as little as possible: when two things change, the result can't say which one counted.
+- "{NEW_USE_CASE}" opens the page where a new use case starts, when the person wants a model for another
+  task. In `focus`, write that task in one sentence, in the person's language.
+- "{CHANGE_DATA}" opens the page that changes many examples at once: leave some out, replace a text, balance
+  the kinds. In `focus`, write the change in one sentence, in the person's language.
+- "{FIND_DATASET}" opens the search of public datasets, when the person looks for examples that already exist.
+  In `focus`, write 1 to 4 search words in English, as on Hugging Face, and no word of a message. You can't
+  search yourself, so never say that a dataset exists, nor name one.
+- "{MEASURE_PROMPTS}" opens the page where the original and its prompts are scored on this Mac, free, on
+  messages kept aside from training. Offer it when the person asks how to start, or whether to train, and no
+  prompt was measured on the model you advise. Put that model's id in `model`.
 - "data", "answers", "benchmark", "models" and "training" open that page.
 - "{NOTHING}" when no button helps.
+When the question is what one version gained, lost or is worth, look at that version, then put its number in
+`reading`. The studio then draws two scores under your `lead`: this version against the best prompt on the
+same model, and against its original on the general questions. It also writes what is real, what could be
+chance, what wasn't measured and what can't be proven as a cause. So `lead` weighs these two results, and
+names every loss that `real_loss` holds, whenever it is there. Leave `rows` empty, and use `text` or
+`next` for what to do with this version. Otherwise put 0.
 """.strip()
 
 
@@ -110,7 +152,19 @@ class Suggestion(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    button: Literal["none", "new_version", "data", "answers", "benchmark", "models", "training"]
+    button: Literal[
+        "none",
+        "new_version",
+        "new_use_case",
+        "change_data",
+        "find_dataset",
+        "measure_prompts",
+        "data",
+        "answers",
+        "benchmark",
+        "models",
+        "training",
+    ]
     model: Annotated[str, Field(max_length=80)]
     method: Literal["", "lora", "loraplus", "dora", "qlora", "full"]
     new_examples: Annotated[int, Field(ge=0, le=MOST_NEW_EXAMPLES)]
@@ -118,6 +172,10 @@ class Suggestion(BaseModel):
     epochs: Annotated[int, Field(ge=1, le=10)]
     learning_rate: Annotated[float, Field(ge=1e-5, le=1e-3)]
     lora_rank: Literal[4, 8, 16, 32, 64]
+    follows: Annotated[int, Field(ge=0, le=999)]
+    asks: Annotated[str, Field(max_length=ASKS_CHARS)]
+    reasons: advice.Reasons
+    reading: Annotated[int, Field(ge=0, le=999)]
 
 
 def schema(*, looks: int) -> dict:
@@ -142,6 +200,7 @@ def schema(*, looks: int) -> dict:
         },
         "next": {"type": "array", "maxItems": MOST_NEXT, "items": text(NEXT_CHARS)},
         **Suggestion.model_json_schema()["properties"],
+        "reasons": advice.Reasons.model_json_schema(),
     }
     if looks:
         items = {
@@ -196,12 +255,30 @@ class StandInVoice:
         versions = [entry["version"] for entry in prompt["summary"]["versions_newest_first"]]
         nothing = {"look": [], "lead": "", "text": "", "rows": [], "next": []}
         settings = {**prompt["summary"]["usual_settings"], "model": "", "method": ""}
-        wanted = "example" in prompt["question"].lower()
+        wanted = any(word in prompt["question"].lower() for word in ("example", "fill in"))
+        other = "use case" in prompt["question"].lower()
+        unsure = "worth training" in prompt["question"].lower()
+        reads = versions[0] if versions and "gain" in prompt["question"].lower() else 0
         filled = {
             **{name: settings[name] for name in ("epochs", "learning_rate", "lora_rank", "model", "method")},
-            "button": NEW_VERSION if wanted else "benchmark" if versions else NOTHING,
+            "button": MEASURE_PROMPTS
+            if unsure
+            else NEW_USE_CASE
+            if other
+            else NEW_VERSION
+            if wanted
+            else "benchmark"
+            if versions
+            else NOTHING,
             "new_examples": 150 if wanted else 0,
-            "focus": "the weakest types of messages" if wanted else "",
+            "follows": 0,
+            "asks": "Do more examples help?" if wanted else "",
+            "reasons": {
+                **dict.fromkeys(advice.Reasons.model_fields, ""),
+                **({"new_examples": "Made up: the simulation always asks for more."} if wanted else {}),
+            },
+            "reading": reads,
+            "focus": "Sort customer emails by reason" if other else "varied messages" if wanted else "",
         }
         if looks and versions and not prompt["looked_at"]:
             look = [{"tool": "version", "version": versions[0], "other": 0}]
@@ -218,7 +295,7 @@ class StandInVoice:
                 )
         answer = {
             "lead": "This is the simulation: Claude was not asked, and only the numbers below were read.",
-            "rows": rows[:MOST_ROWS],
+            "rows": [] if reads else rows[:MOST_ROWS],
         }
         return Said(data={**nothing, **filled, **answer}, model=STAND_IN, cost_usd=0.0)
 
@@ -230,38 +307,44 @@ def ceilings(writer: str) -> dict[str, float]:
     return dict.fromkeys(CLAUDE_ASK_USD, 0.0) if writer == STAND_IN else dict(CLAUDE_ASK_USD)
 
 
-def button(project: Project, data: dict[str, Any]) -> tuple[dict | None, str]:
-    """The button that an answer may show, built here from a closed list, and what was refused."""
+def _wanted(data: dict[str, Any]) -> Suggestion | None:
+    spoken = ("look", "lead", "text", "rows", "next")
     try:
-        wanted = Suggestion.model_validate(
-            {
-                name: value
-                for name, value in data.items()
-                if name not in ("look", "lead", "text", "rows", "next")
-            }
-        )
+        return Suggestion.model_validate({name: value for name, value in data.items() if name not in spoken})
     except ValidationError:
-        return None, REFUSED
+        return None
+
+
+def button(desk: tools.Desk, wanted: Suggestion, turn_id: str) -> tuple[dict | None, str]:
+    """The button that an answer may show, built here from a closed list, and what was refused."""
+    project = desk.project
     if wanted.button == NOTHING:
         return None, ""
+    if wanted.button == NEW_USE_CASE:
+        said = f"?{urlencode({'sentence': wanted.focus})}" if wanted.focus else ""
+        return {"label": "Start this use case", "href": f"/start/{said}", "about": ""}, ""
+    if wanted.button == CHANGE_DATA:
+        asked = {"project": project.id, "set": "next", **({"change": wanted.focus} if wanted.focus else {})}
+        return {"label": "Open this change", "href": f"/data/?{urlencode(asked)}", "about": ""}, ""
+    if wanted.button == FIND_DATASET:
+        words = f"?{urlencode({'words': wanted.focus})}" if wanted.focus else ""
+        return {"label": "Look for a dataset", "href": f"/dataset/{words}", "about": ""}, ""
+    if wanted.button == MEASURE_PROMPTS:
+        known = wanted.model in {model.id for model in catalogue.MODELS}
+        asked = {"project": project.id, **({"model": wanted.model} if known else {})}
+        label = "Measure the prompts first"
+        return {"label": label, "href": f"/new/?{urlencode(asked)}#prompts", "about": ""}, ""
     if wanted.button != NEW_VERSION:
         address, label = PAGES[wanted.button]
         return {"label": label, "href": f"{address}?{urlencode({'project': project.id})}", "about": ""}, ""
-    if wanted.model and wanted.model not in {model.id for model in catalogue.MODELS}:
+    count = wanted.new_examples if project.writable and not project.stays_here else 0
+    run = advice.filled(wanted, trained=desk.trained(), new_examples=count)
+    if run is None:
         return None, REFUSED
-    count = wanted.new_examples
-    filled = {
-        "project": project.id,
-        "examples": count,
-        "epochs": wanted.epochs,
-        "learning_rate": f"{wanted.learning_rate:.6f}".rstrip("0"),
-        "lora_rank": wanted.lora_rank,
-        **({"model": wanted.model} if wanted.model else {}),
-        **({"method": wanted.method} if wanted.method else {}),
-        **({"focus": wanted.focus} if count and wanted.focus else {}),
-    }
-    about = f"New examples about: {wanted.focus}" if count and wanted.focus else ""
-    return {"label": "Open this run", "href": f"/new/?{urlencode(filled)}", "about": about}, ""
+    run["notes"] = _corrected([why for why in run["reasons"].values() if why], desk.gaps)
+    about = f"New examples about: {run['focus']}" if run["focus"] else ""
+    address = urlencode({"project": project.id, "advice": turn_id})
+    return {"label": "Open this run", "href": f"/new/?{address}", "about": about, "run": run}, ""
 
 
 def _answer(data: dict) -> dict:
@@ -292,7 +375,7 @@ def _answer(data: dict) -> dict:
     return found
 
 
-def _disagreements(answer: dict, gaps: list[pilot.Gap]) -> list[str]:
+def _corrected(blocks: list[str], gaps: list[pilot.Gap]) -> list[str]:
     """The gaps she calls real, or lost, when every measure she read about that version could be chance."""
     merged: dict[tuple[str, ...], pilot.Gap] = {}
     for gap in gaps:
@@ -300,22 +383,50 @@ def _disagreements(answer: dict, gaps: list[pilot.Gap]) -> list[str]:
             known = merged.get((name,))
             if known is None or (gap.certain and not known.certain):
                 merged[name,] = pilot.Gap(named=(name,), certain=gap.certain, fact=gap.fact)
-    blocks = [f"{answer['lead']} {answer['text']}", *answer["next"]]
-    blocks += [f"{row['text'].rstrip('.')} ({row['title']})." for row in answer["rows"]]
     known, found = list(merged.values()), []
     for block in blocks:
         found += pilot.overclaims(block, known, start=None, ties=False)
     return [f"The measures say something else here. {fact}" for fact in dict.fromkeys(found)]
 
 
+def _disagreements(answer: dict, gaps: list[pilot.Gap]) -> list[str]:
+    blocks = [f"{answer['lead']} {answer['text']}", *answer["next"]]
+    blocks += [f"{row['text'].rstrip('.')} ({row['title']})." for row in answer["rows"]]
+    return _corrected(blocks, gaps)
+
+
+def _named(answer: dict) -> list[int]:
+    """The versions that an answer speaks of, in their order."""
+    said = [answer["lead"], answer["text"], *answer["next"]]
+    said += [part for row in answer["rows"] for part in (row["title"], row["text"])]
+    numbers = [
+        int(one) for part in said for found in NAMED.findall(part) for one in re.findall(r"\d+", found)
+    ]
+    return list(dict.fromkeys(numbers))
+
+
+def _losses(desk: tools.Desk, answer: dict) -> list[str]:
+    """What the versions of an answer surely lost elsewhere, unless its reading already shows it. The newest
+    one always counts: an answer can speak of it without its number."""
+    shown = (answer.get("reading") or {}).get("version")
+    trained = desk.trained()
+    spoken = dict.fromkeys([*_named(answer), max(trained, default=0)])
+    lines = [trained[number] for number in spoken if number in trained and number != shown]
+    return [
+        f"{line['label']} {line['lost']['said']}. {line['lost']['fell']}" for line in lines if line["lost"]
+    ]
+
+
 def _sent(looked: list[dict], *, simulated: bool) -> str:
     """What left this Mac for one question, in the words of the page."""
     if simulated:
         return "Nothing, this is the simulation"
-    failed = sum(
-        len((found.get("on_messages_kept_aside") or {}).get("failed_answers", [])) for found in looked
-    )
-    return f"scores and {failed} failed answers" if failed else "scores, no messages"
+    aside = [(found.get("on_messages_kept_aside") or {}).get("failed_answers") for found in looked]
+    failed = sum(len(answers) for answers in aside if isinstance(answers, list))
+    went = [f"{failed} failed answers"] if failed else []
+    if any("both_answers" in found for found in looked):
+        went.append("both answers to one message")
+    return " and ".join(["scores", *went]) if went else "scores, no messages"
 
 
 def _turn(row: sqlite3.Row) -> dict:
@@ -415,14 +526,35 @@ def _open(
     return talk_id, turn_id
 
 
+def add_files(
+    connection: sqlite3.Connection, paths: Paths, project: Project, *, talk_id: str | None, drop_id: str
+) -> dict:
+    """Her answer to dropped files. Code reads them on this Mac: nothing is sent and nothing is spent."""
+    talk(connection, project.id, talk_id)
+    written = card.write(paths, drops.report(connection, paths, drop_id))
+    names = ", ".join(entry["name"] for entry in written["about"]["files"])
+    talk_id, turn_id = _open(connection, project, talk_id, names, written["about"], "")
+    connection.execute(
+        "UPDATE turns SET status = 'done', looked = ?, answer = ?, sent = ?, ended_at = ? WHERE id = ?",
+        (dumps(written["looked"]), dumps(written["answer"]), NOTHING_SENT, now(), turn_id),
+    )
+    return talk(connection, project.id, talk_id)
+
+
+def _said(turn: dict) -> dict:
+    """An earlier turn as Claude may read it. Of dropped files it only gets counts."""
+    if "import" in turn["about"]:
+        return {"question": FILES_DROPPED, "found_by_code": turn["about"]["counts"]}
+    if any(step["title"].startswith(READ_TEST_TYPES) for step in turn["looked"]):
+        return {"question": turn["question"], "your_answer": LEFT_OUT}
+    return {"question": turn["question"], "your_answer": {k: v for k, v in turn["answer"].items() if v}}
+
+
 def _earlier(connection: sqlite3.Connection, talk_id: str, turn_id: str) -> list[dict]:
     done = [
         turn for turn in _turns(connection, talk_id) if turn["status"] == "done" and turn["id"] != turn_id
     ]
-    return [
-        {"question": turn["question"], "your_answer": {k: v for k, v in turn["answer"].items() if v}}
-        for turn in done[-SAPHIRA_EARLIER_TURNS:]
-    ]
+    return [_said(turn) for turn in done[-SAPHIRA_EARLIER_TURNS:]]
 
 
 def ask(
@@ -456,7 +588,13 @@ def ask(
             row = connection.execute("SELECT stop_requested FROM turns WHERE id = ?", (turn_id,)).fetchone()
             return should_stop() or bool(row["stop_requested"])
 
-        desk = tools.Desk(connection=connection, paths=paths, project=project, writer=writer)
+        desk = tools.Desk(
+            connection=connection,
+            paths=paths,
+            project=project,
+            writer=writer,
+            open_message=(about.get("message") or "") if about.get("page") == "activations" else "",
+        )
         try:
             outcome = _converse(desk, talk_id, turn_id, question, about, model, bill, halted)
         except Stopped:
@@ -515,7 +653,7 @@ def _converse(
     spoken = "mac" if simulated else "claude"
     prompt = {
         "question": question,
-        "the_person_is_looking_at": about,
+        "the_person_is_looking_at": {name: about[name] for name in about if name != "message"},
         "earlier_in_this_conversation": _earlier(desk.connection, talk_id, turn_id),
         "summary": tools.overview(desk),
         "looked_at": [],
@@ -545,13 +683,20 @@ def _converse(
             keep(looked.title, place="mac", seconds=looked.seconds, cost=0.0)
             prompt["looked_at"].append({"asked": asked, **looked.found})
     answer = _answer(said.data)
-    shown, refused = button(desk.project, said.data)
+    wanted = _wanted(said.data)
+    shown, refused = button(desk, wanted, turn_id) if wanted else (None, REFUSED)
+    if wanted and wanted.reading:
+        answer["reading"] = advice.reading(desk, wanted.reading)
     sent = _sent(prompt["looked_at"], simulated=simulated)
     keep("Wrote the answer", **took)
-    notes = _disagreements(answer, desk.gaps)
-    if shown and shown["label"] == "Open this run":
-        chosen = said.data.get("model") or catalogue.DEFAULT_MODEL
-        if chosen not in prompt["summary"]["best_prompt_measured_for_each_original_model"]:
+    notes = [*_disagreements(answer, desk.gaps), *_losses(desk, answer)]
+    if shown and "run" in shown:
+        chosen = shown["run"]["model"]
+        summary = prompt["summary"]
+        if (
+            chosen not in summary["best_prompt_measured_for_each_original_model"]
+            and chosen not in summary["prompts_measured_before_training_on_messages_kept_aside"]
+        ):
             notes.append(PROMPT_FIRST.format(model=catalogue.model(chosen).name))
     if refused:
         notes.append(refused)

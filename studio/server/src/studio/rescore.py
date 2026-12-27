@@ -87,14 +87,21 @@ def _runs(connection: sqlite3.Connection, projects: Path, project: Project) -> N
         (project.id,),
     ).fetchall()
     scored: dict[tuple[str, int], dict] = {}
+    again: set[str] = set()
     for row in rows:
         outputs = json.loads(row["outputs"])
         if row["name"] == "score":
             if outputs["tests"] and outputs.get("test_rule", measure.FIRST_RULE) != project.rule_version:
                 outputs = _rescored(connection, project, row, outputs)
                 _write(connection, row["rowid"], outputs)
+            if thought := _thought_again(connection, project, row, outputs):
+                outputs = {**outputs, "tests": thought, "tests_cut": outputs["tests"]}
+                _write(connection, row["rowid"], outputs)
+                again.add(row["pipeline_id"])
             scored[row["pipeline_id"], row["loop"]] = outputs
-        elif outputs and outputs.get("rule", measure.FIRST_RULE) != project.rule_version:
+        elif outputs and (
+            row["pipeline_id"] in again or outputs.get("rule", measure.FIRST_RULE) != project.rule_version
+        ):
             loops = [scored[row["pipeline_id"], loop] for loop in range(1, row["loop"] + 1)]
             _write(
                 connection,
@@ -129,6 +136,32 @@ def _rescored(connection: sqlite3.Connection, project: Project, row: sqlite3.Row
         "test_rule": project.rule_version,
         "tests_before": outputs["tests"],
     }
+
+
+def _thought_again(connection: sqlite3.Connection, project: Project, row: sqlite3.Row, outputs: dict) -> dict:
+    """The prompt with thinking, once it has been measured again without the cut. Empty when nothing moves."""
+    model = json.loads(row["config"])["model"]
+    moved, tests = False, {}
+    for test in project.tests:
+        used = dict(outputs["tests"].get(test.id, {}))
+        same = {
+            "model": model,
+            "test": test,
+            "name": "thinking",
+            "train_job": "",
+            "rule": project.rule_version,
+        }
+        cut, whole = (measure.key(project, **same, cut_after_thinking=how) for how in (True, False))
+        if used.get("thinking") == cut and "thinking" not in measure.baselines(project, model):
+            del used["thinking"]
+            moved = True
+        elif used.get("thinking") == cut != whole:
+            if measure.find(connection, whole) is None:
+                return {}
+            used["thinking"], moved = whole, True
+        if used:
+            tests[test.id] = used
+    return tests if moved else {}
 
 
 def _write(connection: sqlite3.Connection, rowid: int, outputs: dict) -> None:

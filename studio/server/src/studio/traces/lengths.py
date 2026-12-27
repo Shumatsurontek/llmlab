@@ -1,4 +1,4 @@
-"""Counts tokens with the model's own tokenizer when it is on this Mac, or gives a careful guess."""
+"""Counts tokens with the models' own tokenizers when they are on this Mac, or gives a careful guess."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from studio import catalogue
 
 HUB = Path.home() / ".cache" / "huggingface" / "hub"
 CHARS_PER_TOKEN = 2.5
-TOKENS_PER_MESSAGE = 6
-TOKENS_TO_START = 4
+FORMAT_TOKENS = {"system": 5, "user": 5, "assistant": 9, "tool": 8}
+TOKENS_TO_START = 1
 
 
 @lru_cache(maxsize=4)
@@ -37,6 +37,12 @@ def count(texts: list[str], model_id: str) -> list[int]:
     return [len(encoding.ids) for encoding in found]
 
 
-def of_messages(tokens: list[int]) -> int:
-    """What the chat format adds is bounded from above, so that nothing is found too long once in training."""
-    return TOKENS_TO_START + sum(count + TOKENS_PER_MESSAGE for count in tokens)
+def most(texts: list[str]) -> list[int]:
+    """The count of the model that needs the most tokens, since any of them can be chosen later."""
+    present = [model.id for model in catalogue.MODELS if exact(model.id)] or [catalogue.DEFAULT_MODEL]
+    return [max(counts) for counts in zip(*(count(texts, model) for model in present), strict=True)]
+
+
+def of_messages(messages: list[tuple[str, int]]) -> int:
+    """`FORMAT_TOKENS` is the most that a model of the catalogue adds around a message of each role."""
+    return TOKENS_TO_START + sum(tokens + FORMAT_TOKENS[role] for role, tokens in messages)

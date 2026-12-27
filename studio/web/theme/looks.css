@@ -1,0 +1,18 @@
+/* Load after mark.css and saphira.css. It changes nothing while the look is "today". */
+:root, .mark {
+  --paint-sky: light-dark(#2f6397, #6f9fd4);
+  --paint-dusk: light-dark(#5b88b8, #a9c8e6);
+  --paint-sun: light-dark(#c27c0c, #f3b743);
+  --paint-ember: light-dark(#b4532d, #e2814b);
+  --paint-field: light-dark(#2d6b45, #69a865);
+  --paint-leaf: light-dark(#5a8a3c, #a2c56b);
+  --paint-ink: light-dark(#1b2c21, #f3eedd);
+}
+@layer components {
+  .side .mark[data-look]:not([data-look="today"]) { color-scheme: dark; }
+  .tile:has(> .mark[data-look]:not([data-look="today"])) { background: none; }
+  .tile > .mark[data-look]:not([data-look="today"]) { width: 20px; height: 20px; }
+  .mark > .edge { display: none; }
+  .sitting .mark[data-look]:not([data-look="today"]) { color-scheme: dark; }
+  .sitting .mark > .edge { display: block; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; }
+}

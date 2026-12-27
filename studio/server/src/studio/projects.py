@@ -11,13 +11,25 @@ from functools import lru_cache
 from pathlib import Path
 
 from studio import forms
-from studio.errors import StudioError
-from studio.forms import Form
+from studio.config import GAME_FILE
+from studio.errors import Refused, StudioError
+from studio.forms import Form, emoji
+from studio.judging import rules as judging
+from studio.limits import SHORT_TOKENS
 
 PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 OPTIONS = 4
 JUDGED = "judge"
 EXACT = "exact"
+EMOJI_STYLE = "\ufe0f"
+RULED = "rules"
+WHOLE_GAMES = (
+    "The studio can't train on whole games yet. It teaches one answer per example, and a game has up to 28 "
+    "calls to learn, each one after the game's reply."
+)
+UNCHECKED = "Your judge isn't checked yet, so read this score with care."
+REFUSED = "Your judge isn't ready, so read this score with care."
+CHANGED = "Its rules changed after a first score: see how this is scored."
 SET_UPS = ("original", "prompt", "grammar", "examples", "thinking")
 
 
@@ -28,6 +40,7 @@ class Test:
     id: str
     name: str
     note: str
+    caution: str
     rows: tuple[dict, ...]
 
 
@@ -70,18 +83,48 @@ class Project:
     correction: str
     categories: dict[str, str]
     judge: Judge | None
+    rules: tuple[str, ...]
+    verdicts: tuple[dict, ...]
+    earlier: tuple[dict, ...]
     tests: tuple[Test, ...]
     form: Form
     meaning: str
     starters: tuple[dict, ...]
     stays_here: bool
+    most_tokens: int
+    source: dict
 
-    def named_to_claude(self, kinds: dict[str, dict]) -> dict[str, dict]:
-        """Kinds of question are named after words of the traces when a use case comes from them."""
-        if not self.stays_here:
-            return kinds
-        names = {name: f"type {number}" for number, name in enumerate(self.categories.values(), 1)}
-        return {names[name]: found for name, found in kinds.items()}
+    @property
+    def writable(self) -> bool:
+        """Whether Claude has what it needs to write examples: themes to draw situations from."""
+        return bool(self.themes)
+
+    @property
+    def rule_for_claude(self) -> str:
+        """The person's own rules can quote their conversations, so they stay here when those do."""
+        if not (self.ruled and self.stays_here):
+            return self.score_rule
+        return f"An answer counts when it follows the person's {len(self.rules)} rules, read by a judge."
+
+    @property
+    def check(self) -> dict | None:
+        """The latest finished check of the rules in use."""
+        return judging.latest(self.verdicts, self.rules)
+
+    @property
+    def judge_refusal(self) -> str:
+        """Why nothing can be scored now, or nothing."""
+        if not self.ruled or not judging.barred(self.verdicts, self.rules):
+            return ""
+        if self.check is None:
+            return (
+                "The judge isn't ready: a check refused other rules, and those in use were never checked. "
+                "Check them on the Judge page first."
+            )
+        return (
+            f"The judge isn't ready: it agreed with you on {self.check['agreed']} answers of "
+            f"{self.check['of']}. Change its rules on the Judge page first."
+        )
 
     @property
     def judged(self) -> bool:
@@ -89,8 +132,20 @@ class Project:
         return self.meaning == JUDGED
 
     @property
+    def ruled(self) -> bool:
+        """Whether a second model checks the person's own rules on each answer, one by one."""
+        return self.meaning == RULED
+
+    @property
     def problems(self) -> Callable[[str, str], list[str]]:
         return self.form.problems
+
+    def has_the_form(self, text: str) -> bool:
+        """Whether this is how the use case answers: only emoji, one of its labels, a call. Never empty."""
+        if self.form.name == "emoji":
+            found, rest, _ = emoji.split(text)
+            return bool(found) and not rest.strip(EMOJI_STYLE)
+        return bool(text.strip()) and not self.problems("", text)
 
     @property
     def notices(self) -> Callable[[list[dict]], list[str]]:
@@ -110,7 +165,7 @@ class Project:
 
     def asked_in_tests(self, answer: str) -> str:
         """The test message whose right answer shows that it is the same request, or an empty text."""
-        if self.judged:
+        if self.judged or self.ruled:
             return ""
         return next(
             (
@@ -127,7 +182,9 @@ class Project:
 
 
 def read_lines(path: Path) -> tuple[dict, ...]:
-    return tuple(json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    """One JSON value per line. Only a real end of line counts: a text can hold other signs that
+    `str.splitlines` would cut at."""
+    return tuple(json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip())
 
 
 def _starters(path: Path, form: Form) -> tuple[dict, ...]:
@@ -139,14 +196,17 @@ def _starters(path: Path, form: Form) -> tuple[dict, ...]:
     return rows
 
 
-def _load_test(folder: Path, entry: dict, *, form: Form, judged: bool) -> Test:
+def _load_test(folder: Path, entry: dict, *, form: Form, meaning: str, warning: str) -> Test:
     rows = read_lines(folder / entry["file"])
     assert rows, f"{entry['file']} is empty"
     for row in rows:
         assert row.get("prompt") and isinstance(row.get("id"), int), (
             f"{entry['file']}: a row lacks id or prompt"
         )
-        if not judged:
+        if meaning == RULED:
+            assert row["reference"], f"{entry['file']}: row {row['id']} has no right answer"
+            continue
+        if meaning == EXACT:
             assert form.settled(row["reference"], row["reference"]), f"{entry['file']}: row {row['id']}"
             continue
         options = {row["meaning"], *row["wrong"]}
@@ -154,21 +214,38 @@ def _load_test(folder: Path, entry: dict, *, form: Form, judged: bool) -> Test:
             f"{entry['file']}: row {row['id']} needs one right and three wrong meanings"
         )
     assert len({row["id"] for row in rows}) == len(rows), f"{entry['file']}: two rows share an id"
-    return Test(id=entry["id"], name=entry["name"], note=entry["note"], rows=rows)
+    caution = " ".join(part for part in (warning, entry.get("caution", "")) if part)
+    return Test(id=entry["id"], name=entry["name"], note=entry["note"], caution=caution, rows=rows)
+
+
+def _warning(held: judging.Held) -> str:
+    state = REFUSED if judging.barred(held.verdicts, held.rules) else UNCHECKED if held.check is None else ""
+    return " ".join(part for part in (state, CHANGED if held.earlier else "") if part)
 
 
 @lru_cache(maxsize=32)
 def load_project(root: Path, project_id: str) -> Project:
+    return read_project(root, project_id, None)
+
+
+def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Project:
+    """`judge` stands for the rules in use, to prepare the scores that other rules would give."""
+    if PROJECT_ID.match(project_id) and (root / project_id / GAME_FILE).is_file():
+        raise Refused(WHOLE_GAMES)
     if not PROJECT_ID.match(project_id) or not (root / project_id / "project.toml").is_file():
         raise StudioError(f"There is no project named {project_id!r}")
     folder = root / project_id
     with (folder / "project.toml").open("rb") as handle:
         table = tomllib.load(handle)
     meaning = table["score"]["meaning"]
-    if meaning not in (JUDGED, EXACT):
-        raise StudioError(f"{project_id}: meaning is scored by {JUDGED!r} or {EXACT!r}, not {meaning!r}")
+    if meaning not in (JUDGED, EXACT, RULED):
+        raise StudioError(f"{project_id}: meaning is scored by {JUDGED}, {EXACT} or {RULED}, not {meaning!r}")
+    held = judge or (judging.load(folder) if meaning == RULED else judging.Held(rules=()))
     form = forms.load(table["form"]["name"], {k: v for k, v in table["form"].items() if k != "name"})
-    tests = tuple(_load_test(folder, entry, form=form, judged=meaning == JUDGED) for entry in table["tests"])
+    warning = _warning(held) if meaning == RULED else ""
+    tests = tuple(
+        _load_test(folder, entry, form=form, meaning=meaning, warning=warning) for entry in table["tests"]
+    )
     unmeasured = set(table["score"]["labels"]) - form.metrics
     assert not unmeasured, f"{project_id}: the {form.name} form does not measure {sorted(unmeasured)}"
     shares = sum(topic["share"] for topic in table["writing"]["topics"])
@@ -204,16 +281,21 @@ def load_project(root: Path, project_id: str) -> Project:
         main_test=table["score"]["main_test"],
         metric_labels=table["score"]["labels"],
         metric_columns=tuple(table["score"]["columns"]),
-        score_rule=table["score"]["rule"],
+        score_rule=judging.told(held.rules) if meaning == RULED else table["score"]["rule"],
         rule_version=table["score"]["rule_version"],
-        correction=table["score"]["correction"],
+        correction=judging.changed(held.earlier) or table["score"]["correction"],
         categories=table["score"]["categories"],
-        judge=Judge(**table["judge"]) if meaning == JUDGED else None,
+        judge=Judge(**table["judge"]) if meaning in (JUDGED, RULED) else None,
+        rules=held.rules,
+        verdicts=held.verdicts,
+        earlier=held.earlier,
         tests=tests,
         form=form,
         meaning=meaning,
         starters=_starters(folder / "examples.jsonl", form),
         stays_here=table.get("privacy", {}).get("stays_here", False),
+        most_tokens=table["limits"].get("tokens", SHORT_TOKENS),
+        source=table.get("source", {}),
     )
 
 

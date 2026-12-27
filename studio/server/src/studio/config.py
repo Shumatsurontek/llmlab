@@ -7,8 +7,13 @@ from pathlib import Path
 HOME_VARIABLE = "STUDIO_HOME"
 PROJECTS_VARIABLE = "STUDIO_PROJECTS"
 TRAINER_VARIABLE = "STUDIO_TRAINER"
+PREVIEW_VARIABLE = "STUDIO_PREVIEW"
+PREVIEW_OFF = "Claude and Modal are off in this preview, so that nothing is spent."
+TRAINING_OFF = "Training is off in this preview, because it would share this Mac with your studio."
 TRAINERS = ("real", "fake")
 SIMULATED_FOLDER = "simulated"
+PROJECT_FILE = "project.toml"
+GAME_FILE = "game.toml"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -40,8 +45,14 @@ class Paths:
 
     def holding(self, project_id: str) -> Path:
         """The folder a use case is in. One that comes with the studio can't be hidden by another."""
-        built_in = (self.projects / project_id / "project.toml").is_file()
+        folder = self.projects / project_id
+        built_in = (folder / PROJECT_FILE).is_file() or (folder / GAME_FILE).is_file()
         return self.projects if built_in else self.own_projects
+
+    @property
+    def games(self) -> Path:
+        """Versions of a game that were trained outside the studio and that the person added."""
+        return self.home / "games"
 
     @property
     def traces(self) -> Path:
@@ -64,6 +75,17 @@ def load_paths() -> Paths:
     assert projects.is_dir(), f"projects directory {projects} does not exist"
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     return Paths(home=home, projects=projects)
+
+
+def previewing() -> bool:
+    """A copy of the data to look at: whatever costs money is closed."""
+    return os.environ.get(PREVIEW_VARIABLE) == "1"
+
+
+def training_off(trainer: str) -> str:
+    """Why no run can go on here, or nothing. Each studio has its own queue, so two could train at once
+    on one Mac. A simulated run loads no model."""
+    return TRAINING_OFF if previewing() and trainer != "fake" else ""
 
 
 def trainer_name() -> str:

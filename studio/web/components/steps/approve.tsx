@@ -2,7 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Answer, Bar, Button, Cell, Key, Kinds, Loading, MessageCell, More, NoRow, Note, Notice, PlainField, ReplyCell, Row, Search, Split, Switch, Table, WideOnly } from "@/components/kit";
+import { Answer, Bar, Button, Cell, Key, Kinds, Loading, MessageCell, More, NoRow, Note, Notice, PlainField, ReplyCell, Row, Search, Split, Switch, Table, TextButton, WideOnly } from "@/components/kit";
 import { StepPage } from "@/components/page";
 import type { StepProps } from "@/components/steps";
 import { get, messageOf, patch, post } from "@/lib/api";
@@ -12,6 +12,7 @@ import { useTopics } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
 import type { Example } from "@/lib/types";
 
+const FIRST_ROWS = 5;
 const PAGE = 100;
 const VIEWS = { ready: "To read", problem: "Doubtful", approved: "Kept", rejected: "Left out" };
 type View = keyof typeof VIEWS;
@@ -53,6 +54,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [active, setActive] = useState(0);
+  const [opened, setOpened] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,6 +71,8 @@ export function ApproveStep({ step, run, follow }: StepProps) {
   useEffect(() => void load(), [load, step.status]);
   useEffect(() => setView(first), [first]);
   const open = waiting || view === "problem" || view === "ready";
+  const reading = opened || !waiting || view === "problem";
+  const acts = open && reading;
 
   const totals = useMemo(() => {
     const found: Record<View, number> = { ready: 0, problem: 0, approved: 0, rejected: 0 };
@@ -99,7 +103,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
     list.current?.querySelectorAll("tbody tr")[to]?.scrollIntoView({ block: "nearest" });
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!acts) return;
     const press = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (target.closest("input, textarea, select, [role=alertdialog]") || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -114,18 +118,29 @@ export function ApproveStep({ step, run, follow }: StepProps) {
     };
     window.addEventListener("keydown", press);
     return () => window.removeEventListener("keydown", press);
-  }, [rows, current, open, change, move]);
+  }, [rows, current, acts, change, move]);
 
-  const approve = async (by: "person" | "checks") => {
+  const approve = async () => {
     setBusy(true);
     setError("");
     try {
-      await post(`/pipelines/${id}/approve`, { by });
+      await post(`/pipelines/${id}/approve`, { by: "checks" });
       follow();
     } catch (problem) {
       setError(messageOf(problem));
     }
     setBusy(false);
+  };
+  const show = (name: View) => {
+    setOpened(true);
+    setView(name);
+    setDoubt("");
+    setLimit(PAGE);
+    setActive(0);
+  };
+  const read = () => {
+    show(totals.ready > 0 ? "ready" : "approved");
+    list.current?.focus({ preventScroll: true });
   };
   const bring = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -144,23 +159,23 @@ export function ApproveStep({ step, run, follow }: StepProps) {
   const byPerson = Number(step.outputs.approved_by_person ?? 0);
   const all = Number(step.outputs.train ?? 0) + Number(step.outputs.validation ?? 0);
   const doubtful = view === "problem" && totals.problem > 0;
-  const title = doubtful ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "example" : "examples"} ${waiting ? (totals.problem === 1 ? "stays" : "stay") : "stayed"} out` : waiting ? `${count(ready)} examples are ready for training` : all > 0 ? `${count(all)} examples used` : "Nothing to approve yet";
+  const title = doubtful ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "example" : "examples"} ${waiting ? (totals.problem === 1 ? "stays" : "stay") : "stayed"} out` : waiting ? `${count(ready)} examples are ready for training` : all > 0 ? `${count(all)} examples used` : step.status === "running" ? "Preparing the examples" : "Nothing to approve yet";
   const text = doubtful ? `Fix the ones you want to keep. ${waiting ? `The other ${count(ready)} are ready, and nothing trains before you approve them.` : "This run does not use them: the next one asks you to approve what you fix."}` : waiting
-    ? `${totals.problem > 0 ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "one stays" : "ones stay"} out. ` : ""}Read the ${count(ready)} ready ones, or continue: they are then marked as checked automatically, not approved by you.`
+    ? `${totals.problem > 0 ? `${count(totals.problem)} doubtful ${totals.problem === 1 ? "one stays" : "ones stay"} out. ` : ""}${totals.problem > 0 ? "The others" : ready === 1 ? "It" : "They"} passed the automatic checks. Approving here doesn't say that you read them.`
     : all > 0 ? (byPerson === 0 ? "Checked automatically. No person has read them." : `${count(byPerson)} of them approved by a person.`) : "The examples come here once they are written and checked.";
   const views = (Object.keys(VIEWS) as View[]).filter((name) => totals[name] > 0 || name === view);
   const table = (
-    <Table label="Examples" pick columns={view === "problem" ? [{ label: "Message", width: "33%" }, { label: "Answer", width: short ? 112 : "34%" }, { label: "Problem" }, { label: "", name: "Actions", width: 132 }] : [{ label: "Message" }, { label: "Answer", width: short ? 148 : "38%" }, { label: "Type", width: short ? 248 : 120 }, { label: "", name: "Actions", width: open ? 200 : 24 }]}>
-      {rows.slice(0, limit).map((example, index) => {
+    <Table label="Examples" pick={reading} columns={view === "problem" ? [{ label: "Message", width: "33%" }, { label: "Answer", width: short ? 112 : "34%" }, { label: "Problem" }, { label: "", name: "Actions", width: 132 }] : [{ label: "Message" }, { label: "Answer", width: short ? 148 : "38%" }, { label: "Type", width: short ? 248 : 120 }, { label: "", name: "Actions", width: open ? 200 : 24 }]}>
+      {rows.slice(0, reading ? limit : FIRST_ROWS).map((example, index) => {
         if (editing === example.id) return <EditRow key={example.id} example={example} onSave={(body) => void change(example, body)} onCancel={() => setEditing(null)} />;
         const why = view === "problem" ? doubtOf(example) : null;
         return (
-          <Row key={example.id} selected={open && index === current} onPoint={() => setActive(index)}>
-            <MessageCell history={example.history}>{example.question}</MessageCell>
+          <Row key={example.id} selected={acts && index === current} onPoint={() => setActive(index)}>
+            <MessageCell history={example.history} speaker={example.speaker}>{example.question}</MessageCell>
             <ReplyCell>{example.answer}</ReplyCell>
             <Cell tone="quiet" tip={why?.all ?? example.topic}>{why?.reason ?? labels[example.topic] ?? example.topic}</Cell>
             <Cell>
-              {open && (
+              {acts && (
                 <span className="row-actions">
                   <button type="button" onClick={() => setEditing(example.id)}>Edit</button>
                   {example.status !== "rejected" && <button type="button" onClick={() => void change(example, { status: "rejected" })}>Leave out</button>}
@@ -179,8 +194,8 @@ export function ApproveStep({ step, run, follow }: StepProps) {
       alone={waiting}
       actions={waiting && (
         <>
-          <Button disabled={busy || ready === 0} onClick={() => void approve("checks")}>Continue without reading</Button>
-          <Button kind="main" disabled={busy || ready === 0} onClick={() => void approve("person")}>Approve {count(ready)} examples</Button>
+          {ready > 0 && !opened && <TextButton onClick={read}>Read them first</TextButton>}
+          <Button kind="main" disabled={busy || ready === 0} onClick={() => void approve()}>Approve {count(ready)} {ready === 1 ? "example" : "examples"}</Button>
         </>
       )}
     >
@@ -188,18 +203,18 @@ export function ApproveStep({ step, run, follow }: StepProps) {
       {blocked && waiting && <Notice tone="error">{blocked}</Notice>}
       <Answer title={title}>{text}</Answer>
       {examples === null && !error ? <Loading /> : (
-        <section className="section" ref={list}>
-          <Bar>
-            <Search aria-label="Search the examples" placeholder="Search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(PAGE); }} />
-            {waiting && writer === "claude" && (
+        <section className="section" ref={list} tabIndex={-1} aria-label="Examples">
+          {(reading || views.length > 1) && <Bar>
+            {reading && <Search aria-label="Search the examples" placeholder="Search" value={search} onChange={(event) => { setSearch(event.target.value); setLimit(PAGE); }} />}
+            {reading && waiting && writer === "claude" && (
               <>
                 <input ref={file} type="file" accept=".jsonl,.csv,.json,.txt" hidden aria-label="File of examples" onChange={(event) => void bring(event.target.files?.[0])} />
                 <Button onClick={() => file.current?.click()}>Import a file</Button>
               </>
             )}
-            <Switch label="Examples" value={view} onChange={(name) => { setView(name as View); setDoubt(""); setActive(0); setLimit(PAGE); }} options={views.map((name) => ({ value: name, label: `${count(totals[name])} ${VIEWS[name].toLowerCase()}` }))} />
-          </Bar>
-          {open && view !== "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>A</Key> approve, <Key>X</Key> leave out, <Key>E</Key> edit</Note></WideOnly>}
+            <Switch label="Examples" value={view} onChange={(name) => show(name as View)} options={views.map((name) => ({ value: name, label: `${count(totals[name])} ${VIEWS[name].toLowerCase()}` }))} />
+          </Bar>}
+          {acts && view !== "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>A</Key> approve, <Key>X</Key> leave out, <Key>E</Key> edit</Note></WideOnly>}
           {view === "problem" ? (
             <Split>
               <Kinds label="Problem" value={doubt} onChange={(name) => { setDoubt(name as Doubt | ""); setActive(0); setLimit(PAGE); }} options={[{ value: "", label: "All problems", count: count(doubts.length) }, ...(Object.keys(DOUBTS) as Doubt[]).flatMap((kind) => { const amount = doubts.filter((entry) => doubtOf(entry)!.kind === kind).length; return amount > 0 ? [{ value: kind, label: DOUBTS[kind], count: count(amount) }] : []; })]} />
@@ -207,7 +222,7 @@ export function ApproveStep({ step, run, follow }: StepProps) {
             </Split>
           ) : table}
           {open && view === "problem" && <WideOnly><Note><Key>J</Key> <Key>K</Key> move, <Key>X</Key> leave out, <Key>E</Key> edit</Note></WideOnly>}
-          {rows.length > limit && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, rows.length - limit)} more of {count(rows.length)}</More>}
+          {reading && rows.length > limit && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, rows.length - limit)} more of {count(rows.length)}</More>}
         </section>
       )}
     </StepPage>

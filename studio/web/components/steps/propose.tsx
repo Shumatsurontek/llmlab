@@ -8,14 +8,18 @@ import { Changes } from "@/components/steps/price";
 import { messageOf, post } from "@/lib/api";
 import { count, day, ended, firstSentence, usd } from "@/lib/format";
 import { useStudio } from "@/lib/studio-context";
-import type { Proposal } from "@/lib/types";
+import type { Benchmark, Proposal } from "@/lib/types";
+import { useLoaded } from "@/lib/use-loaded";
 
 export function ProposeStep({ step, run, follow }: StepProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { off } = useStudio();
+  const { off, project } = useStudio();
+  const stays = project?.stays_here ?? true;
+  const { data } = useLoaded<Benchmark>(step.status === "done" ? `/projects/${run.pipeline!.project}/benchmark` : "");
+  const line = data?.lines.find((entry) => entry.pipeline_id === run.pipeline!.id && entry.loop === step.loop);
   if (step.status !== "done")
-    return <StepPage><Answer title={step.status === "running" ? "Claude is reading the results" : step.status === "skipped" ? "No proposal for this version" : "No proposal yet"}>It reads the settings, the curves, the scores by type and the failed validation answers. It never sees the test messages, and it can&apos;t start anything.</Answer></StepPage>;
+    return <StepPage><Answer title={step.status === "running" ? "Claude is reading the results" : step.status === "skipped" ? "No proposal for this version" : "No proposal yet"}>It reads the settings, the curves, the whole scores and {stays ? "counts from the messages kept aside, not the messages" : "the messages kept aside"}. It never sees the test messages or their scores by type, and it can&apos;t start anything.</Answer></StepPage>;
   const { id, loop, next_version } = run.pipeline!;
   const proposal = step.outputs as unknown as Proposal & { at?: string };
   const stops = proposal.action === "stop";
@@ -53,7 +57,7 @@ export function ProposeStep({ step, run, follow }: StepProps) {
   return (
     <StepPage actions={actions}>
       {(error || offer?.refusal) && <Refusal>{error || offer?.refusal}</Refusal>}
-      <Answer title={stops ? "Claude advises to stop here" : examples > 0 ? `Claude proposes a version with ${count(examples)} new examples` : "Claude proposes another version"}>{reason}</Answer>
+      <Answer title={stops ? "Claude advises to stop here" : examples > 0 ? `Claude proposes a version with ${count(examples)} new examples` : "Claude proposes another version"}>{reason} {line?.lost && `${line.label} ${line.lost.said}.`}</Answer>
       {fewer && <Note reading>Claude asked for {count(proposal.new_examples)} new examples. {examples > 0 ? `${count(examples)} is the most that` : "None of them"} still fits in the limit you set for Claude.</Note>}
       {!stops && <Section title="What changes"><Changes proposal={{ ...proposal, new_examples: examples }} gain={`${ended(gain)} ${price}.${plan}`} /></Section>}
       {corrections.length > 0 ? <Section title="What Claude read in the results">{corrections.map((part) => <Paragraph key={part}>{part}</Paragraph>)}{text}</Section> : text}

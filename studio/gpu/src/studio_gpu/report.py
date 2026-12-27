@@ -16,7 +16,11 @@ RESULT_NAME = "result.json"
 
 class Report(Protocol):
     def send(self, kind: str, **payload) -> None:
-        """Kinds: phase, log, metric, sample."""
+        """Kinds: phase, log, metric, sample, checkpoint, resumed."""
+        ...
+
+    def saved(self) -> None:
+        """Files were just written that must survive this machine."""
         ...
 
 
@@ -46,6 +50,9 @@ class FolderReport:
         line = json.dumps({"type": kind, "elapsed": elapsed, **payload}, allow_nan=False)
         self._out.write(line + "\n")
         self._out.flush()
+
+    def saved(self) -> None:
+        """This Mac's disk keeps them already."""
 
     def finish(self, result: dict) -> None:
         partial = self.folder / "result.partial"

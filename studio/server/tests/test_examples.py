@@ -5,9 +5,10 @@ import json
 import pytest
 from studio.checks import Checker, normalise
 from studio.errors import Refused, StudioError
+from studio.limits import NEAR_DUPLICATE_SIMILARITY
 from studio.reader import riddles
 
-from studio import examples, measure
+from studio import checks, examples, measure
 from studio.projects import load_project
 
 
@@ -182,3 +183,13 @@ def test_the_same_emoji_in_other_words_is_never_offered_as_a_wrong_meaning():
         assert sorted(item["options"]) == sorted(
             [unknown[item["id"]]["meaning"], "a bee", "the moon", "grapes"]
         )
+
+
+def test_the_quick_comparison_of_two_texts_never_changes_the_verdict():
+    said = "the order is late and I want my blue coat back before Monday please"
+    words = said.split()
+    texts = [" ".join(words[a:b]) for a in range(len(words)) for b in range(a + 1, len(words) + 1)]
+    held = [checks.grams(text) for text in texts]
+    pairs = [(a, b) for a in held for b in held]
+    slow = [len(a & b) / len(a | b) >= NEAR_DUPLICATE_SIMILARITY for a, b in pairs]
+    assert [checks.nearly_the_same(a, b) for a, b in pairs] == slow and 0 < sum(slow) < len(slow)

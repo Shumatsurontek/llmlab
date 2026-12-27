@@ -121,4 +121,14 @@ def test_a_damaged_file_is_said_on_its_version_and_hides_no_score(studio):
     path.write_bytes(b"not a model")
     line = library.models(studio.connection, studio.paths, studio.project)[0]
     assert line["on_this_mac"] and line["prompt_in_file"] is None and "GGUF" in line["file_problem"]
+    assert line["path"] == str(path)
     assert library.benchmark(studio.connection, studio.paths, studio.project)["lines"]
+
+
+def test_the_address_of_a_file_is_given_only_while_the_file_is_there(studio):
+    pipeline_id = studio.to_training()
+    assert studio.advance(pipeline_id) == "done"
+    path = Path(studio.step(pipeline_id, "export")["outputs"]["path"])
+    path.unlink()
+    line = library.models(studio.connection, studio.paths, studio.project)[0]
+    assert line["path"] is None and not line["on_this_mac"] and line["bytes"]

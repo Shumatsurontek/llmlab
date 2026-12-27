@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import sqlite3
 import uuid
@@ -11,6 +12,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from studio_gpu import checkpoints, methods
+from studio_gpu.checkpoints import FREE_TO_CHANGE
 
 from studio import (
     catalogue,
@@ -24,9 +28,12 @@ from studio import (
     measure,
     model_file,
 )
-from studio.config import Paths
+from studio.asked import before
+from studio.benchmarks import results
+from studio.config import PREVIEW_OFF, Paths, previewing, training_off
 from studio.db import add_event, dumps, get_setting, now, transaction
 from studio.errors import Refused, Skipped, StepFailed, Stopped, StudioError, Waiting
+from studio.judging import rules as judging
 from studio.limits import (
     CLAUDE_EXAMPLES_PER_CALL,
     CLAUDE_ITEMS_PER_READING,
@@ -37,11 +44,11 @@ from studio.limits import (
     MIN_TRAIN_EXAMPLES,
     gpu_budget_usd,
 )
-from studio.measure import BASELINES, TRAINED
+from studio.measure import TRAINED
 from studio.pilot import MAX_NEW_EXAMPLES, PILOTS
 from studio.projects import Project, Test
 from studio.reader import READERS, riddles
-from studio.settings import TrainSettings, TunableSettings
+from studio.settings import TrainSettings, TunableSettings, ending, saved
 from studio.trainer import Job, Trainer
 from studio.writer import WRITERS, calls_needed
 
@@ -52,6 +59,9 @@ VALIDATION = "validation"
 VALIDATION_NAME = "Validation"
 CONVERSION_GB = 8
 WHOLE_MODEL_GB = 4
+KEPT_ASIDE = "kept_aside"
+MAKE_A_VERSION = "make_a_version"
+TOO_FEW = "No type is surely weaker than the others: {count} messages kept aside are too few to name one."
 ON_VALIDATION = "This version is only scored on the messages kept aside"
 STAYS_HERE = (
     "These examples come from your traces, and masking can miss a name. They are only used on this Mac."
@@ -100,7 +110,7 @@ class Context:
             "SELECT outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = ?",
             (self.id, loop or self.loop, step),
         ).fetchone()
-        return {} if row is None else json.loads(row["outputs"])
+        return {} if row is None else saved(row["outputs"])
 
     def save_inputs(self, inputs: dict) -> None:
         self.connection.execute(
@@ -138,7 +148,7 @@ def _claude_calls(*, new_examples: int, waiting: int) -> tuple[int, int]:
     return calls_needed(new_examples), 2 * (readings + 1) + 1
 
 
-def claude_ceiling(
+def claude_uses(
     *,
     new_examples: int,
     max_loops: int,
@@ -146,17 +156,24 @@ def claude_ceiling(
     writer_model: str,
     pilot_model: str,
     waiting: int,
-) -> float:
-    """The most Claude can cost over the whole pipeline. `waiting` examples were imported and never read."""
-    if writer == examples.STAND_IN:
-        return 0.0
-    total = 0.0
+) -> dict[str, float]:
+    """The most that Claude can cost over the whole pipeline, by what it is for. `waiting` examples were
+    imported and never read. Checks keep an amount for examples that a person adds during the run."""
+    uses = {"writing": 0.0, "checking": 0.0, "proposing": 0.0}
+    if writer == examples.STAND_IN or (previewing() and new_examples == waiting == 0 and max_loops == 1):
+        return uses
     for loop in range(1, max_loops + 1):
         written, read = _claude_calls(
             new_examples=new_examples if loop == 1 else MAX_NEW_EXAMPLES, waiting=waiting if loop == 1 else 0
         )
-        total += written * CLAUDE_WRITE_USD[writer_model] + read * CLAUDE_READ_USD[pilot_model]
-    return round(total, 2)
+        uses["writing"] += written * CLAUDE_WRITE_USD[writer_model]
+        uses["checking"] += (read - 1) * CLAUDE_READ_USD[pilot_model]
+        uses["proposing"] += CLAUDE_READ_USD[pilot_model]
+    return uses
+
+
+def claude_ceiling(**asked) -> float:
+    return round(sum(claude_uses(**asked).values()), 2)
 
 
 def affordable(
@@ -446,12 +463,13 @@ def _train_job(context: Context, loop: int | None = None) -> str:
     return json.loads(row["job"])["job"]["id"]
 
 
-def _baseline_keys(context: Context, rule: int) -> dict[tuple[str, str], str]:
+def _baseline_keys(context: Context, rule: int, *, answers_only: bool = False) -> dict[tuple[str, str], str]:
     project, model = context.project, context.config["model"]
+    same = {"model": model, "train_job": "", "rule": rule, "answers_only": answers_only}
     return {
-        (test.id, name): measure.key(project, model=model, test=test, name=name, train_job="", rule=rule)
+        (test.id, name): measure.key(project, test=test, name=name, **same)
         for test in _tests(context)
-        for name in BASELINES
+        for name in measure.baselines(project, model)
     }
 
 
@@ -471,8 +489,12 @@ def _scoring_seconds(context: Context) -> float:
     for test, name in _missing(context):
         asked[name] += sizes[test]
     references = sum(len(task["rows"]) for task in _reference_tasks(context))
+    if context.project.ruled:
+        return estimate.score_seconds(
+            asked, judged=asked.total(), each=estimate.ruled_seconds(context.project)
+        )
     judged = asked.total() + references if context.project.judged else 0
-    return estimate.score_seconds(asked, judged=judged)
+    return estimate.score_seconds(asked, judged=judged, each=estimate.JUDGE_SECONDS)
 
 
 def no_room(paths: Paths, *, trainer: str, method: str) -> str:
@@ -488,21 +510,60 @@ def no_room(paths: Paths, *, trainer: str, method: str) -> str:
 
 def _not_ready(context: Context, settings: TrainSettings) -> str:
     """What this Mac lacks for the steps after training. Better said before the training is paid."""
-    problem = context.trainer.unavailable(settings.gpu)
+    off = training_off(context.trainer.name)
+    problem = off or context.project.judge_refusal or context.trainer.unavailable(settings.gpu)
     if problem or context.trainer.name == "fake":
         return problem
     try:
         llama.binary()
-        if context.project.judged:
+        if context.project.judge is not None:
             measure.require_judge(context.project.judge)
     except StudioError as error:
         return str(error)
     return no_room(context.paths, trainer=context.trainer.name, method=settings.method)
 
 
+def _goes_on_from(context: Context, settings: TrainSettings) -> int:
+    """The step of the last checkpoint, when a stopped training would go on with these settings."""
+    begun = context.connection.execute(
+        "SELECT inputs, job FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'train'",
+        (context.id, context.loop),
+    ).fetchone()
+    if begun is None or begun["job"] is None or "settings" not in saved(begun["inputs"]):
+        return 0
+    before, after = saved(begun["inputs"])["settings"], settings.model_dump()
+    if catalogue.gpu(before["gpu"]).place != catalogue.gpu(after["gpu"]).place:
+        return 0
+    if any(before[name] != after[name] for name in after if name not in FREE_TO_CHANGE):
+        return 0
+    last = last_checkpoint(context.connection, context.id, context.loop)
+    return 0 if last is None else last["step"]
+
+
+def last_checkpoint(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> dict | None:
+    """The furthest saved step of the training on the page. One that started again from step 1 forgets those
+    before it."""
+    rows = connection.execute(
+        """SELECT type, payload FROM events WHERE pipeline_id = ? AND loop = ? AND step = 'train'
+           AND type IN ('metric', 'resumed', 'checkpoint') ORDER BY seq""",
+        (pipeline_id, loop),
+    )
+    reached, last = 0, None
+    for row in rows:
+        told = json.loads(row["payload"])
+        if row["type"] == "checkpoint":
+            last = told
+        elif row["type"] == "metric" and told["step"] <= reached:
+            last = None
+        reached = told["step"]
+    return last
+
+
 def make_plan(context: Context, settings: TrainSettings) -> dict:
     rows = examples.frozen(context.folder, "train")
     scoring = _scoring_seconds(context)
+    model = context.config["model"]
+    checks = results.run_seconds(context.connection, context.paths, model, context.config["benchmarks"])
     budget = gpu_budget_usd()
     account = "fake" if context.trainer.name == "fake" else "modal"
     spent, held = ledger.committed(context.connection, account)
@@ -512,16 +573,20 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
     def on(chosen: TrainSettings) -> dict:
         plan = estimate.plan(
             earlier,
-            model=context.config["model"],
+            model=model,
             settings=chosen,
             rows=rows,
             scoring_seconds=scoring,
+            checks_seconds=checks,
+            done=_goes_on_from(context, chosen),
         )
         refusal = _not_ready(context, chosen)
         if not refusal and context.project.stays_here and catalogue.gpu(chosen.gpu).place != "mac":
             refusal = STAYS_HERE
         if not refusal and not plan["fits"]:
             refusal = "This would not fit in its time limit. Use fewer passes or fewer examples."
+        if not refusal and plan["lacks_memory"]:
+            refusal = plan["lacks_memory"]
         if not refusal and plan["worst_usd"] > left:
             limit = f"{budget:.0f}" if budget == int(budget) else f"{budget:.2f}"
             refusal = (
@@ -547,6 +612,7 @@ def make_plan(context: Context, settings: TrainSettings) -> dict:
             "memory_gb",
             "memory_measured",
             "refusal",
+            "lacks_memory",
         )
         places.append({"gpu": machine.id, "name": machine.name, **{key: there[key] for key in shown}})
     return {**on(settings), "places": places, "budget_usd": budget, "spent_usd": round(spent, 4)}
@@ -564,12 +630,14 @@ def price(context: Context) -> dict:
 
 
 def _job(context: Context, kind: str, gpu: str, spec: dict) -> Job:
+    chosen = context.outputs("price")["settings"] if kind == "train" else catalogue.USUAL_MACHINE
     agreed = next(job for job in context.outputs("price")["jobs"] if job["kind"] == kind)
     assert agreed["gpu"] == gpu, "the job must use the machine whose price was approved"
     return Job(
         id=f"{context.id}-{context.loop}-{kind}-{uuid.uuid4().hex[:6]}",
         kind=kind,
         gpu=gpu,
+        **{name: chosen[name] for name in catalogue.USUAL_MACHINE},
         max_seconds=agreed["max_seconds"],
         download_gb=agreed.get("download_gb", 0.0),
         spec=spec,
@@ -609,9 +677,12 @@ def train(context: Context) -> dict:
             "data_version": data["version"],
         }
     )
-    result = gpu_job.run(
-        context,
-        lambda: _job(
+
+    if context.decision is not None and context.decision.get(MAKE_A_VERSION):
+        return _version_of_checkpoint(context, agreed)
+
+    def make() -> Job:
+        return _job(
             context,
             "train",
             settings["gpu"],
@@ -622,20 +693,65 @@ def train(context: Context) -> dict:
                 "train": rows,
                 "validation": validation,
                 "probes": [
-                    {"question": row["question"], "history": row["history"]}
-                    if row.get("history")
-                    else row["question"]
+                    {"question": row["question"], **before(row)} if row.get("history") else row["question"]
                     for row in validation[:PROBES]
                 ],
                 "form": context.project.form.name,
+                "most_tokens": context.project.most_tokens,
+                "resume": gpu_job.earlier(context, gpu=settings["gpu"]),
+                "most_seconds": next(job["max_seconds"] for job in agreed["jobs"] if job["kind"] == "train"),
                 "total_steps": agreed["total_steps"],
                 "seconds_per_step": agreed["seconds_per_step"],
                 "tokens_per_step": agreed["tokens_per_step"],
             },
-        ),
+        )
+
+    result = gpu_job.run(
+        context,
+        make,
         download=lambda result: [(name, _adapter(context) / name) for name in result["files"]],
     )
     return {**result, "job": _train_job(context)}
+
+
+def _version_of_checkpoint(context: Context, agreed: dict) -> dict:
+    """The best step of a stopped training becomes its version. Nothing is trained, so nothing is spent."""
+    last = last_checkpoint(context.connection, context.id, context.loop)
+    if last is None:
+        raise StepFailed("This training left no saved step to make a version from")
+    where, target = f"{checkpoints.FOLDER}/{checkpoints.PREFIX}{last['step']}", _adapter(context)
+    config, weights = methods.ADAPTER_FILES
+    state_file, kept = context.folder / checkpoints.STATE_NAME, context.folder / checkpoints.KEPT_NAME
+    gpu_job.bring(context, last["job"], [(f"{where}/{checkpoints.STATE_NAME}", state_file)])
+    state = json.loads(state_file.read_text())
+    assert state["step"] == last["step"], f"step {state['step']} was saved as step {last['step']}"
+    best = state["kept_loss"] is not None
+    gpu_job.bring(
+        context,
+        last["job"],
+        [
+            (f"{where}/{config}", target / config),
+            (f"{where}/{checkpoints.KEPT_NAME}", kept) if best else (f"{where}/{weights}", target / weights),
+        ],
+    )
+    if best:
+        checkpoints.as_adapter(kept, target / weights)
+    for used in (state_file, kept):
+        used.unlink(missing_ok=True)
+    gpu_job.release_all(context)
+    context.emit("log", line=f"Made a version from step {state['kept_step'] if best else state['step']}")
+    return {
+        "loss": round(state["loss"], 4),
+        "validation_loss": round(state["kept_loss"] if best else state["validation"], 4),
+        "last_validation_loss": round(state["validation"], 4),
+        "kept_step": state["kept_step"] if best else state["step"],
+        "steps": state["step"],
+        "planned_steps": agreed["total_steps"],
+        "ended": "asked",
+        "files": list(methods.ADAPTER_FILES),
+        "job": _train_job(context),
+        **({"skill": state["skill"]} if "skill" in state else {}),
+    }
 
 
 def export(context: Context) -> dict:
@@ -672,12 +788,18 @@ def export(context: Context) -> dict:
 
 
 def _validation_rows(context: Context, validation: list[dict]) -> list[dict]:
-    """Four possible meanings per validation message, or nothing when the examples carry no meaning."""
     everyone = [row for part in ("train", "validation") for row in examples.frozen(context.folder, part)]
+    return judged_rows(context.project, validation, everyone)
+
+
+def judged_rows(project: Project, validation: list[dict], everyone: list[dict]) -> list[dict]:
+    """Four possible meanings per validation message, or nothing when the examples carry no meaning."""
+    if project.ruled:
+        return [{"id": index, "reference": row["answer"]} for index, row in enumerate(validation)]
     numbered = [{**row, "id": index} for index, row in enumerate(validation)]
-    if not context.project.judged or not all(row["meaning"] for row in numbered):
+    if not project.judged or not all(row["meaning"] for row in numbered):
         return []
-    found = riddles(numbered, everyone, context.project.exact_topics)
+    found = riddles(numbered, everyone, project.exact_topics)
     if len(found) != len(numbered):
         return []
     return [
@@ -697,16 +819,24 @@ def _without(options: list[str], index: int) -> list[str]:
 
 def score(context: Context) -> dict:
     project, model, train_job = context.project, context.config["model"], _train_job(context)
+    if project.judge_refusal:
+        raise StepFailed(project.judge_refusal)
     missing = _missing(context)
     scores, saved = (
-        _baseline_keys(context, rule)
+        _baseline_keys(context, rule, answers_only=answers)
         | {
             (test.id, TRAINED): measure.key(
-                project, model=model, test=test, name=TRAINED, train_job=train_job, rule=rule
+                project,
+                model=model,
+                test=test,
+                name=TRAINED,
+                train_job=train_job,
+                rule=rule,
+                answers_only=answers,
             )
             for test in _tests(context)
         }
-        for rule in (project.rule_version, measure.FIRST_RULE)
+        for rule, answers in ((project.rule_version, False), (measure.FIRST_RULE, True))
     )
     general = {
         "original": measure.general_key(context.paths.projects, model=model, train_job=""),
@@ -714,7 +844,7 @@ def score(context: Context) -> dict:
     }
     general_rows = measure.general_rows(context.paths.projects)
     validation = [
-        {**row, "prompt": row["question"], "history": row.get("history", [])}
+        {**row, "prompt": row["question"], **before(row)}
         for row in examples.frozen(context.folder, "validation")
     ]
     tasks = [
@@ -722,9 +852,11 @@ def score(context: Context) -> dict:
             "key": scores[test.id, name],
             "part": saved[test.id, name],
             "label": test.name,
-            "variant": measure.variant(project, name),
+            "variant": measure.set_up(project, name, model),
             "questions": measure.questions(test),
-            "rows": _test_rows(test) if project.judged else [],
+            "rows": _test_rows(project, test),
+            "rules": project.rules,
+            "read_as": scores[test.id, name] if project.ruled else saved[test.id, name],
             "right": [row.get("reference", "") for row in test.rows],
         }
         for test in sorted(_tests(context), key=lambda test: test.id != project.main_test)
@@ -736,9 +868,12 @@ def score(context: Context) -> dict:
         {
             "key": VALIDATION,
             "part": f"{_train_job(context)}-{VALIDATION}-{measure.ASIDE_RULE}",
+            "rules": project.rules,
+            "read_as": f"{_train_job(context)}-{VALIDATION}-{measure.ASIDE_RULE}"
+            + (f"-{judging.named(project.rules)}" if project.ruled else ""),
             "label": VALIDATION_NAME,
-            "variant": measure.variant(project, TRAINED),
-            "questions": [{name: row[name] for name in ("prompt", "history")} for row in validation],
+            "variant": measure.set_up(project, TRAINED, model),
+            "questions": [{"prompt": row["prompt"], **before(row)} for row in validation],
             "rows": _validation_rows(context, validation),
             "right": [row["answer"] for row in validation],
         }
@@ -753,7 +888,7 @@ def score(context: Context) -> dict:
             "judge": measure.reader_name(project),
         }
     )
-    reads = project.judged and context.trainer.name != "fake"
+    reads = project.judge is not None and context.trainer.name != "fake"
     judge = str(measure.require_judge(project.judge)) if reads else ""
     result = gpu_job.run(
         context,
@@ -801,7 +936,7 @@ def score(context: Context) -> dict:
         "main_metric": project.main_metric,
         "main_test": project.main_test,
         "tests": {
-            test.id: {name: scores[test.id, name] for name in (*BASELINES, TRAINED)}
+            test.id: {name: scores[test.id, name] for name in (*measure.baselines(project, model), TRAINED)}
             for test in _tests(context)
         },
         "test_rule": project.rule_version,
@@ -814,7 +949,12 @@ def score(context: Context) -> dict:
     }
 
 
-def _test_rows(test: Test) -> list[dict]:
+def _test_rows(project: Project, test: Test) -> list[dict]:
+    """What a judge needs to read each answer. Nothing when code compares."""
+    if project.ruled:
+        return [{"id": row["id"], "reference": row["reference"]} for row in test.rows]
+    if not project.judged:
+        return []
     return [
         {**{key: row[key] for key in ("id", "meaning", "wrong")}, "reference": row.get("reference", "")}
         for row in test.rows
@@ -833,8 +973,10 @@ def _reference_tasks(context: Context) -> list[dict]:
             "label": test.name,
             "variant": {"name": measure.REFERENCE, "label": measure.REFERENCE_LABEL, "trained": False},
             "questions": measure.questions(test),
-            "rows": _test_rows(test),
-            "given": [row["reference"] for row in test.rows],
+            "rows": _test_rows(project, test),
+            "read_as": measure.reference_key(project, test, measure.FIRST_RULE),
+            "rules": (),
+            "given": [{"answer": row["reference"], "finished": True} for row in test.rows],
         }
         for test in _tests(context)
         if all(row.get("reference") for row in test.rows)
@@ -876,15 +1018,23 @@ def compare(context: Context) -> dict:
 
 
 def metrics(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> list[dict]:
-    """The curve of one version since the last start of its training."""
+    """The curve of one version. A training that went on from a checkpoint keeps the steps before it, and one
+    that started again from step 1 draws a new curve."""
     rows = connection.execute(
-        """SELECT payload FROM events WHERE pipeline_id = ? AND loop = ? AND step = 'train'
-           AND type = 'metric' ORDER BY seq""",
+        """SELECT type, payload FROM events WHERE pipeline_id = ? AND loop = ? AND step = 'train'
+           AND type IN ('metric', 'resumed') ORDER BY seq""",
         (pipeline_id, loop),
     ).fetchall()
-    points = [json.loads(row["payload"]) for row in rows]
-    started = max((i for i, p in enumerate(points) if i and p["step"] < points[i - 1]["step"]), default=0)
-    return points[started:]
+    points: list[dict] = []
+    for row in rows:
+        found = json.loads(row["payload"])
+        if row["type"] == "resumed":
+            points = [point for point in points if point["step"] <= found["step"]]
+            continue
+        if points and found["step"] <= points[-1]["step"]:
+            points = []
+        points.append(found)
+    return points
 
 
 def curve(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> list[dict]:
@@ -917,14 +1067,34 @@ def _gap(versus: dict) -> dict:
     }
 
 
-def by_topic(answers: list[dict]) -> dict[str, dict]:
+def by_topic(answers: list[dict]) -> dict:
+    """The types of messages kept aside, and those whose likely range ends below that of the others."""
     groups: dict[str, list[float]] = defaultdict(list)
     for answer in answers:
         groups[answer["topic"] or "not given"].append(answer["share"])
+    types, weak = {}, [kind for kind in measure.surely_weak(groups) if kind != "not given"]
+    for topic, shares in groups.items():
+        low, high = measure.interval(sum(shares), len(shares))
+        types[topic] = {
+            "messages": len(shares),
+            "score": percent(sum(shares) / len(shares)),
+            "likely_between": [percent(low), percent(high)],
+        }
     return {
-        topic: {"messages": len(shares), "score": percent(sum(shares) / len(shares))}
-        for topic, shares in groups.items()
+        "score_by_type": types,
+        "surely_weak_types": weak,
+        **({} if weak else {"no_weak_type": TOO_FEW.format(count=len(answers))}),
     }
+
+
+def by_kind(project: Project, answers: list[dict]) -> dict:
+    """The same counts for a use case whose messages stay on this Mac. A tool or a label is named only when
+    the goal already names it: the others are numbered, so nothing new leaves with the counts."""
+    said, numbered = project.goal.casefold(), {}
+    for kind in sorted({answer["topic"] for answer in answers if answer["topic"]}):
+        known = re.search(rf"(?<!\w){re.escape(kind.casefold())}(?!\w)", said)
+        numbered[kind] = kind if known else f"another kind, number {len(numbered) + 1}"
+    return by_topic([{**answer, "topic": numbered.get(answer["topic"], "")} for answer in answers])
 
 
 def _tunable(settings: dict) -> dict:
@@ -935,6 +1105,8 @@ def _tunable(settings: dict) -> dict:
 def propose(context: Context) -> dict:
     if not context.config["score_tests"]:
         raise Skipped(ON_VALIDATION, {})
+    if previewing():
+        raise Skipped(PREVIEW_OFF, {})
     used = context.connection.execute(
         """SELECT COUNT(*) AS n FROM steps s JOIN pipelines p ON p.id = s.pipeline_id
            WHERE s.name = 'propose' AND s.status = 'done' AND p.project = ? AND p.writer = ?""",
@@ -945,6 +1117,7 @@ def propose(context: Context) -> dict:
     scored, compared = context.outputs("score"), context.outputs("compare")
     answers = scored["validation"]["answers"]
     private = context.project.stays_here
+    fixed = private or not context.project.writable
     failed = [] if private else [row for row in answers if not row["passed"]][:FAILED_SHOWN]
     history = [
         {
@@ -956,15 +1129,20 @@ def propose(context: Context) -> dict:
         }
         for loop in range(1, context.loop)
     ]
-    data = context.outputs("approve")
+    data, gap = context.outputs("approve"), measure.general_gap(compared["general"])
+    place = {"pipeline_id": context.id, "loop": context.loop, "train_job": _train_job(context)}
+    others = results.for_claude(
+        context.connection, context.paths, context.project, {**place, "model": context.config["model"]}
+    )
     evidence = {
         "goal": context.project.goal,
-        "how_an_answer_scores": context.project.score_rule,
+        "how_an_answer_scores": context.project.rule_for_claude,
         "model": context.config["model"],
         "settings": _tunable(context.outputs("price")["settings"]),
         "training_method": catalogue.method(context.outputs("price")["settings"]["method"]).name,
         "kept_step": context.outputs("train")["kept_step"],
         "steps": context.outputs("train")["steps"],
+        "how_it_ended": ending(context.outputs("train"), context.outputs("price")["settings"]),
         "train_examples": data["train"],
         "validation_examples": data["validation"],
         "curve": curve(context.connection, context.id, context.loop),
@@ -985,24 +1163,18 @@ def propose(context: Context) -> dict:
                 "trained_against_best_baseline": _gap(test["versus"]),
                 "best_baseline_without_thinking": measure.label(context.project, test["fast"]),
                 "trained_against_best_baseline_without_thinking": _gap(test["versus_fast"]),
-                "score_by_category": {
-                    measure.label(context.project, name): {
-                        kind: {**found, "score": percent(found["score"])}
-                        for kind, found in context.project.named_to_claude(scores).items()
-                    }
-                    for name, scores in test["categories"].items()
-                },
             }
             for test in compared["tests"]
         ],
         "general_questions": {
             "questions": compared["general"]["questions"],
             **{name: percent(compared["general"][name]) for name in ("original", "trained")},
-            "verdict": measure.verdict(**measure.general_gap(compared["general"])),
+            "verdict": measure.verdict(gap["gain"], certain=gap["certain"]),
         },
+        **({} if others is None else {"other_benchmarks": others}),
         "new_examples_at_most": affordable(
             context.connection,
-            wanted=0 if private else MAX_NEW_EXAMPLES,
+            wanted=0 if fixed else MAX_NEW_EXAMPLES,
             left=ledger.claude_left(context.connection, _account(context)),
             project=context.project.id,
             writer=context.writer,
@@ -1010,11 +1182,13 @@ def propose(context: Context) -> dict:
             pilot_model=context.config["pilot_model"],
         )[0],
         "validation_scores": _percents(scored["validation"]["metrics"]),
-        "validation_by_topic": {} if private else by_topic(answers),
+        "validation_by_type": by_kind(context.project, answers) if private else by_topic(answers),
         "failed_validation_answers": [{k: row[k] for k in ("question", "answer", "why")} for row in failed],
         "earlier_versions_of_this_run": history,
     }
-    context.save_inputs({"model": context.config["pilot_model"], "proposals_used": used})
+    context.save_inputs(
+        {"model": context.config["pilot_model"], "proposals_used": used, "chosen_on": KEPT_ASIDE}
+    )
     pilot = PILOTS[context.writer]
     model = context.config["pilot_model"]
     reply = _claude(
@@ -1035,7 +1209,7 @@ def propose(context: Context) -> dict:
     plan = make_plan(context, settings)
     return {
         **reply.proposal.model_dump(),
-        **({"new_examples": 0, "focus": ""} if private else {}),
+        **({"new_examples": 0, "focus": ""} if fixed else {}),
         "settings": settings.model_dump(),
         "model": reply.model,
         "previous": current,

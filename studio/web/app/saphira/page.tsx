@@ -2,7 +2,7 @@
 
 import { Button, Loading, Notice } from "@/components/kit";
 import { Messages } from "@/components/page";
-import { Composer, Thread } from "@/components/saphira";
+import { Composer, Thread, useStarted } from "@/components/saphira";
 import { Squirrel } from "@/components/squirrel";
 import { leadOf } from "@/components/benchmark";
 import { day, usd } from "@/lib/format";
@@ -20,7 +20,7 @@ export default function SaphiraPage() {
     { question: "How are the answers scored, and how far can I trust the score?", label: "Understand how answers are scored" },
   ];
   const pick = (question: string) => { write(question); document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus(); };
-  const started = talk.turns.length > 0;
+  const started = useStarted();
   return (
     <div className="talk">
       <div className="head"><h1 tabIndex={-1}>Saphira</h1>{started && <Button onClick={() => open(null)}>New conversation</Button>}</div>
@@ -28,8 +28,8 @@ export default function SaphiraPage() {
       {!studio || !ready ? (!off && (error ? <Notice tone="error">{error}</Notice> : <Loading />)) : started ? <><Thread /><Composer label="Reply" ledger /></> : (
         <div className="hello">
           <Squirrel size={56} />
-          <h2>What should your model learn to do?</h2>
-          <Composer label="Ask about your versions, scores or settings" ledger focus />
+          <h2>What do you want to know?</h2>
+          <Composer label="Ask, or drop your conversations here" ledger focus />
           <div className="starts">{starts.map(({ question, label }) => <button key={question} type="button" onClick={() => pick(question)}><span>{label}</span><span>{studio.writer === "claude" ? `up to ${usd(cost)}` : "simulated"}</span></button>)}</div>
           {talk.earlier.length > 0 && (
             <div className="earlier">

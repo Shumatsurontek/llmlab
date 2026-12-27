@@ -1,7 +1,9 @@
 node_modules/
 .next/
 out/
+out-preview/
 next-env.d.ts
 *.tsbuildinfo
 .venv/
 __pycache__/
+outside/

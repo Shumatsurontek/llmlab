@@ -12,14 +12,27 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from studio import catalogue, engine, estimate, examples, inside, ledger, library, measure
+from studio import (
+    activations,
+    catalogue,
+    engine,
+    estimate,
+    examples,
+    inside,
+    ledger,
+    library,
+    measure,
+    prompt_check,
+)
+from studio.benchmarks import results
 from studio.config import Paths
 from studio.examples import STAND_IN
+from studio.judging.rules import checked
 from studio.limits import gpu_budget_usd
 from studio.pilot import Gap
 from studio.projects import Project
 from studio.settings import STARTING_SETTINGS, TunableSettings
-from studio.steps import by_topic, curve, percent
+from studio.steps import by_kind, by_topic, curve, percent
 from studio.traces import drops, share, usecase
 
 FAILED_READ = 12
@@ -44,7 +57,9 @@ class Read(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    tool: Literal["version", "compare", "examples", "runs", "models", "test", "imports", "inside"]
+    tool: Literal[
+        "version", "compare", "examples", "runs", "models", "test", "imports", "inside", "activations"
+    ]
     version: Annotated[int, Field(ge=0, le=999)]
     other: Annotated[int, Field(ge=0, le=999)]
 
@@ -57,6 +72,7 @@ class Desk:
     paths: Paths
     project: Project
     writer: str
+    open_message: str = ""
     gaps: list[Gap] = field(default_factory=list)
     _lines: list[dict] = field(default_factory=list)
 
@@ -95,14 +111,12 @@ def _gap(desk: Desk, versus: dict, *, named: tuple[str, ...], against: str) -> d
 
 
 def _on_tests(desk: Desk, line: dict) -> list[dict]:
-    """Scores and amounts only. The messages of a test stay in this function."""
+    """Where a version stands, as a whole. Scores by type would let a frozen test choose the next examples."""
     project, found = desk.project, []
     for test in project.tests:
         measured = line["tests"].get(test.id)
         if measured is None:
             continue
-        entry = measure.find(desk.connection, measured["key"])
-        assert entry is not None, "a line of the benchmark points at a measurement"
         verdict = line["verdicts"].get(test.id)
         found.append(
             {
@@ -112,12 +126,6 @@ def _on_tests(desk: Desk, line: dict) -> list[dict]:
                 "score": percent(measured["metrics"][project.main_metric]),
                 "wrong": measured["wrong"],
                 "seconds_per_answer": round(measured["seconds"] / len(test.rows), 2),
-                "score_by_type": {
-                    kind: {**amounts, "score": percent(amounts["score"])}
-                    for kind, amounts in project.named_to_claude(
-                        measure.by_category(project, test, entry["answers"])
-                    ).items()
-                },
                 **(
                     {}
                     if verdict is None
@@ -134,6 +142,13 @@ def _on_tests(desk: Desk, line: dict) -> list[dict]:
             }
         )
     return found
+
+
+def _who_scores(project: Project) -> str:
+    if project.ruled:
+        rules = "one yes-or-no rule" if len(project.rules) == 1 else f"{len(project.rules)} yes-or-no rules"
+        return f"a second model on this Mac, with {rules} of the person. {checked(project.check)}"
+    return "a second model on this Mac" if project.judged else "code, with no model"
 
 
 def overview(desk: Desk) -> dict:
@@ -163,9 +178,14 @@ def overview(desk: Desk) -> dict:
     return {
         "use_case": project.name,
         "goal": project.goal,
-        "how_an_answer_scores": project.score_rule,
-        "who_scores": "a second model on this Mac" if project.judged else "code, with no model",
-        "test_that_decides": {"name": main.name, "messages": len(main.rows)},
+        "how_an_answer_scores": project.rule_for_claude,
+        "claude_can_write_new_examples": project.writable and not project.stays_here,
+        "who_scores": _who_scores(project),
+        "test_that_decides": {
+            "name": main.name,
+            "messages": len(main.rows),
+            **({"its_limit": main.caution} if main.caution else {}),
+        },
         "versions_newest_first": [
             {
                 "version": number,
@@ -174,11 +194,15 @@ def overview(desk: Desk) -> dict:
                 "examples": trained[number]["examples"],
                 "score_on_the_test_that_decides": score(trained[number]),
                 "seconds_per_answer": pace(trained[number]),
+                **({"real_loss": trained[number]["lost"]["fell"]} if trained[number]["lost"] else {}),
             }
             for number in numbers[:MOST_VERSIONS]
         ],
         "versions_not_shown": max(0, len(numbers) - MOST_VERSIONS),
         "best_prompt_measured_for_each_original_model": prompts,
+        "prompts_measured_before_training_on_messages_kept_aside": prompt_check.for_claude(
+            desk.connection, project
+        ),
         "usual_settings": tuned(STARTING_SETTINGS.model_dump()),
         "approved_examples": len(
             examples.pool(desk.connection, project.id, writer=desk.writer, status="approved")
@@ -193,7 +217,7 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
     steps = library.outputs(desk.connection, line["pipeline_id"], line["loop"])
     checked, points = steps.get("score", {}).get("validation"), _curve(desk, line)
     general = line["general_gap"]
-    return f"Read the settings, curve and scores of version {read.version}", {
+    return f"Read version {read.version}: settings, curve and scores", {
         "version": read.version,
         "model": line["model"],
         "method": catalogue.method(line["settings"]["method"]).name,
@@ -201,25 +225,29 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
         "examples_studied": line["examples"],
         "step_kept": line["kept_step"],
         "steps": line["steps"],
+        "how_it_ended": line["ending"],
         "error_by_step": points,
         "training_minutes": round(line["training_seconds"] / 60, 1),
         "machine": line["machine"],
         "gpu_usd": line["gpu_usd"],
         "file_gb": None if line["bytes"] is None else round(line["bytes"] / 1e9, 2),
         "on_the_tests": _on_tests(desk, line),
+        **({"limit_of_these_scores": line["flattered"]} if line["flattered"] else {}),
         "on_messages_kept_aside": None
         if checked is None
         else {
             "messages": len(checked["answers"]),
             **(
-                {"failed_answers": STAYS_HERE}
+                {**by_kind(desk.project, checked["answers"]), "failed_answers": STAYS_HERE}
                 if desk.project.stays_here
                 else {
-                    "score_by_topic": by_topic(checked["answers"]),
+                    **by_topic(checked["answers"]),
                     "failed_answers": _failed(checked["answers"]),
                 }
             ),
         },
+        **({"real_loss": line["lost"]["fell"]} if line["lost"] else {}),
+        "other_benchmarks": results.for_claude(desk.connection, desk.paths, desk.project, line),
         "general_questions": None
         if general is None
         else {
@@ -336,10 +364,11 @@ def _runs(desk: Desk, _: Read) -> tuple[str, dict]:
 
 def _models(desk: Desk, _: Read) -> tuple[str, dict]:
     earlier = estimate.past(desk.connection)
-    approved = examples.pool(desk.connection, desk.project.id, writer=desk.writer, status="approved")
-    count = len(approved) or desk.project.default_examples
+    studied = examples.to_learn(desk.connection, desk.project.id, writer=desk.writer)
+    count = len(studied) or desk.project.default_examples
     return "Read the models, methods, times and prices", {
-        "for_this_many_examples": count,
+        "for_this_many_examples_studied": count,
+        "read_this_many_times_each": STARTING_SETTINGS.epochs,
         "models": [
             {
                 "id": model.id,
@@ -352,7 +381,13 @@ def _models(desk: Desk, _: Read) -> tuple[str, dict]:
                         "usd_at_most": round(guess["worst_usd"], 2),
                         "measured_here": guess["measured"],
                     }
-                    for guess in estimate.typical(earlier, model=model.id, examples=count)
+                    for guess in estimate.typical(
+                        earlier,
+                        model=model.id,
+                        examples=count,
+                        settings=STARTING_SETTINGS,
+                        like=studied,
+                    )
                     if guess["method"] == STARTING_SETTINGS.method
                 ],
             }
@@ -377,9 +412,6 @@ def _test(desk: Desk, _: Read) -> tuple[str, dict]:
                 "name": test.name,
                 "about": test.note,
                 "messages": len(test.rows),
-                "messages_by_type": Counter(
-                    project.categories.get(row["cat"], row["cat"]) for row in test.rows
-                ),
             }
             for test in project.tests
         ],
@@ -449,6 +481,16 @@ def _inside(desk: Desk, read: Read) -> tuple[str, dict]:
     }
 
 
+def _activations(desk: Desk, read: Read) -> tuple[str, dict]:
+    title, line = f"Read the average activations of version {read.version}", desk.trained().get(read.version)
+    if line is None:
+        return title, {"error": f"There is no version {read.version}"}
+    found = activations.for_claude(desk.paths, desk.project, line, open_message=desk.open_message)
+    if found is None:
+        return title, {"measured": False, "who_can_start_it": "only the person, on the page of the version"}
+    return title, found
+
+
 TOOLS: dict[str, Callable[[Desk, Read], tuple[str, dict]]] = {
     "version": _version,
     "compare": _compare,
@@ -458,9 +500,10 @@ TOOLS: dict[str, Callable[[Desk, Read], tuple[str, dict]]] = {
     "test": _test,
     "imports": _imports,
     "inside": _inside,
+    "activations": _activations,
 }
 ABOUT = {
-    "version": "one trained version: settings, curve, scores by type, failed answers kept aside (`version`)",
+    "version": "one trained version: settings, curve, scores, and types of messages kept aside (`version`)",
     "compare": "two trained versions, answer by answer, with the verdict on the gap (`version`, `other`)",
     "examples": "how many examples there are, by state, topic and language",
     "runs": "the last runs, the curve of a training in progress, why a run stopped, and the money left",
@@ -468,6 +511,7 @@ ABOUT = {
     "test": "how the tests are made, without any message",
     "imports": "how many imported conversations can be used, and how many answers are tool calls",
     "inside": "scores when only the first or last blocks of a version keep their training (`version`)",
+    "activations": "how far the activations of a version are from the original's, in averages (`version`)",
 }
 
 

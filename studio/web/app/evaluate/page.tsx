@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { leadOf, promptOf, shortOf } from "@/components/benchmark";
-import { Answer, Bar, Beside, ButtonLink, Cell, Empty, Kinds, Loading, MessageCell, More, NoRow, Note, Notice, Picker, ReplyCell, Row, Split, Switch, Table, Tabs } from "@/components/kit";
+import { Answer, Bar, Beside, ButtonLink, Cell, Empty, Kinds, Loading, LongCell, MessageCell, More, NoRow, Note, Notice, Picker, ReplyCell, Row, Split, Switch, Table, Tabs } from "@/components/kit";
 import { Page } from "@/components/page";
 import { lower, percent, upper } from "@/lib/format";
 import { useBenchmark } from "@/lib/studio-context";
@@ -27,6 +27,7 @@ function kindsOf(answers: GradedAnswer[]) {
 function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
   const router = useRouter();
   const useful = useCase();
+  const Said = useful.ruled ? LongCell : ReplyCell;
   const [show, setShow] = useState<Shown>("wrong");
   const [kind, setKind] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -72,7 +73,7 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
       {error && <Notice tone="error">{error}</Notice>}
       {!main.data ? !error && <Loading /> : (
         <>
-          <Answer title={title}>{weak ? `Weakest on ${weak}.${useful.half}` : "Pick another set-up to see its mistakes."}</Answer>
+          <Answer title={title}>{weak ? `Weakest on ${weak}.${useful.half}` : "Pick another set-up to see its mistakes."} {data.tests.find((entry) => entry.id === here.test)?.caution}</Answer>
           <Split>
             <Kinds
               label="Type, with wrong answers" value={kind} onChange={(value) => { setKind(value); setLimit(PAGE); }}
@@ -89,17 +90,17 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
               <Table label="Answers" least={useful.short ? 820 : 960} columns={[{ label: "Message" }, { label: useful.expected, ...useful.width(182, 150) }, { label: column(here.line), ...useful.width(120, 96) }, { label: "Result", ...(useful.short ? { width: 212, narrow: 160 } : { width: 124 }) }, { label: other ? column(other.line) : "", ...useful.width(100, 92) }]}>
                 {rows.slice(0, limit).map(({ answer, index }) => (
                   <Row key={index}>
-                    <MessageCell history={answer.history}>{answer.question}</MessageCell>
-                    <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>
-                    <ReplyCell>{answer.answer}</ReplyCell>
+                    <MessageCell history={answer.history} speaker={answer.speaker}>{answer.question}</MessageCell>
+                    {useful.ruled ? <LongCell quiet>{useful.expectedOf(answer)}</LongCell> : <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>}
+                    <Said>{answer.answer}</Said>
                     <Cell tone={answer.result === "right" ? "right" : "quiet"} tip={answer.reason}>{answer.reason}</Cell>
-                    {rival.data ? <ReplyCell>{rival.data.answers[index]!.answer}</ReplyCell> : <Cell />}
+                    {rival.data ? <Said>{rival.data.answers[index]!.answer}</Said> : <Cell />}
                   </Row>
                 ))}
                 {rows.length === 0 && <NoRow span={5}>None here.</NoRow>}
               </Table>
               {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
-              <Note>{data.rule} {useful.judged && `${useful.scoredBy(main.data.judge)}. `}{data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).join(". ")}. {main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
+              <Note>{data.rule} {useful.judged && `${useful.scoredBy(main.data.judge)}. `}{data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).map((text) => `${text}. `).join("")}{main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
             </section>
           </Split>
         </>

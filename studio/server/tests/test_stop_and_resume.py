@@ -17,7 +17,7 @@ from studio.process import signal_group
 from studio.trainer import Job
 from studio.trainer.local import KILLED, alive
 
-from studio import engine, gpu_job
+from studio import catalogue, engine, gpu_job
 
 
 def gpu_process(studio, pipeline_id: str, step: str = "train") -> int | None:
@@ -76,7 +76,7 @@ def test_a_stop_that_cannot_be_confirmed_says_so_and_blocks_new_spending(studio,
     thread.join(timeout=10)
     assert studio.ledger()[0]["state"] == "unconfirmed"
     with pytest.raises(Refused, match="Could not confirm"):
-        engine.resume(studio.connection, studio.trainer, pipeline_id)
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     os.killpg(process, signal.SIGKILL)
     wait_until(lambda: not alive(process))
     assert engine.stop(studio.connection, studio.trainer, pipeline_id)["gpu_off"]
@@ -90,7 +90,7 @@ def test_a_failed_training_asks_for_the_price_again_and_keeps_earlier_steps(stud
     assert "out of memory" in studio.pipeline(pipeline_id)["reason"]
     written = studio.step(pipeline_id, "write")
     monkeypatch.delenv("STUDIO_FAKE_FAULT")
-    engine.resume(studio.connection, studio.trainer, pipeline_id)
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     assert studio.advance(pipeline_id) == "waiting"
     assert studio.step(pipeline_id, "price")["status"] == "waiting"
     assert studio.step(pipeline_id, "write") == written
@@ -106,7 +106,7 @@ def test_a_failure_after_a_paid_job_does_not_pay_for_it_again(studio, monkeypatc
     paid = studio.ledger()
     assert [entry["step"] for entry in paid] == ["train"]
     monkeypatch.setattr(gpu_job, "_download", original)
-    engine.resume(studio.connection, studio.trainer, pipeline_id)
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     assert studio.advance(pipeline_id) == "done"
     again = studio.ledger()[:1]
     assert again[0]["spent_usd"] == pytest.approx(paid[0]["spent_usd"], abs=1e-6), (
@@ -174,13 +174,21 @@ def test_a_studio_that_dies_while_starting_a_job_knows_no_gpu_can_run(studio, mo
         studio.advance(pipeline_id)
     assert studio.ledger()[0]["state"] == "open"
     monkeypatch.setattr(studio.trainer, "submit", submit)
-    assert studio.advance(pipeline_id) == "failed"
-    assert studio.pipeline(pipeline_id)["reason"] == "The studio closed while the job was starting."
+    assert studio.advance(pipeline_id) == "stopped"
+    assert studio.pipeline(pipeline_id)["reason"] == gpu_job.NEVER_ARRIVED
     assert studio.ledger()[0]["state"] == "settled"
 
 
 def test_a_cancelled_job_never_starts_afterwards(studio):
-    job = Job(id="late", kind="export", gpu="mac", max_seconds=60, download_gb=0.0, spec={})
+    job = Job(
+        id="late",
+        kind="export",
+        gpu="mac",
+        **catalogue.USUAL_MACHINE,
+        max_seconds=60,
+        download_gb=0.0,
+        spec={},
+    )
     assert studio.trainer.cancel(job, None)
     folder = studio.paths.home / "fake-gpu" / "late"
     done = subprocess.run(
@@ -203,15 +211,138 @@ def test_the_reason_is_the_error_of_the_job_and_never_one_of_its_warnings(studio
     assert studio.trainer._error(folder) == "RuntimeError: no space left"
 
 
-def test_a_step_runs_a_bounded_number_of_times(studio, monkeypatch):
+def _resume(studio, pipeline_id: str) -> None:
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
+    if studio.step(pipeline_id, "price")["status"] == "todo":
+        assert studio.advance(pipeline_id) == "waiting"
+        studio.approve_price(pipeline_id)
+
+
+def _pause_to_charge(studio, monkeypatch, pipeline_id: str) -> None:
+    with monkeypatch.context() as low:
+        low.setattr("studio.gpu_job.BATTERY_CHECK_SECONDS", 0)
+        low.setattr(studio.trainer, "interruption", lambda _: "The battery fell to 15%.")
+        assert studio.advance(pipeline_id) == "stopped"
+
+
+def _stop_by_the_person(studio, monkeypatch, pipeline_id: str) -> None:
+    seen = len(events(studio, pipeline_id, "metric"))
+    thread = in_background(studio, pipeline_id)
+    wait_until(lambda: len(events(studio, pipeline_id, "metric")) > seen)
+    assert engine.stop(studio.connection, studio.trainer, pipeline_id)["gpu_off"]
+    thread.join(timeout=10)
+
+
+def _restart_the_mac(studio, monkeypatch, pipeline_id: str) -> None:
+    seen = len(events(studio, pipeline_id, "metric"))
+    thread = in_background(studio, pipeline_id)
+    wait_until(lambda: len(events(studio, pipeline_id, "metric")) > seen)
+    with monkeypatch.context() as off:
+        off.setattr("studio.trainer.local.boot", lambda: "another start of this Mac")
+        thread.join(timeout=10)
+    os.killpg(gpu_process(studio, pipeline_id), signal.SIGKILL)
+    assert "This Mac restarted" in studio.pipeline(pipeline_id)["reason"]
+
+
+def _close_while_it_starts(studio, monkeypatch, pipeline_id: str) -> None:
+    class Died(BaseException):
+        pass
+
+    def die(job):
+        raise Died
+
+    with monkeypatch.context() as closing:
+        closing.setattr(studio.trainer, "submit", die)
+        with pytest.raises(Died):
+            studio.advance(pipeline_id)
+    assert studio.advance(pipeline_id) == "stopped"
+
+
+@pytest.mark.parametrize(
+    "pause", [_pause_to_charge, _stop_by_the_person, _restart_the_mac, _close_while_it_starts]
+)
+def test_five_pauses_and_one_real_failure_leave_the_training_free_to_finish(studio, monkeypatch, pause):
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "60")
+    pipeline_id = studio.to_training()
+    for _ in range(5):
+        pause(studio, monkeypatch, pipeline_id)
+        assert studio.pipeline(pipeline_id)["status"] == "stopped"
+        _resume(studio, pipeline_id)
+    with monkeypatch.context() as broken:
+        broken.setenv("STUDIO_FAKE_FAULT", "crash")
+        assert studio.advance(pipeline_id) == "failed"
+    assert engine._tries(studio.connection, pipeline_id, 1, "train") == (1, 5)
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "2000")
+    _resume(studio, pipeline_id)
+    assert studio.advance(pipeline_id) == "done"
+
+
+def test_a_training_is_resumed_a_bounded_number_of_times(studio, monkeypatch):
+    monkeypatch.setattr(engine, "MAX_RESUMES_PER_STEP", 2)
+    pipeline_id = studio.to_training()
+    for _ in range(2):
+        _close_while_it_starts(studio, monkeypatch, pipeline_id)
+        _resume(studio, pipeline_id)
+    _close_while_it_starts(studio, monkeypatch, pipeline_id)
+    with pytest.raises(Refused, match="resumed 2 times, the most allowed"):
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
+
+
+def test_a_restart_of_the_mac_never_signals_a_program_that_took_the_same_number(studio, monkeypatch):
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "60")
+    pipeline_id = studio.to_training()
+    thread = in_background(studio, pipeline_id)
+    wait_until(lambda: events(studio, pipeline_id, "metric"))
+    process = gpu_process(studio, pipeline_id)
+    job = gpu_job.stored(
+        json.loads(studio.connection.execute("SELECT job FROM steps WHERE name = 'train'").fetchone()[0])[
+            "job"
+        ]
+    )
+    with monkeypatch.context() as off:
+        off.setattr("studio.trainer.local.boot", lambda: "another start of this Mac")
+        assert studio.trainer.cancel(job, f"fake-{process}")
+        assert alive(process)
+    assert engine.stop(studio.connection, studio.trainer, pipeline_id)["gpu_off"]
+    thread.join(timeout=10)
+
+
+def test_a_job_that_gives_up_on_a_low_battery_says_why_and_did_not_fail(studio):
+    job = Job(
+        id="tired",
+        kind="score",
+        gpu="mac",
+        **catalogue.USUAL_MACHINE,
+        max_seconds=60,
+        download_gb=0.0,
+        spec={},
+    )
+    folder = studio.trainer.folder(job)
+    folder.mkdir(parents=True)
+    (folder / "output.txt").write_text("")
+    (folder / "job.json").write_text(json.dumps({"spec": {}, "max_seconds": 60}))
+    code = (
+        "from studio.errors import Stopped; from studio.trainer.answering import run\n"
+        "def work(*_, **__): raise Stopped('The battery stayed too low.')\n"
+        "run(work)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(folder)], capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 0, done.stderr
+    update = studio.trainer.poll(job, "fake-999999", 0)
+    assert (update.state, update.reason) == ("cancelled", "The battery stayed too low.")
+
+
+def test_a_step_that_keeps_failing_is_not_tried_for_ever(studio, monkeypatch):
     pipeline_id = studio.to_training()
     monkeypatch.setattr(gpu_job, "_download", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
     for _ in range(2):
         assert studio.advance(pipeline_id) == "failed"
-        engine.resume(studio.connection, studio.trainer, pipeline_id)
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     assert studio.advance(pipeline_id) == "failed"
-    with pytest.raises(Refused, match="already ran 3 times"):
-        engine.resume(studio.connection, studio.trainer, pipeline_id)
+    with pytest.raises(Refused, match="failed 3 times"):
+        engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
 
 
 def test_only_one_process_runs_steps(studio):
@@ -250,7 +381,7 @@ def test_a_low_battery_stops_the_job_and_the_run_can_resume(studio, monkeypatch)
     wait_until(lambda: not alive(gpu_process(studio, pipeline_id)))
     assert "15%" in studio.step(pipeline_id, "train")["error"]
     monkeypatch.setattr(studio.trainer, "interruption", lambda _: "")
-    engine.resume(studio.connection, studio.trainer, pipeline_id)
+    engine.resume(studio.connection, studio.paths, studio.trainer, pipeline_id)
     assert studio.pipeline(pipeline_id)["status"] == "running"
 
 

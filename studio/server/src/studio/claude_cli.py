@@ -14,8 +14,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from studio.config import PREVIEW_OFF, previewing
 from studio.db import dumps
-from studio.errors import StepFailed, Stopped
+from studio.errors import Refused, StepFailed, Stopped
 from studio.limits import CLAUDE_MAX_TURNS, CLAUDE_STATUS_SECONDS
 from studio.process import signal_group
 
@@ -117,6 +118,8 @@ def ask(
     should_stop: Callable[[], bool],
 ) -> Reply:
     """One bounded call. An interrupted call is charged at its ceiling, because its real cost is unknown."""
+    if previewing():
+        raise Refused(PREVIEW_OFF)
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="studio-claude-") as empty:
         process = subprocess.Popen(
@@ -176,6 +179,8 @@ def _read(process, started, max_seconds, max_usd, should_stop, model) -> tuple[d
 
 def account(config_dir: str) -> dict:
     """Read live for display. The caller must not store it."""
+    if previewing():
+        return {"signed_in": False, "email": "", "plan": "", "error": PREVIEW_OFF}
     try:
         done = subprocess.run(
             [binary(), "auth", "status", "--json"],

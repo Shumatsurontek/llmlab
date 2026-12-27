@@ -8,21 +8,29 @@ from typing import Literal, Protocol
 
 State = Literal["starting", "running", "succeeded", "failed", "cancelled"]
 FINAL_STATES = ("succeeded", "failed", "cancelled")
-Kind = Literal["train", "export", "score", "inside"]
+Kind = Literal["train", "export", "score", "inside", "activations", "benchmark", "swarm", "original"]
 
 
 @dataclass(frozen=True, kw_only=True)
 class Job:
-    """`download_gb` is what its files weigh when bringing them here is paid.
+    """`region`, `cores` and `memory_gb` only matter to a rented machine.
+    `download_gb` is what its files weigh when bringing them here is paid.
     `spec` is plain JSON. train: the model, settings, train, validation, probes, total_steps.
     export: the model, method, adapter, base_gguf, tools.
+    original: the model, base_gguf, tools.
     score: base_gguf, trained_gguf, server, variants, sampling.
     inside: the model, method, adapter, system, rows, shown, done.
+    activations: the model, method, adapter, system, messages.
+    benchmark: server, parts, tasks, subjects.
+    swarm: server, system, subject, seats, rounds, times, order, seeds, sampling.
     """
 
     id: str
     kind: Kind
     gpu: str
+    region: str
+    cores: int
+    memory_gb: int
     max_seconds: int
     download_gb: float
     spec: dict
@@ -30,7 +38,11 @@ class Job:
 
 @dataclass(frozen=True, kw_only=True)
 class Update:
-    """`billed_seconds` counts from the moment the machine is ours. Events: metric, sample, log, phase."""
+    """`billed_seconds` counts from the moment the machine is ours, up to its end when that is known.
+    `more` says that other events are waiting, and `warning` what the person must know about the machine.
+    `estimated` says that the machine's owner can't tell whether that time is paid.
+    `reason` says what ended a cancelled job when no person did.
+    Events: metric, sample, log, phase."""
 
     state: State
     cursor: int
@@ -38,6 +50,21 @@ class Update:
     billed_seconds: float
     result: dict | None
     error: str
+    more: bool = False
+    warning: str = ""
+    estimated: bool = False
+    reason: str = ""
+
+
+@dataclass(frozen=True, kw_only=True)
+class Ended:
+    """A machine that is confirmed to be gone, and the seconds it was ours when that is known."""
+
+    seconds: float | None
+
+
+class AnswerLost(Exception):
+    """The job was sent, and whether it arrived is unknown."""
 
 
 class ConnectionLost(Exception):
@@ -59,12 +86,18 @@ class Trainer(Protocol):
         """Why a running job must stop now, or an empty text."""
         ...
 
-    def submit(self, job: Job) -> str: ...
+    def submit(self, job: Job) -> str:
+        """Sends the job once. It ends in time even if this Mac is off."""
+        ...
+
+    def find(self, job: Job) -> str | None:
+        """The name of a job that was sent and whose answer was lost, or nothing when it never arrived."""
+        ...
 
     def poll(self, job: Job, call_id: str, cursor: int) -> Update: ...
 
-    def cancel(self, job: Job, call_id: str | None) -> bool:
-        """True only when the machine is confirmed to be gone."""
+    def cancel(self, job: Job, call_id: str | None) -> Ended | None:
+        """Nothing when the machine isn't confirmed to be gone."""
         ...
 
     def download(self, job: Job, call_id: str, name: str, target: Path) -> None: ...

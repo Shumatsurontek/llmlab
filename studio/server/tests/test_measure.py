@@ -51,7 +51,7 @@ def test_claude_reads_no_test_question_and_no_expected_answer(studio, monkeypatc
     for test in load_project(studio.paths.projects, "emoji").tests:
         for row in test.rows:
             assert json.dumps(row["prompt"], ensure_ascii=False)[1:-1] not in text
-    assert "score_by_category" in text
+    assert "score_by_category" not in text
 
 
 def test_the_comparison_names_the_best_baseline_with_and_without_thinking(studio):
@@ -110,7 +110,7 @@ def test_two_versions_are_compared_only_on_the_same_test(studio):
 def test_a_proposal_names_what_was_corrected_after_it_was_written(studio):
     pipeline_id = studio.to_training()
     studio.advance(pipeline_id)
-    assert library.corrections(studio.connection, studio.paths, pipeline_id, 1) == []
+    assert library.corrections(studio.connection, studio.paths, studio.project, pipeline_id, 1) == []
     outputs = studio.step(pipeline_id, "compare", loop=1)["outputs"]
     main = next(test for test in outputs["tests"] if test["id"] == outputs["main_test"])
     main["versus"]["certain"] = not main["versus"]["certain"]
@@ -120,9 +120,9 @@ def test_a_proposal_names_what_was_corrected_after_it_was_written(studio):
             "UPDATE steps SET outputs = ? WHERE pipeline_id = ? AND name = 'compare'",
             (json.dumps(outputs), pipeline_id),
         )
-    found = library.corrections(studio.connection, studio.paths, pipeline_id, 1)
+    found = library.corrections(studio.connection, studio.paths, studio.project, pipeline_id, 1)
     assert len(found) == 2
-    assert "It said 1%" in found[0]
+    assert "They said 1%" in found[0]
     assert "the best prompt" in found[1]
 
 
@@ -145,5 +145,7 @@ def test_claude_reads_scores_as_percentages_and_the_same_verdict_as_the_page(stu
 
 
 def test_a_small_fall_on_the_general_check_is_not_called_real():
-    assert measure.apart(0.825, 0.83, 200) == {"gain": -0.005, "certain": False}
+    level = measure.apart(0.825, 0.83, 200)
+    assert (level["gain"], level["certain"]) == (-0.005, False)
+    assert level["low"] < level["gain"] < level["high"]
     assert measure.apart(0.60, 0.83, 200)["certain"] is True

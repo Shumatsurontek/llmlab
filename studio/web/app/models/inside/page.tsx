@@ -4,10 +4,10 @@ import { Check, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { colourOf, KindsKey, labelOf, type Spot, Stack } from "@/components/depth";
-import { Answer, Button, ButtonLink, Cell, Emojis, Empty, Fold, Loading, More, Notice, Picker, Row, Section, Switch, Table } from "@/components/kit";
-import { ModelPlaces } from "@/components/model-places";
+import { Answer, Button, ButtonLink, Cell, Emojis, Empty, Fold, Loading, MessageCell, More, Notice, Picker, Row, Section, Switch, Table } from "@/components/kit";
+import { InsideViews, ModelPlaces } from "@/components/model-places";
 import { Page } from "@/components/page";
-import { Writes } from "@/components/writes";
+import { LooksBack } from "@/components/writes";
 import { messageOf, post } from "@/lib/api";
 import { hasWords } from "@/lib/emoji";
 import { minutes, upper } from "@/lib/format";
@@ -39,7 +39,7 @@ function Answers({ found, spot, place }: { found: Measured; spot: Spot; place: I
     <Table label="Real answers" answers least={760} columns={[{ label: "Message kept aside" }, { label: "Original", width: "24%" }, { label: labelOf(spot, found.blocks.kinds.length), width: "21%", now: true }, { label: `Version ${found.version}`, width: "19%" }]}>
       {found.shown.map((message, index) => (
         <Row key={message.question}>
-          <Cell tip={message.question}><Emojis text={message.question} /></Cell>
+          <MessageCell history={message.history} speaker={message.speaker}>{message.question}</MessageCell>
           {[before, place, after].map((column, side) => <Cell key={side} now={side === 1} tip={column.answers[index]!.text}><Said answer={column.answers[index]!} /></Cell>)}
         </Row>
       ))}
@@ -59,7 +59,7 @@ function Result({ found }: { found: Measured }) {
   const jump = (blocks: number, text: string) => <button type="button" className="set" aria-pressed={spot.blocks === blocks} onClick={() => setSpot({ side: "first", blocks })}>{text}</button>;
   return (
     <>
-      <Answer title={title}>{proof && <>{proof.lead}{jump(0, "the original")}{proof.before}{jump(total, `version ${found.version}`)}{proof.after}{proof.rest}</>}</Answer>
+      <Answer title={title} action={<InsideViews open="blocks" version={found.version} />}>{proof && <>{proof.lead}{jump(0, "the original")}{proof.before}{jump(total, `version ${found.version}`)}{proof.after}{proof.rest}</>}</Answer>
       <section className="depth" aria-label="Which blocks keep their training">
         <div className="depth-bar">
           <span className="quiet">Keep the training in</span>
@@ -82,7 +82,7 @@ function Result({ found }: { found: Measured }) {
         </div>
       </section>
       <Section title=""><Answers found={found} spot={spot} place={place} /></Section>
-      <Writes shown={found.shown} blocks={found.blocks} />
+      <LooksBack shown={found.shown} blocks={found.blocks} />
       <Fold title="What this shows, and what it doesn't"><div className="limits">{limitsOf(found).map((line) => <p key={line}>{line}</p>)}</div></Fold>
     </>
   );
@@ -121,12 +121,12 @@ function Before({ found, version, reload }: { found: Inside; version: Version; r
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
-      <Answer title={title} action={action}>{text}</Answer>
+      <Answer title={title} action={<>{action}<InsideViews open="blocks" version={found.version} /></>}>{text}</Answer>
       {share !== null && <div className="track" role="progressbar" aria-label="Measured" aria-valuenow={share} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${share}%` }} /></div>}
       {blocks && (
         <>
           <section className="depth" data-before="true" aria-label="The blocks of the model"><div><Stack blocks={blocks} /><div className="under"><KindsKey blocks={blocks} title={`${found.model}, ${blocks.kinds.length} blocks. Each looks back at`} /></div></div></section>
-          <Writes key={String(found.shown.length > 0)} shown={found.shown} blocks={blocks} />
+          <LooksBack shown={found.shown} blocks={blocks} />
         </>
       )}
     </>
@@ -156,7 +156,7 @@ function FromQuery() {
   const project = useStudio().project?.id;
   const { data, error } = useLoaded<{ models: Version[] }>(project ? `/projects/${project}/models` : "");
   if (!data) return <Page title="Models">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</Page>;
-  const first = data.models.find((entry) => entry.on_this_mac) ?? data.models[0];
+  const first = data.models.find((entry) => entry.weights_here) ?? data.models[0];
   if (!first) return <Page title="Models"><Empty title="No model yet" action={<ButtonLink kind="main" href="/training/">Go to training</ButtonLink>}>Once you train a version, you can see here what the training changed inside it.</Empty></Page>;
   return <Looked versions={data.models} version={data.models.find((entry) => entry.version === asked) ?? first} />;
 }

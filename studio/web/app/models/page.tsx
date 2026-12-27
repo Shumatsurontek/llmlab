@@ -3,15 +3,16 @@
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { Chat } from "@/components/chat";
-import { Answer, Bar, Button, ButtonLink, Cell, Confirm, Empty, Facts, Fold, Loading, Note, Notice, OutLink, PickCell, Picker, Row, Table } from "@/components/kit";
+import { Answer, Bar, Button, ButtonLink, Cell, CodeBlock, Confirm, CopyButton, Empty, Facts, Fold, Loading, More, Note, Notice, OutLink, PickCell, Picker, Row, Table } from "@/components/kit";
 import { LossChart, markOf } from "@/components/loss-chart";
 import { ModelPlaces } from "@/components/model-places";
 import { Page } from "@/components/page";
 import { Thumb } from "@/components/painting";
 import { messageOf, post, remove } from "@/lib/api";
 import { type Curve, curveOf, loadMetrics } from "@/lib/curves";
-import { count, date, day, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingValue, shortModel, size, usd } from "@/lib/format";
+import { count, date, day, errorOf, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingOf, size, usd } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
+import { useCase } from "@/lib/use-case";
 import type { Benchmark, Scoring, Settings, Version } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 
@@ -41,7 +42,7 @@ function Curves({ versions }: { versions: Version[] }) {
       series={versions.map((version, index) => ({ name: nameOf(version), own: index === 0, curve: found[version.train_job] ?? EMPTY }))}
       total={Math.max(...versions.map((version) => version.steps))} free
       mark={versions.length === 1 ? markOf(found[first.train_job] ?? EMPTY, first.kept_step) : undefined}
-      label={versions.map((version) => `${nameOf(version)}: validation loss ${version.validation_loss.toFixed(2)} at step ${version.kept_step}`).join(". ") + "."}
+      label={versions.map((version) => `${nameOf(version)}: validation loss ${errorOf(version.validation_loss)} at step ${version.kept_step}`).join(". ") + "."}
     />
   );
 }
@@ -52,8 +53,9 @@ function Trained({ version, rival, versions, onRival }: { version: Version; riva
   const lines: [string, (entry: Version) => string][] = [
     ["Examples", (entry) => `${count(entry.data.train)}, and ${count(entry.data.validation)} kept aside`],
     ["Approved by a person", (entry) => (entry.data.approved_by_person === 0 ? "None, checked automatically" : count(entry.data.approved_by_person))],
-    ["Validation loss", (entry) => `${entry.validation_loss.toFixed(2)} at step ${count(entry.kept_step)}`],
-    ...settings.map((key): [string, (entry: Version) => string] => [SETTING_LABELS[key], (entry) => settingValue(entry.settings[key])]),
+    ["How it ended", (entry) => entry.ending],
+    ["Validation loss", (entry) => `${errorOf(entry.validation_loss)} at step ${count(entry.kept_step)}`],
+    ...settings.map((key): [string, (entry: Version) => string] => [SETTING_LABELS[key], (entry) => settingOf(key, entry.settings[key])]),
     ["System prompt in the file", (entry) => (entry.on_this_mac ? entry.prompt_in_file ?? "None" : "–")],
     ["Machine", costOf], ["Claude", (entry) => (entry.claude_usd > 0 ? `${usd(entry.claude_usd)} of your plan` : "Not used")],
   ];
@@ -74,6 +76,11 @@ function Trained({ version, rival, versions, onRival }: { version: Version; riva
   );
 }
 
+function LlamaCpp({ path }: { path: string }) {
+  const command = `llama-cli -m "${path}" --jinja --temp 0.1 --top-k 50 --repeat-penalty 1.0`;
+  return <Fold title="Use it with llama.cpp"><Bar><CopyButton text={command} /></Bar><CodeBlock>{command}</CodeBlock></Fold>;
+}
+
 function Versions({ versions, asked, benchmark, reload }: { asked: number; versions: Version[]; benchmark: Benchmark | null; reload: () => Promise<void> }) {
   const [chosen, setChosen] = useState(asked);
   useEffect(() => setChosen(asked), [asked]);
@@ -86,14 +93,11 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
   const test = benchmark?.main_test ?? "";
   const metric = benchmark?.main_metric ?? "";
   const testName = benchmark?.tests.find((entry) => entry.id === test)?.name ?? "";
-  const originalsOf = (model: string) => {
-    const own = benchmark?.lines.filter((line) => line.model === model && line.kind !== "trained" && line.kind !== "reference") ?? [];
-    const score = (line: Benchmark["lines"][number]) => line.tests[test]?.metrics[metric] ?? -1;
-    const [best] = own.toSorted((a, b) => score(b) - score(a));
-    const prompt = own.find((line) => line.kind === "prompt");
-    return [{ model, line: prompt, note: "the original, prompt only" }, ...(best && best !== prompt ? [{ model, line: best, note: "the original, best prompt" }] : [])];
-  };
-  const originals = [...new Set(versions.map((entry) => entry.model))].flatMap(originalsOf);
+  const { only } = useCase();
+  const [all, setAll] = useState(false);
+  const scoreOf = (entry: Version) => lineOf(entry)?.tests[test]?.metrics[metric];
+  const useful = versions.filter((entry) => entry === version || entry.on_this_mac || entry.state === "scoring" || scoreOf(entry) !== undefined);
+  const fileless = versions.length - useful.length;
   const erase = async () => {
     setError("");
     try {
@@ -132,7 +136,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
     <Page title="Models" tabs={<ModelPlaces open="try" version={version.version} />} actions={actions}>
       {error && <Notice tone="error">{error}</Notice>}
       <Answer title={version.on_this_mac ? `${nameOf(version)} is ready on this Mac` : `The file of ${lower(nameOf(version))} is not on this Mac`}>
-        {version.on_this_mac ? `One GGUF file of ${size(version.bytes ?? 0)}. It works offline.${version.prompt_in_file ? " It carries its system prompt, so it also answers as trained in other apps that use the chat template of the file." : ""}` : "Its scores, answers and settings are kept. Train again to get a file."}
+        {version.lost && `${version.lost.fell} Use it only ${only}. `}{version.on_this_mac ? `One GGUF file of ${size(version.bytes ?? 0)}. It works offline.${version.prompt_in_file ? " It carries its system prompt, so it also answers as trained in other apps that use the chat template of the file." : ""}` : "Its scores, answers and settings are kept. Train again to get a file."}
       </Answer>
       {version.file_problem && <Notice tone="error">The file of {lower(nameOf(version))} is damaged: {version.file_problem}. Its scores and answers are kept.</Notice>}
       {version.on_this_mac && !version.prompt_in_file && !version.file_problem && (
@@ -145,8 +149,8 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
         </Notice>
       )}
       <Table label="Models" pick tall top least={760} columns={[{ label: "Model" }, { label: testName || "Score", width: 120, end: true }, { label: "Step kept", width: 150, end: true }, { label: "Training time", width: 132, end: true }, { label: "File", width: 88, end: true }, { label: "Made", width: 88, end: true }]}>
-        {versions.map((entry) => {
-          const score = lineOf(entry)?.tests[test]?.metrics[metric];
+        {(all ? versions : useful).map((entry) => {
+          const score = scoreOf(entry);
           return (
             <Row key={entry.version} selected={entry === version}>
               <PickCell strong={entry === version} note={`${METHOD_NAMES[entry.settings.method]}, ${plural(entry.data.train, "example")}`} onPick={() => { setChosen(entry.version); setBeside(""); }}><Thumb version={{ ...entry }} />{nameOf(entry)}</PickCell>
@@ -158,19 +162,11 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
             </Row>
           );
         })}
-        {originals.map(({ model, line, note }) => {
-          const score = line?.tests[test]?.metrics[metric];
-          return (
-            <Row key={`${model} ${note}`} aside>
-              <PickCell note={note}>{shortModel(model)}</PickCell>
-              <Cell end num tone="quiet" tip={line ? `${testName}, ${lower(line.label)}` : testName} always={score !== undefined}>{score === undefined ? "–" : percent(score)}</Cell>
-              <Cell end tone="quiet">–</Cell><Cell end tone="quiet">–</Cell><Cell end num tone="quiet">{line?.bytes ? size(line.bytes) : "–"}</Cell><Cell end tone="quiet">–</Cell>
-            </Row>
-          );
-        })}
       </Table>
+      {fileless > 0 && <More aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide the versions without a file" : `Show ${plural(fileless, "version")} without a file`}</More>}
       {version.on_this_mac && !version.file_problem && <Chat key={`chat ${version.train_job}`} id={version.pipeline_id} loop={version.loop} name={nameOf(version)} best={lineOf(version)?.verdicts[test]?.best} note={timesOf(version)} />}
       <Trained key={`trained ${version.train_job} ${beside}`} version={version} rival={rival} versions={versions} onRival={setBeside} />
+      {version.path && !version.file_problem && <LlamaCpp path={version.path} />}
     </Page>
   );
 }

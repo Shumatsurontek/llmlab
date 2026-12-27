@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import pytest
-from studio.errors import StepFailed
+from studio.errors import Stopped
 from studio.power import Gate, cannot_go_on, cannot_start
 
 
@@ -67,5 +67,5 @@ def test_scoring_gives_up_after_its_longest_pause(monkeypatch):
     monkeypatch.setattr("studio.power.REST_MAX_SECONDS", 0)
     gate = Gate(lambda *_, **__: None, lambda: power("AC Power", 5))
     for _ in range(2):
-        with pytest.raises(StepFailed, match="Plug the Mac in"):
+        with pytest.raises(Stopped, match="Plug the Mac in"):
             gate.wait()

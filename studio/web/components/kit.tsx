@@ -1,5 +1,6 @@
 "use client";
 
+import type { Speaker } from "@/lib/types";
 import Link from "next/link";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { AlertDialog, Slot } from "radix-ui";
@@ -37,7 +38,8 @@ export const Note = ({ reading, children }: Children & { reading?: boolean }) =>
 export const Notes = ({ items }: { items: string[] }) => <div className="notes">{items.map((item) => <Note key={item}>{item}</Note>)}</div>;
 export const Aside = ({ children }: Children) => <span className="side-note">{children}</span>;
 export const Paragraph = ({ children }: Children) => <p className="text-block">{children}</p>;
-export const Refusal = ({ children }: Children) => <p className="refusal" role="alert">{children}</p>;
+/** `calm` says something is off on purpose: nothing went wrong. */
+export const Refusal = ({ calm, children }: Children & { calm?: boolean }) => (calm ? <p className="refusal" data-calm="true" role="note">{children}</p> : <p className="refusal" role="alert">{children}</p>);
 export const Code = ({ children }: Children) => <code className="code">{children}</code>;
 export const CodeBlock = ({ children }: Children) => <pre className="code-block" tabIndex={0}>{children}</pre>;
 export const Key = ({ children }: Children) => <kbd className="key">{children}</kbd>;
@@ -57,7 +59,17 @@ export const More = ({ children, ...props }: Omit<React.ComponentProps<"button">
 export function OutLink({ href, children }: Children & { href: string }) {
   return href.startsWith("http") ? <a className="link" href={href} target="_blank" rel="noreferrer">{children} ↗</a> : <Link className="link" href={href}>{children}</Link>;
 }
-export const TextButton = ({ children, onClick }: Children & { onClick: () => void }) => <button type="button" className="link" onClick={onClick}>{children}</button>;
+export const TextButton = ({ children, ...props }: Omit<React.ComponentProps<"button">, "className">) => <button type="button" className="link" {...props}>{children}</button>;
+const COPIED_MS = 1500;
+export function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), COPIED_MS);
+  };
+  return <TextButton onClick={() => void copy()}>{copied ? "Copied" : "Copy"}</TextButton>;
+}
 
 export function Notice({ tone, children, action }: Children & { tone: "error" | "waits" | "quiet"; action?: React.ReactNode }) {
   return <div className="notice" data-tone={tone} role={tone === "error" ? "alert" : "status"}><p>{children}</p>{action}</div>;
@@ -95,6 +107,9 @@ function arrows(event: React.KeyboardEvent<HTMLElement>, items: string, choose: 
 
 export type Option = { value: string; label: string };
 type Chooser = { label: string; value: string; options: Option[]; onChange: (value: string) => void };
+
+/** What each word of a page means, one under the other. */
+export const Defined = ({ items }: { items: [string, string][] }) => <dl className="defined">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 
 export function Tabs({ label, value, options, onChange }: Chooser) {
   return (
@@ -174,6 +189,8 @@ export const Settings = ({ children }: Children) => <div className="settings">{c
 type Input = Omit<React.ComponentProps<"input">, "className">;
 export const Field = ({ label, ...props }: Input & { label: string }) => <label className="labelled">{label}<input className="field" {...props} /></label>;
 export const Area = ({ label, ...props }: Omit<React.ComponentProps<"textarea">, "className"> & { label: string }) => <label className="labelled">{label}<textarea className="field" {...props} /></label>;
+/** A field as high as its text, for a call in JSON. */
+export const LongField = (props: Omit<React.ComponentProps<"textarea">, "className" | "rows"> & { "aria-label": string }) => <textarea className="field long" rows={1} {...props} />;
 export const PlainField = (props: Input & { "aria-label": string }) => <input className="field" {...props} />;
 export const Search = (props: Input & { "aria-label": string }) => <input className="field search" type="search" {...props} />;
 
@@ -193,12 +210,12 @@ function TableBox({ label, top, children }: Children & { label: string; top?: bo
 
 /** `width` in pixels, or any CSS width. One column has none and takes the rest. `least` is the smallest readable table. */
 export type Column = { label: React.ReactNode; name?: string; width?: number | string; narrow?: number; end?: boolean; now?: boolean };
-export function Table({ label, columns, pick, tall, top, talk, answers, least = 720, children }: Children & {
-  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; answers?: boolean; least?: number;
+export function Table({ label, columns, pick, tall, top, talk, answers, trial, look, least = 720, children }: Children & {
+  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; answers?: boolean; trial?: boolean; look?: "checks" | "score" | "checks who" | "past" | "saved" | "ways" | "scores"; least?: number;
 }) {
   return (
     <TableBox label={label} top={top}>
-      <table className={["table", pick && "pick", answers && "answers"].filter(Boolean).join(" ")} data-tall={tall} data-talk={talk} aria-label={label} style={{ "--table-least": `${least}px` } as React.CSSProperties} onKeyDown={pick ? (event) => arrows(event, "td:first-child :is(button, a)", false) : undefined}>
+      <table className={["table", pick && "pick", answers && "answers", trial && "try", look].filter(Boolean).join(" ")} data-tall={tall} data-talk={talk} aria-label={label} style={{ "--table-least": `${least}px` } as React.CSSProperties} onKeyDown={pick ? (event) => arrows(event, "td:first-child :is(button, a)", false) : undefined}>
         <colgroup>{columns.map((column, index) => <col key={index} data-fits={column.narrow !== undefined} style={column.narrow === undefined ? { width: column.width } : ({ "--wide": `${column.width}px`, "--narrow": `${column.narrow}px` } as React.CSSProperties)} />)}</colgroup>
         <thead><tr>{columns.map((column, index) => <th key={index} scope="col" className={column.end ? "end" : column.now ? "now" : undefined}>{column.name ? <><span className="sr-only">{column.name}</span><span aria-hidden="true">{column.label}</span></> : column.label}</th>)}</tr></thead>
         <tbody>{children}</tbody>
@@ -206,8 +223,8 @@ export function Table({ label, columns, pick, tall, top, talk, answers, least = 
     </TableBox>
   );
 }
-export const Row = ({ selected, total, aside, onPoint, children }: Children & { selected?: boolean; total?: boolean; aside?: boolean; onPoint?: () => void }) => (
-  <tr aria-selected={selected} data-total={total} data-aside={aside} onPointerDown={onPoint}>{children}</tr>
+export const Row = ({ selected, total, aside, open, onPoint, children }: Children & { selected?: boolean; total?: boolean; aside?: boolean; open?: boolean; onPoint?: () => void }) => (
+  <tr aria-selected={selected} data-total={total} data-aside={aside} data-open={open || undefined} onPointerDown={onPoint}>{children}</tr>
 );
 /** `tip` shows the whole text when the cell cuts it. `onPick` repeats the choice of the first cell, for a cell whose content covers it. */
 export function Cell({ end, num, now, tone, strong, wrap, tip, always, span, onPick, children }: Children & {
@@ -236,6 +253,10 @@ export function RadioCell({ group, value, checked, disabled, note, onPick, child
   );
 }
 
+export function BoxCell({ checked, disabled, note, onChange, children }: Children & { checked: boolean; disabled?: boolean; note?: string; onChange?: (on: boolean) => void }) {
+  return <td><label><input type="checkbox" className="box" checked={checked} disabled={disabled} onChange={(event) => onChange?.(event.target.checked)} />{children}{note && <span className="quiet">{note}</span>}</label></td>;
+}
+
 export const Emojis = ({ text }: { text: string }) => pieces(text).map((piece, index) => <Fragment key={index}>{piece.dark ? <span className="dark-emoji">{piece.text}</span> : piece.text}</Fragment>);
 
 /** An answer in emoji, or in quiet text as soon as it holds a word. Other use cases answer in words. */
@@ -247,13 +268,30 @@ export function Reply({ children }: { children: string }) {
 export const BubbleCell = ({ children }: { children: string }) => <Cell tip={children}><span className="bubble"><Emojis text={children} /></span></Cell>;
 export const Turning = () => <span className="mark-turn" aria-hidden />;
 export const ReplyCell = ({ children }: { children: string }) => <Cell tip={children}><Reply>{children}</Reply></Cell>;
+/** The start of a long text, on a few lines. The whole of it comes on hover. */
+export const LongCell = ({ quiet, children }: { quiet?: boolean; children: string }) => <Cell tone={quiet ? "quiet" : undefined} wrap tip={children}><div className="clamped">{children}</div></Cell>;
 export type Turn = { role: string; content: string };
-export function MessageCell({ history = [], children }: { history?: Turn[]; children: string }) {
+/** The last message, after the earlier ones in grey. A result says so, because no person wrote it. */
+export function MessageCell({ history = [], speaker, children }: { history?: Turn[]; speaker?: Speaker; children: string }) {
   const before = history.map((turn) => turn.content).join(" ");
   return (
     <Cell tip={[...history.map((turn) => turn.content), children].join("\n")}>
-      <div className="message">{before && <span className="quiet"><Emojis text={before} /></span>}<span><Emojis text={children} /></span></div>
+      <div className="message">{before && <span className="quiet"><Emojis text={before} /></span>}<span>{speaker === "tool" && <span className="quiet">Result </span>}<Emojis text={children} /></span></div>
     </Cell>
+  );
+}
+
+/** Two scores on one line, each as a dot on its 95% range. */
+export function Pair({ label, scores }: { label: string; scores: { value: number; low: number; high: number; own: boolean }[] }) {
+  const at = (share: number) => `${(share * 100).toFixed(1)}%`;
+  return (
+    <div className="plot" data-tight="true" role="img" aria-label={label} data-tip={label} data-tip-always>
+      {scores.map(({ value, low, high, own }) => (
+        <Fragment key={String(own)}>
+          <i data-own={own} style={{ left: `min(${at(low)}, ${at(value)} - 7px)`, right: `min(${at(1 - high)}, ${at(1 - value)} - 7px)` }} /><b data-own={own} style={{ left: at(value) }} />
+        </Fragment>
+      ))}
+    </div>
   );
 }
 
@@ -295,6 +333,18 @@ export function Fold({ title, open, children }: Children & { title: string; open
     </details>
   );
 }
+
+/** Groups of settings: one line each, with the value in words, and the settings themselves when it opens. */
+export const Groups = ({ children }: Children) => <div className="groups">{children}</div>;
+export function Group({ title, value, changed, children }: Children & { title: string; value: string; changed: boolean }) {
+  return (
+    <details className="group" data-changed={changed}>
+      <summary><span>{title}</span><span>{value}</span><ChevronRight size={14} aria-hidden /></summary>
+      <div className="group-body">{children}</div>
+    </details>
+  );
+}
+export const PlainButton = ({ children, ...props }: Omit<React.ComponentProps<"button">, "className">) => <button type="button" className="plain" {...props}>{children}</button>;
 
 export function Confirm({ title, children, action, keep, danger, trigger, onConfirm }: Children & {
   title: string; action: string; keep: string; danger?: boolean; trigger: React.ReactNode; onConfirm: () => void;

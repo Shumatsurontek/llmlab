@@ -2,6 +2,7 @@
 
 import json
 import threading
+from dataclasses import replace
 
 import pytest
 from conftest import wait_until
@@ -10,7 +11,7 @@ from studio.api import create_app
 from studio.errors import Refused
 from studio.memory import available_gb
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE
-from studio_gpu.inside import FIRST, LAST, kept, order, points
+from studio_gpu.inside import FIRST, LAST, kept, order, points, together
 
 from studio import engine, forms, inside, ledger, measure
 from studio.projects import load_project
@@ -50,6 +51,35 @@ def test_the_line_covers_every_block_from_both_sides_and_a_stop_leaves_it_even()
     assert sorted(order(24)) == list(range(1, 24))
     assert order(24)[:5] == [16, 8, 4, 12, 20]
     assert kept(FIRST, 2, 5) == {0, 1} and kept(LAST, 2, 5) == {3, 4} and kept(LAST, 0, 5) == set()
+
+
+def test_prompts_read_in_groups_are_each_read_once_with_others_of_close_length():
+    lengths = [900, 40, 500, 45, 910, 505, 42]
+    groups = together(lengths, 3)
+    assert groups == [[1, 6, 3], [2, 5, 0], [4]]
+    assert together(lengths, 7) == [[0, 1, 2, 3, 4, 5, 6]], "short messages keep the order they had"
+
+
+def test_long_conversations_are_measured_on_a_few_answers_spread_over_all_of_them(
+    studio, trained, monkeypatch
+):
+    monkeypatch.setattr(inside, "INSIDE_LONG_MESSAGES", 3)
+    long = replace(studio.project, most_tokens=1024)
+    rows, everyone = inside._messages(studio.paths, long, trained, 1)
+    whole, _ = inside._messages(studio.paths, studio.project, trained, 1)
+    assert everyone == len(whole) > len(rows) == inside.INSIDE_LONG_MESSAGES
+    assert rows == [whole[index * everyone // len(rows)] for index in range(len(rows))]
+    quick = inside.estimate(studio.connection, studio.project, "LiquidAI/LFM3-1.7B", 30)
+    slow = inside.estimate(studio.connection, long, "LiquidAI/LFM3-1.7B", 30)
+    assert slow["seconds"] > quick["seconds"] and slow["memory_gb"] > quick["memory_gb"]
+    ask(studio, trained, long)
+    inside.work_one(studio.connection, studio.paths, studio.trainer, long, (trained, 1, studio.project.id))
+    found = look(studio, trained, long)
+    assert (found["status"], found["messages"], found["of_messages"]) == ("done", len(rows), everyone)
+    other = replace(long, id="another")
+    assert not inside.estimate(studio.connection, other, "LiquidAI/LFM3-1.7B", 30)["measured"], (
+        "conversations of another use case say nothing about how long these take"
+    )
 
 
 def test_nothing_is_measured_until_the_person_asks(studio, trained):
