@@ -7,6 +7,7 @@ const PATHS = {
   answers: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z" />,
   benchmark: <path d="M5 20v-6M12 20V5M19 20v-9" />,
   models: <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
+  agents: <><path d="M15 13a6 6 0 0 1-8.600 5.300L3 19.300l1-3.200A6 6 0 1 1 15 13z" /><path d="M12 5.500A6 6 0 0 1 20 14l1 3-3-.8" /></>,
   settings: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
   new: <path d="M12 5v14M5 12h14" />,
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
@@ -17,6 +18,7 @@ const PATHS = {
   cross: <path d="M6 6l12 12M18 6 6 18" />,
   file: <path d="M6 3h8l4 4v14H6zM14 3v4h4" />,
   right: <path d="m9 6 6 6-6 6" />,
+  left: <path d="m14 6-6 6 6 6" />,
   out: <path d="M7 17 17 7M8 7h9v9" />,
   wide: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
 };

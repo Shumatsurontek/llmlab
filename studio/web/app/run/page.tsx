@@ -6,12 +6,14 @@ import { Check, Minus, Pause, Square, X } from "lucide-react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Button, ButtonLink, Confirm, Loading, Notice, Switch } from "@/components/kit";
 import { Page, RunFrameContext } from "@/components/page";
+import { SideBySidePage, type SidePart } from "@/components/side-by-side";
 import { PARTS, STEP_VIEWS } from "@/components/steps";
 import { eventsOf, savedAt } from "@/components/steps/events";
 import { messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
 import { count, ordinal, usd } from "@/lib/format";
 import { TITLE } from "@/lib/preview";
+import { asideHref } from "@/lib/setups";
 import type { Comparison, Pipeline, Plan, RunEvent, Step, StepName } from "@/lib/types";
 import { type Run, useRun } from "@/lib/use-run";
 
@@ -134,9 +136,18 @@ function againOf(now: Step, plan: Partial<Plan>, saved: number): string {
 
 function RunView({ id }: { id: string }) {
   const run = useRun(id);
+  const query = useSearchParams();
   if (!run.pipeline) return <Page title="Training">{run.error ? <Notice tone="error">{run.error}</Notice> : <Loading />}</Page>;
-  return <OpenRun run={run} pipeline={run.pipeline} />;
+  const { pipeline } = run;
+  const asked = query.get("step") as StepName | null;
+  const priced = pipeline.steps.find((step) => step.loop === pipeline.loop && step.name === "price")!;
+  const alone = !pipeline.group || (pipeline.kept && !query.has("compare")) || (asked !== null && BEFORE_THE_PRICE.includes(asked)) || (priced.status === "waiting" && (asked === null || asked === "price"));
+  if (!alone) return <SideBySidePage key={pipeline.group} id={id} groupId={pipeline.group!} part={asked && PART_OF[asked] ? PART_OF[asked] : null} />;
+  return <OpenRun run={run} pipeline={pipeline} />;
 }
+
+const BEFORE_THE_PRICE: StepName[] = ["write", "check", "approve"];
+const PART_OF: Partial<Record<StepName, SidePart>> = { price: "price", train: "train", export: "score", score: "score", compare: "score" };
 
 function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const { online, refresh } = run;
@@ -167,7 +178,7 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const View = STEP_VIEWS[active.name];
   const { parts, inside } = usePlaces(pipeline, active, run.events);
   const plan = pipeline.steps.find((step) => step.loop === now.loop && step.name === "price")!.outputs as Partial<Plan>;
-  const scored = pipeline.steps.find((step) => step.loop === active.loop && step.name === "score");
+  const [trained, scored] = (["train", "score"] as const).map((name) => pipeline.steps.find((step) => step.loop === active.loop && step.name === name));
   const resume = async () => {
     setProblem("");
     try {
@@ -188,10 +199,11 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
   const actions = (
     <>
       {pipeline.loop > 1 && <Switch label="Version of this run" value={String(active.loop)} onChange={(loop) => router.push(`/run/?id=${id}&loop=${loop}&step=${active.name}`)} options={Array.from({ length: pipeline.loop }, (_, index) => ({ value: String(index + 1), label: ordinal(index + 1) }))} />}
-      {(working || pipeline.gpu_unconfirmed) && <StopButton pipeline={pipeline} saved={saved} onDone={() => void refresh()} onProblem={setProblem} />}
+      {pipeline.kept && <ButtonLink href={`/run/?id=${id}&compare=1&step=score`}>See the comparison</ButtonLink>}
+      {(working || pipeline.gpu_unconfirmed) && (!pipeline.group || pipeline.kept || waiting) && <StopButton pipeline={pipeline} saved={saved} onDone={() => void refresh()} onProblem={setProblem} />}
       {active !== now && working && <Button onClick={follow}>{waiting ? (now.name === "price" ? "See the price" : "Read the examples") : "Follow the run"}</Button>}
       {active.name === "train" && scored?.status === "done" && <ButtonLink kind="main" href={`/run/?id=${id}&loop=${active.loop}&step=score`}>See the score</ButtonLink>}
-      {pipeline.status === "done" && active.name !== "train" && active.name !== "compare" && active.name !== "propose" && active.name !== "export" && <ButtonLink kind="main" href={pipeline.config.score_tests ? "/benchmark/" : "/benchmark/?view=versions&on=aside"}>See the benchmark</ButtonLink>}
+      {pipeline.status === "done" && active.name !== "train" && active.name !== "compare" && active.name !== "propose" && active.name !== "export" && <ButtonLink kind="main" href={pipeline.config.score_tests ? "/benchmark/" : asideHref(trained?.inputs.data_version as number | undefined)}>See the benchmark</ButtonLink>}
     </>
   );
   const notices = (

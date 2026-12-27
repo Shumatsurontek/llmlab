@@ -25,7 +25,6 @@ TOO_LONG = "too long"
 STOPPED = "stopped"
 STOPPING = "stopping"
 NOT_STOPPED = "not stopped"
-CURRENT_KEY = "current"
 ERROR_CHARS = 200
 
 
@@ -98,9 +97,11 @@ def _send(modal, store, watch: dict) -> str:
     """Sends the training at most once, and gives its name. A guard writes that it sends before it looks at
     the claim, and the studio claims before it looks at that: one of the two always sees the other.
 
-    A training that has begun holds the claim with its own name, which finds a send whose answer was lost."""
+    A training that has begun holds the claim with its own name, which finds a send whose answer was lost.
+    That nothing was sent is written even after the time to begin: without it the studio never settles the
+    job."""
     job, own, name, tried, heard = watch["id"], uuid.uuid4().hex, "", False, False
-    while time.time() < (watch["begin_by"] if heard else watch["end_at"]):
+    while time.time() < (watch["begin_by"] if heard and name != NOT_SENT else watch["end_at"]):
         try:
             if name:
                 store.put(call_key(job), name)
@@ -202,7 +203,7 @@ def _stop(modal, store, watch: dict, name: str, why: str) -> dict:
 
 
 def _stop_app(modal, store, watch: dict) -> dict:
-    """The training was sent and never began, and its name is lost. The app holds one training at a time.
+    """The training was sent and never began, and its name is lost. The app holds this training only.
 
     This guard goes off with the app, so it only says that it is stopping. The studio asks Modal what is
     left."""
@@ -215,8 +216,6 @@ def _stop_app(modal, store, watch: dict) -> dict:
             if is_training(holder):
                 store.put(call_key(watch["id"]), holder)
                 return _follow(modal, store, watch, holder)
-            if store.get(CURRENT_KEY) not in (None, watch["id"]):
-                break
             told = {**told, "at": time.time()}
             store.put(guard_key(watch["id"]), told)
             modal.App.lookup(watch["app"]).stop()

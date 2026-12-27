@@ -15,6 +15,7 @@ Kind = Literal["train", "export", "score", "inside", "activations", "benchmark",
 class Job:
     """`region`, `cores` and `memory_gb` only matter to a rented machine.
     `download_gb` is what its files weigh when bringing them here is paid.
+    `app` is the name of its own app at Modal. Jobs sent before runs could train side by side shared one.
     `spec` is plain JSON. train: the model, settings, train, validation, probes, total_steps.
     export: the model, method, adapter, base_gguf, tools.
     original: the model, base_gguf, tools.
@@ -22,7 +23,7 @@ class Job:
     inside: the model, method, adapter, system, rows, shown, done.
     activations: the model, method, adapter, system, messages.
     benchmark: server, parts, tasks, subjects.
-    swarm: server, system, subject, seats, rounds, times, order, seeds, sampling.
+    swarm: server, subject, agents, said, seed, most_messages, most_seconds.
     """
 
     id: str
@@ -34,6 +35,7 @@ class Job:
     max_seconds: int
     download_gb: float
     spec: dict
+    app: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -101,6 +103,10 @@ class Trainer(Protocol):
         ...
 
     def download(self, job: Job, call_id: str, name: str, target: Path) -> None: ...
+
+    def close(self, job: Job) -> None:
+        """Takes down what only this job used to run, once it is over. Its files stay."""
+        ...
 
     def release(self, job: Job) -> None:
         """Frees what a finished job left on the machine, once its files are here."""

@@ -8,7 +8,12 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, replace
 
-COMMERCIAL, NOT_COMMERCIAL, NONE, OWN = "Commercial use", "Not commercial", "No licence", "Its own terms"
+COMMERCIAL, NOT_COMMERCIAL, NONE, OWN = (
+    "Commercial use allowed",
+    "Not commercial",
+    "No licence",
+    "Its own terms",
+)
 FREE = "Any use is allowed, commercial included."
 KEEP_NOTICE = "Keep its notice if you share the data."
 NOT_SOLD = "Commercial use isn't allowed. You can try it, but not sell what you make with it."
@@ -57,6 +62,12 @@ KNOWN = {
         line="Commercial use is allowed. If you share the data, keep the same licence.",
         link="https://cdla.dev/sharing-1-0/",
     ),
+    "cdla-permissive-2.0": Licence(
+        name="CDLA Permissive 2.0",
+        short=COMMERCIAL,
+        line=f"{FREE} Keep its text if you share the data.",
+        link="https://cdla.dev/permissive-2-0/",
+    ),
     **{
         f"cc-by-{version}": _creative(
             f"CC BY {version}",
@@ -84,6 +95,12 @@ KNOWN = {
         )
         for version in ("3.0", "4.0")
     },
+    "cc-by-nc-nd-4.0": _creative(
+        "CC BY-NC-ND 4.0",
+        "by-nc-nd/4.0",
+        NOT_COMMERCIAL,
+        f"{NOT_SOLD} Name the source, and don't share a changed copy of the data.",
+    ),
 }
 
 

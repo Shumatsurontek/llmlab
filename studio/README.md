@@ -2,6 +2,34 @@
 
 Fine-tune a small model from a local page: examples, training, tests, model file and chat, in one place.
 
+From the root of the repository, on a Mac with an Apple chip:
+
+```sh
+make install
+make start
+```
+
+The install downloads about 400 MB, once. The page then opens by itself, at http://127.0.0.1:4600. If `uv`, `pnpm` or `node` is missing, the command says how to install it.
+
+**To try it for free, without a model or an account:** `make start ARGS=--simulate`. Examples, training and scores are made
+up. It never calls Claude or Modal, and keeps its data apart.
+
+For real runs, the studio also needs:
+
+- `llama-server`, from llama.cpp or LM Studio.
+- Claude Code, signed in, if Claude writes the examples.
+- The model you train (1.5 to 4.1 GB), and the judge that scores answers, a 27B model. The page gives the command to
+  download it.
+- For Modal only: an account, connected with `uvx modal token new`.
+
+The studio keeps running when you close the terminal. `make stop` stops it, and `make stop ARGS=--simulate` stops a
+simulation. Data and the log are in `~/.llmlab-studio`, or in the folder that `STUDIO_HOME` names.
+
+`STUDIO_HOME=<a copy of your data> make start ARGS="--preview --port 4610"` opens a copy where Claude, Modal and training
+are off, to look around without spending or slowing your studio. A line at the top says so on every page.
+
+## What it does
+
 Claude writes examples → automatic checks → **you approve them** → **you approve the price** → training on your Mac or
 on Modal → GGUF file → scores → comparison with the original → Claude proposes the next version
 
@@ -12,38 +40,16 @@ dataset or from your own conversations.
 The rest of this repository is written from scratch. The studio is not: it uses existing libraries, has its own
 dependencies, and changes nothing outside `studio/`.
 
-## Start
-
-You need a Mac with an Apple chip, `uv` and `pnpm`.
-
-```sh
-studio/start --simulate
-```
-
-This opens the whole path at http://127.0.0.1:4600 with made-up examples, training and scores. It never calls Claude or
-Modal, and keeps its data apart. For real runs, use `studio/start`. It also needs:
-
-- `llama-server`, from llama.cpp or LM Studio.
-- Claude Code, signed in, if Claude writes the examples.
-- About 1 GB of training tools, installed at the first start, and the model you train (1.5 to 4.1 GB).
-- The judge that scores answers, a 27B model. The page gives the command to download it.
-- For Modal only: an account, connected with `uvx modal token new`.
-
-`STUDIO_HOME=<a copy of your data> studio/start --preview --port 4610` opens a copy where Claude, Modal and training are
-off, to look around without spending or slowing your studio. A line at the top says so on every page.
-
-The studio keeps running when you close the terminal. `studio/stop` stops it. Data and the log are in
-`~/.llmlab-studio`, or in the folder that `STUDIO_HOME` names.
-
 ## A sentence
 
-**New use case**, at the bottom left, asks what your model should learn to do. Claude reads your sentence and
-proposes labels or tool calls, six solved messages, and one doubtful message that you decide: your answer becomes a rule.
+**New use case**, at the bottom left, then **Write examples with Claude**: say what your model should learn to do. Claude
+reads your sentence and proposes labels or tool calls, six solved messages, and one doubtful message that you decide: your
+answer becomes a rule.
 
 - Nothing else is written until you click, with the highest price shown. Then Claude writes the examples, and a test in other
   situations. You read the whole test, because its answers decide every score.
 - The same author writes both, so real messages may score lower. You can add your own to the test: they never go to
-  Anthropic. A run on Modal sends the whole test there to score it.
+  Anthropic or to Modal, because the tests are scored on this Mac.
 - A sentence gives labels or calls. Free answers are learned from a dataset or from your past conversations.
 
 ## Free answers, scored by a judge you check
@@ -73,9 +79,10 @@ placeholder" or "at most 60 of each type".
 
 ## A public dataset
 
-**New use case, Hugging Face**, searches Hugging Face or opens an address. Saphira can
-open this search with words for your task. Before any import
-you see six real rows, what a model would learn from them, how it would be scored, and the licence.
+The box of **New use case** searches Hugging Face or opens an address. The page also shows ten datasets to start from, by
+what a model learns: sort, extract, answer, call tools or write. Saphira can search with words for your task. Before any
+import, one page shows six real rows, what a model would learn from them, how many examples each label has, what to watch
+for, and the licence.
 
 - Hugging Face only compares your words with the names of datasets. So the studio also tries fewer words, English ones and
   the language you name, and says which. These lists are in `hub_words.py`: no model reads your search.
@@ -86,14 +93,21 @@ you see six real rows, what a model would learn from them, how it would be score
 - The sentence about a licence is a summary, not legal advice. A copy can carry another licence than its original: the
   studio says so for the ones it knows, in `licences.py`.
 
+## Your own file
+
+**New use case, Add a file** takes a table of messages and answers, in CSV, JSONL or Parquet. You see some of its rows and
+what a model would learn from them before you take them. Like your conversations, it stays on this Mac: training runs here
+only, and Claude never reads it.
+
 ## Your own conversations
 
-**New use case, Traces**, reads chat messages in JSONL (OpenAI or Anthropic shapes),
-LangSmith exports, session files of Claude Code and Codex, and tables in CSV with a question and an answer. It masks private details, sets a test aside and makes
-the use case.
+**New use case, Use your conversations** reads chat messages in JSONL (OpenAI or Anthropic shapes),
+LangSmith exports, session files of Claude Code and Codex, and tables in CSV with a question and an answer. It masks the private details it finds, sets a test
+aside and makes the use case.
 
 - These conversations stay on your Mac: they never go to Claude or to Modal, and training runs here only.
-- **Masking misses some names.** On 41 names in made-up messages it found 31. Read a few conversations before you train.
+- **Masking misses some names.** On 41 names in made-up messages it found 31, and a name that stands alone, as a whole
+  answer, can be missed too. Read a few conversations before you train.
 - It can learn tool calls and short labels, which code can score, and free answers, which a judge scores.
 - OpenAI, Anthropic and Google limit training on their models' answers. The page names the terms that apply to your files.
 
@@ -104,6 +118,12 @@ run, with a reason for each setting. After a run, she shows what the version gai
 She never starts, spends, approves or deletes anything. She never sees a test message or a test score by type, because a
 frozen test must not choose settings or examples.
 
+## Side by side
+
+On the page of a new version, choose Modal, then **Side by side**: two or three methods train at the same time on the same
+examples. You approve one price for all, compare them on the messages kept aside, and keep one. Only that one takes the
+tests. [How they are compared](docs/details.md#money).
+
 ## Inside the model
 
 **Models, Inside the model** shows what a training changed. Move a line over the blocks: those on one side keep their
@@ -112,13 +132,14 @@ and the agreed way to write it are two scores. It can't tell which blocks to tra
 **Activations**, beside it, shows what goes through each block before and after the training, token by token.
 [How it is measured](docs/details.md#inside-the-model).
 
-## A swarm
+## Agents that talk together
 
-**Models, Swarm** puts two to four of your models in one thread and lets them talk: each reads what the others said,
-then answers. Keep the original among them, because it shows what training changed. Code counts three things: does a
-model keep the rule, does it repeat itself, and how much of the first round it still says. No model is called the
-winner. One subject shows a behaviour, not a habit, and the benchmark says which version is better. It is free, on your
-Mac. [How it is counted](docs/details.md#a-swarm).
+**Agents** gives each of your models a name, an animal and a color, the originals too, and you can write its character.
+Choose two to four of them and a subject, and watch them talk in one shared thread, live. They keep talking when the page is
+closed. After about 50 messages, small models often go in circles and believe facts they invented. So they stop there,
+and you can let them go on. A model speaks the way it was trained: one that learned emoji only has emoji, so keep two or three originals in
+the group, because they have words. The studio nudges each speaker and shows what it asked. It is free, on your Mac.
+[How they talk](docs/details.md#agents-that-talk-together).
 
 ## An agent that learned a game
 
@@ -132,10 +153,15 @@ studio yet. [What it shows](docs/details.md#a-game-with-tools).
 - **On your Mac: free.** Training, model file and scores took 7 to 18 minutes per version on an M5 Max.
 - **On Modal: $0.05** for one training of LFM3 1.7B with LoRA, $0.16 for a full fine-tuning of LFM2.5 1.2B. The page
   shows the price first, and nothing starts without your click. The studio refuses any job that could pass $15 in total,
-  runs one GPU job at a time, and never retries by itself. For a hard limit on Modal's side, set the **Workspace budget**
-  at https://modal.com/settings/usage.
-- **Not proven at Modal yet:** early stopping, going on from a saved step, and the guard that ends a machine that keeps
-  crashing have worked on this Mac or in tests, never on a real Modal machine.
+  runs one GPU job at a time, or up to three that you compare side by side, and never retries by itself.
+- **Each copy of the studio counts its own $15.** A copy refuses to send while another one has a training at Modal, and
+  that is all it knows of it: two copies can spend $30 in turn, and it sees one Modal environment only. Only a
+  **Workspace budget** set at https://modal.com/settings/usage limits the whole account.
+- **The guard at Modal** is there to end a machine that keeps crashing. It has run once for real, on 27 December 2026: it
+  sent one training, and the stop turned the machine off.
+- **Not proven at Modal yet:** a machine that crashes while it starts, early stopping, going on from a saved step, and
+  several trainings at the same time.
+  They have worked on this Mac or in tests, never on a real Modal machine.
 - **Claude uses your plan,** counted at API prices: about $0.90 to write and check 500 examples. Above $10 in total,
   the studio refuses new questions and new versions that need Claude.
 
@@ -215,9 +241,6 @@ licence, shown before the import. Data and fonts are listed in [NOTICES.md](NOTI
 [Details](docs/details.md): the pages, the command line, the training methods, how scores and gaps are judged, what
 Claude can read, how traces are read, how to add a use case and change the look.
 
-```sh
-cd studio/server && uv run --frozen pytest -q
-cd studio/web && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm test
-```
-
-The tests use the simulated trainer and can't reach Modal or Claude.
+`make check` runs all the tests, the types and the build. It also needs `gitleaks`: `brew install gitleaks`. The tests use the simulated trainer and can't reach Modal or
+Claude. The server's tests share up to 8 processes. To look for a fault in a single one, run
+`cd studio/server && uv run --frozen pytest`, with the name of a file or a test after it if you want.

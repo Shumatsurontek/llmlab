@@ -1,390 +1,506 @@
-"""Runs a swarm on this Mac and keeps every message. Only the person starts one, it is free, and nothing of
-it leaves this Mac."""
+"""Keeps one conversation between agents going on this Mac: starts it, pauses it, takes it back, and saves
+each message. Only the person starts one, it is free, and nothing of it leaves this Mac."""
 
 from __future__ import annotations
 
 import json
+import random
 import sqlite3
-import statistics
 import time
 import uuid
-from dataclasses import asdict
-from pathlib import Path
 
-from studio import catalogue, gpu_job, inside, ledger, library, llama
+from studio import catalogue, gpu_job, ledger, llama, local_job, memory
 from studio.config import Paths
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
-from studio.limits import (
-    BATTERY_CHECK_SECONDS,
-    EARLIER_SWARMS_SHOWN,
-    MAX_CHAT_CHARS,
-    SWARM_CONTEXT_TOKENS,
-    SWARM_EMOJI_TOKENS,
-    SWARM_MAX_SECONDS,
-    SWARM_MODELS,
-    SWARM_WORD_TOKENS,
+from studio.limits import BATTERY_CHECK_SECONDS, MAX_CHAT_CHARS, REST_MAX_SECONDS
+from studio.swarms import cast, models, old, thread
+from studio.swarms.limits import (
+    AGENT_CHARACTER_CHARS,
+    AGENT_NAME_CHARS,
+    TALK_AGENTS,
+    TALK_ALL_MESSAGES,
+    TALK_FEWEST,
+    TALK_FINISH_SECONDS,
+    TALK_MEMORY_MESSAGES,
+    TALK_MESSAGES,
+    TALK_SECONDS,
+    TALK_SPARE_SECONDS,
+    TALKS_SHOWN,
 )
-from studio.measure import TRAINED
-from studio.projects import Project
-from studio.swarms.study import study
-from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer
+from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer, local, swarm_job
 
 KIND = "swarm"
 MACHINE = "mac"
-ORIGINAL = "original"
-PROMPT_ONLY = "prompt"
-ROUNDS, TIMES, ORDERS, FREEDOMS = (2, 4, 8, 12), (1, 3, 5, 10), ("same", "mixed"), (0.1, 0.7, 1.0)
 SUBJECT = "Let's plan a picnic for Sunday. What do we need?"
-USUAL = {"rounds": 4, "times": 5, "order": "same", "freedom": 0.7}
-MEMORY_EACH_GB = 1.5
-CHARS_PER_TOKEN = 3
-SEEDS_APART = 1000
-GUESSED_SECONDS, GUESSED_LOAD_SECONDS = 0.1, 1.5
-RECENT_MESSAGES = 200
-STOPPED = "You stopped it."
-BUSY = "This Mac is busy with a run or a measure. Start the swarm when it is done."
+SUBJECTS = (
+    SUBJECT,
+    "We have 200 euros and one weekend to make our street nicer. What do we do?",
+    "Should a small company let AI agents answer its customers alone?",
+)
+KEPT_FREE_GB = 4.0
+MOST_SEED = 1_000_000
+PAUSE, STOP = "pause", "stop"
+PAUSED, STOPPED = "You paused it.", "You stopped it."
+GAVE_WAY = "Your studio needed this Mac for something else, so they paused."
+KILLED = "Something outside the studio ended it. What they said is kept."
+CLOSED = "The studio closed while they were getting ready."
+BUSY = "This Mac is busy with a run, a measure or another conversation. Try again when it is done."
+ENDINGS = {
+    "messages": f"They stop every {TALK_MESSAGES} messages.",
+    "time": f"They reached the limit of {TALK_SECONDS // 60} minutes.",
+    "silence": "Nobody had anything new to say.",
+}
+ELSEWHERE = ("prompt_checks", "activations", "insides", "benchmark_jobs")
+LIMITS = {
+    "fewest": TALK_FEWEST,
+    "agents": TALK_AGENTS,
+    "messages": TALK_MESSAGES,
+    "all_messages": TALK_ALL_MESSAGES,
+    "minutes": TALK_SECONDS // 60,
+    "remembered": TALK_MEMORY_MESSAGES,
+    "subject_chars": MAX_CHAT_CHARS,
+    "name_chars": AGENT_NAME_CHARS,
+    "character_chars": AGENT_CHARACTER_CHARS,
+}
+SHOWN = ("id", "name", "animal", "color", "character", "way", "made", "older", "changed")
+KEPT = ("id", "name", "animal", "color", "character", "way", "made", "system", "file", "memory_gb")
 
 
-def talkers(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project) -> list[dict]:
-    """The models that can speak: every version and every original whose file is on this Mac."""
-    lines = library.benchmark(connection, paths, project)["lines"]
-    methods = {method.id: method.name for method in catalogue.METHODS}
-    found, last = [], []
-    for line in lines:
-        test = line["tests"].get(project.main_test)
-        score = None if test is None else test["metrics"][project.main_metric]
-        if line["kind"] == TRAINED:
-            exported = library.outputs(connection, line["pipeline_id"], line["loop"]).get("export", {})
-            file, name = Path(exported.get("path") or "missing"), catalogue.model(line["model"]).name
-            told = {"id": str(line["version"]), "label": f"Version {line['version']}"}
-            told |= {"made_from": f"{methods[line['settings']['method']]} on {name}"}
-            into = found
-        elif line["kind"] == PROMPT_ONLY:
-            model = catalogue.model(line["model"])
-            file = paths.base_gguf(model.id, model.revision)
-            told = {"id": f"{ORIGINAL}:{model.id}", "label": f"Original {model.name}"}
-            told |= {"made_from": "Not trained, only told the rule"}
-            into = last
-        else:
-            continue
-        here = file.is_file()
-        if here or (trainer.name == "fake" and into is last):
-            size = file.stat().st_size if here else None
-            into.append({**told, "score": score, "bytes": size, "file": str(file), "model": line["model"]})
-    return sorted(found, key=lambda one: -int(one["id"])) + last
+def _free_gb(trainer: Trainer) -> float | None:
+    """What this Mac can give without slowing the other apps down. The simulation loads nothing."""
+    if trainer.name == "fake":
+        return None
+    return max(0.0, memory.available_gb(memory.read()) - KEPT_FREE_GB)
 
 
-def _suggested(models: list[dict]) -> list[str]:
-    """The latest versions, and the original of the first one: it shows what the training changed."""
-    versions = [one for one in models if not one["id"].startswith(ORIGINAL)][: SWARM_MODELS - 1]
-    own = [one for one in models if versions and one["id"] == f"{ORIGINAL}:{versions[0]['model']}"]
-    return [one["id"] for one in versions + own]
+def _told(agent: dict) -> dict:
+    return {**{key: agent[key] for key in SHOWN if key in agent}, "talks": agent["way"] == thread.WORDS}
 
 
-def _subject(project: Project) -> str:
-    """A first subject to change: a plan for emoji, and elsewhere a question this use case already knows."""
-    known = project.starters and project.form.name != "emoji"
-    return project.starters[0]["question"] if known else SUBJECT
-
-
-def _message_tokens(project: Project) -> int:
-    most = SWARM_EMOJI_TOKENS if project.form.name == "emoji" else SWARM_WORD_TOKENS
-    return min(most, project.answer["max_tokens"])
-
-
-def _too_long(project: Project, subject: str, turns: int) -> bool:
-    """Whether the last speaker could have more to read than its memory for text holds."""
-    told = (len(project.baseline_prompt) + len(subject)) / CHARS_PER_TOKEN
-    return told + turns * _message_tokens(project) > SWARM_CONTEXT_TOKENS
-
-
-def pace(connection: sqlite3.Connection, project: Project) -> dict:
-    """Seconds for one message, from the latest ones of this use case. Until there are some, a guess."""
+def start_page(connection: sqlite3.Connection, paths: Paths, trainer: Trainer) -> dict:
+    agents = cast.everyone(connection, paths, trainer)
     rows = connection.execute(
-        """SELECT m.seconds FROM swarm_messages m JOIN swarms s ON s.id = m.swarm
-           WHERE s.project = ? ORDER BY s.created_at DESC LIMIT ?""",
-        (project.id, RECENT_MESSAGES),
+        """SELECT c.*, (SELECT COUNT(*) FROM conversation_messages m WHERE m.conversation = c.id) AS said
+           FROM conversations c ORDER BY c.created_at DESC LIMIT ?""",
+        (TALKS_SHOWN,),
     ).fetchall()
-    each = statistics.mean(row["seconds"] for row in rows) if rows else GUESSED_SECONDS
-    return {"message_seconds": round(each, 3), "load_seconds": GUESSED_LOAD_SECONDS, "measured": bool(rows)}
-
-
-def start_page(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project) -> dict:
-    rows = connection.execute(
-        "SELECT * FROM swarms WHERE project = ? ORDER BY created_at DESC LIMIT ?",
-        (project.id, EARLIER_SWARMS_SHOWN),
-    ).fetchall()
-    shown = ("id", "label", "made_from", "score", "bytes")
-    models = talkers(connection, paths, trainer, project)
     return {
-        "models": [{name: one[name] for name in shown} for one in models],
-        "suggested": _suggested(models),
-        "subject": _subject(project),
-        "test": next(test.name for test in project.tests if test.id == project.main_test),
-        "most_models": SWARM_MODELS,
-        "most_chars": MAX_CHAT_CHARS,
-        "usual": USUAL,
-        "choices": {"rounds": ROUNDS, "times": TIMES, "order": ORDERS, "freedom": FREEDOMS},
-        "pace": pace(connection, project),
-        "earlier": [
+        "agents": [
             {
-                "id": row["id"],
-                "subject": row["subject"],
-                "models": [seat["label"] for seat in json.loads(row["seats"])],
-                "times": json.loads(row["settings"])["times"],
-                "status": row["status"],
-                "created_at": row["created_at"],
+                **_told(agent),
+                "heard": cast.heard(connection, agent),
+                "memory_gb": round(agent["memory_gb"], 1),
+            }
+            for agent in agents
+        ],
+        "free_gb": _free_gb(trainer),
+        "suggested": cast.suggested(agents),
+        "subjects": SUBJECTS,
+        "limits": LIMITS,
+        "animals": cast.ANIMALS,
+        "colors": cast.COLORS,
+        "close_colors": cast.CLOSE_COLORS,
+        "conversations": [
+            {
+                **{key: row[key] for key in ("id", "subject", "status", "said", "created_at")},
+                "agents": [
+                    {key: one[key] for key in ("name", "animal", "color")}
+                    for one in json.loads(row["agents"])
+                ],
             }
             for row in rows
         ],
+        "swarms": old.listed(connection),
     }
 
 
-def ask(
-    connection: sqlite3.Connection,
-    paths: Paths,
-    trainer: Trainer,
-    project: Project,
-    *,
-    subject: str,
-    models: list[str],
-    settings: dict,
-) -> str:
-    subject = subject.strip()
-    if not subject or len(subject) > MAX_CHAT_CHARS:
-        raise Refused(f"What they talk about has 1 to {MAX_CHAT_CHARS} characters")
-    if not 2 <= len(models) <= SWARM_MODELS or len(set(models)) != len(models):
-        raise Refused(f"Choose 2 to {SWARM_MODELS} different models")
-    here = {one["id"]: one for one in talkers(connection, paths, trainer, project)}
-    gone = [name for name in models if name not in here]
-    if gone:
-        raise Refused("One of these models has no file on this Mac")
-    if _too_long(project, subject, settings["rounds"] * len(models)):
-        raise Refused("The thread would be too long for these models to read. Use fewer rounds.")
-    chosen = [here[name] for name in models]
-    memory = sum((one["bytes"] or 0) / 1e9 + MEMORY_EACH_GB for one in chosen)
-    refusal = inside._not_now(trainer, memory)
+def _refuse_if_busy(connection: sqlite3.Connection) -> None:
+    held = connection.execute(
+        """SELECT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled')
+           OR EXISTS (SELECT 1 FROM conversations WHERE status IN ('waiting', 'running')) AS busy"""
+    ).fetchone()["busy"]
+    if held or _wanted_elsewhere(connection):
+        raise Refused(BUSY)
+
+
+def _wanted_elsewhere(connection: sqlite3.Connection) -> bool:
+    """Whether something else of the person waits for this Mac. A conversation always gives way."""
+    tables = " ".join(f"OR EXISTS (SELECT 1 FROM {name} WHERE status = 'waiting')" for name in ELSEWHERE)
+    return bool(
+        connection.execute(
+            f"""SELECT EXISTS (SELECT 1 FROM pipelines WHERE status = 'running')
+                OR EXISTS (SELECT 1 FROM judge_checks WHERE state = 'waiting') {tables} AS wanted"""
+        ).fetchone()["wanted"]
+    )
+
+
+def _refuse_if_no_room(trainer: Trainer, agents: list[dict]) -> None:
+    if trainer.name == "fake":
+        return
+    refusal = trainer.unavailable(MACHINE)
     if refusal:
         raise Refused(refusal)
+    needed, free = sum(agent["memory_gb"] for agent in agents), _free_gb(trainer)
+    if needed > free:
+        raise Refused(
+            f"Together they need {needed:.1f} GB of memory and this Mac has {free:.1f} GB free. "
+            "Choose fewer or smaller agents, or close other apps."
+        )
+
+
+def ask(
+    connection: sqlite3.Connection, paths: Paths, trainer: Trainer, *, subject: str, agents: list[str]
+) -> str:
+    subject = " ".join(subject.split())
+    if not subject or len(subject) > MAX_CHAT_CHARS:
+        raise Refused(f"The subject has 1 to {MAX_CHAT_CHARS} characters")
+    if not TALK_FEWEST <= len(agents) <= TALK_AGENTS or len(set(agents)) != len(agents):
+        raise Refused(f"Choose {TALK_FEWEST} to {TALK_AGENTS} different agents")
+    here = {agent["id"]: agent for agent in cast.everyone(connection, paths, trainer)}
+    if any(name not in here for name in agents):
+        raise Refused("One of these agents has no model on this Mac")
+    chosen = [here[name] for name in agents]
+    _refuse_if_no_room(trainer, chosen)
     name = uuid.uuid4().hex[:8]
-    kept = ("id", "label", "file", "model")
     with transaction(connection):
-        if _busy(connection):
-            raise Refused(BUSY)
+        _refuse_if_busy(connection)
         connection.execute(
-            """INSERT INTO swarms (id, project, subject, seats, settings, status, created_at)
-               VALUES (?, ?, ?, ?, ?, 'waiting', ?)""",
+            """INSERT INTO conversations (id, subject, agents, seed, status, created_at)
+               VALUES (?, ?, ?, ?, 'waiting', ?)""",
             (
                 name,
-                project.id,
                 subject,
-                dumps([{key: one[key] for key in kept} for one in chosen]),
-                dumps(settings),
+                dumps([{key: agent[key] for key in KEPT} for agent in chosen]),
+                random.randrange(MOST_SEED),
                 now(),
             ),
         )
     return name
 
 
-def _busy(connection: sqlite3.Connection) -> bool:
-    return bool(
-        connection.execute(
-            """SELECT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled')
-               OR EXISTS (SELECT 1 FROM pipelines WHERE status = 'running')
-               OR EXISTS (SELECT 1 FROM swarms WHERE status IN ('waiting', 'running')) AS busy"""
-        ).fetchone()["busy"]
-    )
-
-
 def _row(connection: sqlite3.Connection, name: str) -> sqlite3.Row:
-    row = connection.execute("SELECT * FROM swarms WHERE id = ?", (name,)).fetchone()
+    row = connection.execute("SELECT * FROM conversations WHERE id = ?", (name,)).fetchone()
     if row is None:
-        raise Refused("There is no such swarm")
+        raise Refused("There is no such conversation")
     return row
 
 
-def project_of(connection: sqlite3.Connection, name: str) -> str:
-    return _row(connection, name)["project"]
-
-
-def _short(labels: list[str]) -> list[str]:
-    """With a single original in the thread, "Original" is enough."""
-    alone = sum(label.startswith("Original") for label in labels) == 1
-    return ["Original" if alone and label.startswith("Original") else label for label in labels]
-
-
-def read(connection: sqlite3.Connection, project: Project, name: str) -> dict:
-    row = _row(connection, name)
-    seats, settings = json.loads(row["seats"]), json.loads(row["settings"])
-    labels = _short([seat["label"] for seat in seats])
-    messages = connection.execute(
-        """SELECT thread, turn, seat, text, finished, seconds FROM swarm_messages WHERE swarm = ?
-           ORDER BY thread, turn""",
-        (name,),
+def _messages(connection: sqlite3.Connection, name: str, first: int = 0) -> list[dict]:
+    rows = connection.execute(
+        """SELECT place, seat, text, "to", answers, ending, piece, times, chosen, note, told, refused,
+           seconds, at FROM conversation_messages WHERE conversation = ? AND place >= ? ORDER BY place""",
+        (name, first),
     ).fetchall()
-    told = [{**dict(message), "finished": bool(message["finished"])} for message in messages]
+    return [{**dict(row), "refused": json.loads(row["refused"])} for row in rows]
+
+
+def state(connection: sqlite3.Connection, name: str) -> dict:
+    """What changes while they talk, without the messages."""
+    row = _row(connection, name)
+    said = connection.execute(
+        "SELECT COUNT(*) AS n FROM conversation_messages WHERE conversation = ?", (name,)
+    ).fetchone()["n"]
     return {
-        **{key: row[key] for key in ("id", "subject", "status", "reason", "phase", "created_at")},
-        "project": project.id,
-        "seats": [
-            {"id": seat["id"], "label": label, "name": seat["label"]}
-            for seat, label in zip(seats, labels, strict=True)
-        ],
-        "settings": settings,
-        "rule": project.baseline_prompt,
-        "said": len(told),
-        "total": settings["rounds"] * settings["times"] * len(seats),
-        "seconds": round(sum(message["seconds"] for message in told), 1),
-        **study(project, labels, told, rounds=settings["rounds"]),
+        **{key: row[key] for key in ("status", "reason", "phase", "wanted")},
+        "writing": json.loads(row["writing"]),
+        "said": said,
+        "until": min(row["since"] + TALK_MESSAGES, TALK_ALL_MESSAGES),
+        "can_go_on": row["status"] in ("paused", "stopped", "ended") and said < TALK_ALL_MESSAGES,
     }
 
 
-def stop(connection: sqlite3.Connection, name: str) -> None:
+def read(connection: sqlite3.Connection, name: str) -> dict:
+    row = _row(connection, name)
+    return {
+        **{key: row[key] for key in ("id", "subject", "created_at")},
+        "agents": [_told(agent) for agent in json.loads(row["agents"])],
+        "state": state(connection, name),
+        "messages": _messages(connection, name),
+        "limits": LIMITS,
+        "colors": cast.COLORS,
+        "close_colors": cast.CLOSE_COLORS,
+    }
+
+
+def news(connection: sqlite3.Connection, name: str, last: int) -> dict:
+    """The messages from the last one known, which a stop may have shortened, and the state."""
+    messages = _messages(connection, name, last)
+    return {"state": state(connection, name), "messages": messages}
+
+
+def pause(connection: sqlite3.Connection, name: str) -> None:
+    """The one who is writing finishes first. A stop that was asked for wins."""
+    _leave(connection, name, "paused", PAUSED)
     connection.execute(
-        "UPDATE swarms SET status = 'stopped', reason = ?, ended_at = ? WHERE id = ? AND status = 'waiting'",
-        (STOPPED, now(), name),
+        "UPDATE conversations SET wanted = 'pause' WHERE id = ? AND status = 'running' AND wanted = ''",
+        (name,),
     )
-    connection.execute("UPDATE swarms SET stop_requested = 1 WHERE id = ? AND status = 'running'", (name,))
 
 
-def next_asked(connection: sqlite3.Connection) -> tuple[str, int, str] | None:
-    """The one that a closed studio left running, then the one that waits."""
-    row = connection.execute(
-        """SELECT id, project FROM swarms WHERE status IN ('waiting', 'running')
-           ORDER BY status = 'waiting', created_at LIMIT 1"""
-    ).fetchone()
-    return None if row is None else (row["id"], 0, row["project"])
-
-
-def _end(connection: sqlite3.Connection, name: str, status: str, reason: str) -> None:
+def stop(connection: sqlite3.Connection, name: str) -> None:
+    _leave(connection, name, "stopped", STOPPED)
     connection.execute(
-        "UPDATE swarms SET status = ?, reason = ?, phase = '', ended_at = ? WHERE id = ?",
+        "UPDATE conversations SET wanted = 'stop' WHERE id = ? AND status = 'running'", (name,)
+    )
+    connection.execute(
+        "UPDATE conversations SET status = 'stopped', reason = ? WHERE id = ? AND status = 'paused'",
+        (STOPPED, name),
+    )
+
+
+def _leave(connection: sqlite3.Connection, name: str, status: str, reason: str) -> None:
+    _row(connection, name)
+    connection.execute(
+        "UPDATE conversations SET status = ?, reason = ?, ended_at = ? WHERE id = ? AND status = 'waiting'",
         (status, reason, now(), name),
     )
 
 
-def _make_job(trainer: Trainer, project: Project, row: sqlite3.Row) -> Job:
-    seats, settings = json.loads(row["seats"]), json.loads(row["settings"])
+def go_on(connection: sqlite3.Connection, trainer: Trainer, name: str) -> None:
+    """Takes the thread back where it stopped, with new limits. The whole of it still has one."""
+    row = _row(connection, name)
+    told = state(connection, name)
+    if row["status"] in ("waiting", "running"):
+        raise Refused("They are already talking")
+    if not told["can_go_on"]:
+        raise Refused(f"This conversation has {TALK_ALL_MESSAGES} messages, the most the studio keeps.")
+    _refuse_if_no_room(trainer, [{"bytes": None, **agent} for agent in json.loads(row["agents"])])
+    with transaction(connection):
+        _refuse_if_busy(connection)
+        connection.execute(
+            """UPDATE conversations SET status = 'waiting', reason = '', phase = '', wanted = '', since = ?,
+               writing = 'null', job = NULL, ended_at = NULL WHERE id = ?""",
+            (told["said"], name),
+        )
+
+
+def next_asked(connection: sqlite3.Connection) -> str | None:
+    """The one that a closed studio left running, then the one that waits."""
+    row = connection.execute(
+        """SELECT id FROM conversations WHERE status IN ('waiting', 'running')
+           ORDER BY status = 'waiting', created_at LIMIT 1"""
+    ).fetchone()
+    return None if row is None else row["id"]
+
+
+def left_running(connection: sqlite3.Connection) -> str | None:
+    row = connection.execute("SELECT id FROM conversations WHERE status = 'running' LIMIT 1").fetchone()
+    return None if row is None else row["id"]
+
+
+def _end(connection: sqlite3.Connection, name: str, status: str, reason: str) -> None:
+    connection.execute(
+        """UPDATE conversations SET status = ?, reason = ?, phase = '', wanted = '', writing = 'null',
+           ended_at = ? WHERE id = ?""",
+        (status, reason, now(), name),
+    )
+
+
+def clear_unconfirmed(connection: sqlite3.Connection, trainer: Trainer) -> None:
+    """Asks once more about a conversation that ended without a proof that this Mac is free again."""
+    rows = connection.execute(
+        """SELECT c.id, c.job FROM conversations c JOIN ledger l ON l.id = json_extract(c.job, '$.job.id')
+           WHERE l.state = 'unconfirmed' AND c.status NOT IN ('waiting', 'running')"""
+    ).fetchall()
+    for row in rows:
+        held = json.loads(row["job"])
+        job = gpu_job.stored(held["job"])
+        if gpu_job.stop(connection, trainer, job, held["call_id"], attempts=1):
+            connection.execute(
+                "UPDATE conversations SET reason = replace(reason, ?, ?) WHERE id = ?",
+                (gpu_job.not_confirmed(job), gpu_job.CONFIRMED_LATER[MACHINE], row["id"]),
+            )
+
+
+def _make_job(connection: sqlite3.Connection, trainer: Trainer, row: sqlite3.Row) -> Job:
+    agents = json.loads(row["agents"])
     simulated = trainer.name == "fake"
-    gone = [seat["label"] for seat in seats if not simulated and not Path(seat["file"]).is_file()]
+    gone = [agent["name"] for agent in agents if not simulated and not cast.is_here(agent)]
     if gone:
-        raise StudioError(f"The file of {gone[0]} is no longer on this Mac.")
-    right = [starter["answer"] for starter in project.starters] or [""]
+        raise StudioError(f"The model of {gone[0]} is no longer on this Mac.")
+    said = _messages(connection, row["id"])
+    job_id = f"{row['id']}-{KIND}-{uuid.uuid4().hex[:6]}"
     return Job(
-        id=f"{row['id']}-{KIND}-{uuid.uuid4().hex[:6]}",
+        id=job_id,
         kind=KIND,
         gpu=MACHINE,
         **catalogue.USUAL_MACHINE,
-        max_seconds=SWARM_MAX_SECONDS,
+        max_seconds=TALK_SECONDS + REST_MAX_SECONDS + TALK_SPARE_SECONDS,
         download_gb=0.0,
         spec={
             "server": "" if simulated else llama.binary(),
-            "system": project.baseline_prompt,
+            "mark": models.mark(job_id),
             "subject": row["subject"],
-            "seats": [{"label": seat["label"], "gguf": seat["file"]} for seat in seats],
-            "rounds": settings["rounds"],
-            "times": settings["times"],
-            "order": settings["order"],
-            "seeds": [llama.SEED + thread * SEEDS_APART for thread in range(settings["times"])],
-            "sampling": {
-                **project.answer,
-                "temperature": settings["freedom"],
-                "max_tokens": _message_tokens(project),
-            },
-            **({"form": project.form.name, "right": right} if simulated else {}),
+            "agents": agents,
+            "said": [{key: one[key] for key in ("seat", "text", "ending")} for one in said],
+            "seed": row["seed"],
+            "most_messages": min(TALK_MESSAGES, TALK_ALL_MESSAGES - len(said)),
+            "most_seconds": TALK_SECONDS,
         },
     )
 
 
-def _start(connection: sqlite3.Connection, trainer: Trainer, name: str, job: Job) -> dict | None:
-    """Nothing when another job took the Mac first. The swarm then keeps its place."""
-    try:
-        ledger.reserve_gpu(
-            connection,
-            account=trainer.account(job),
-            job_id=job.id,
-            pipeline_id=name,
-            loop=0,
-            step=KIND,
-            worst_usd=0.0,
+def _begin(connection: sqlite3.Connection, trainer: Trainer, row: sqlite3.Row) -> dict | None:
+    """Nothing when another job took the Mac first. The conversation then keeps its place."""
+
+    def keep(held: dict) -> None:
+        connection.execute(
+            "UPDATE conversations SET status = 'running', job = ? WHERE id = ?", (dumps(held), row["id"])
         )
-    except Refused:
-        return None
-    held = {"job": {**asdict(job), "spec": {}}, "call_id": None}
-    keep = "UPDATE swarms SET status = 'running', job = ? WHERE id = ?"
-    connection.execute(keep, (dumps(held), name))
-    held["call_id"] = trainer.submit(job)
-    connection.execute(keep, (dumps(held), name))
-    return held
+
+    with local_job.preparing():
+        job = _make_job(connection, trainer, row)
+    return local_job.start(connection, trainer, job, owner=row["id"], loop=0, step=KIND, keep=keep)
 
 
-def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project, asked) -> None:
-    """Runs a swarm to its end, or takes back the one that a closed studio left running."""
-    name = asked[0]
+def work_one(connection: sqlite3.Connection, trainer: Trainer, name: str) -> None:
+    """Follows a conversation until it rests, or takes back the one that a closed studio left running."""
     row = _row(connection, name)
     if row["status"] == "running":
-        held = json.loads(row["job"]) if row["job"] else None
+        try:
+            held = local_job.take_back(connection, trainer, row["job"])
+        except local_job.Ended:
+            return _end(connection, name, "paused", CLOSED)
     else:
         try:
-            job = _make_job(trainer, project, row)
-        except StudioError as error:
-            return _end(connection, name, "stopped", str(error))
-        try:
-            held = _start(connection, trainer, name, job)
-        except (OSError, StudioError, ConnectionLost) as error:
-            gpu_job.stop(connection, trainer, job, None)
-            return _end(connection, name, "stopped", f"It could not start: {error}")
+            held = _begin(connection, trainer, row)
+        except local_job.Ended as why:
+            return _end(connection, name, "stopped", str(why))
         if held is None:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
             return None
-    if held is None or held["call_id"] is None:
-        if held is not None:
-            gpu_job.stop(connection, trainer, gpu_job.stored(held["job"]), None)
-        return _end(connection, name, "stopped", "The studio closed while it was starting.")
     return _end(connection, name, *_follow(connection, trainer, name, held))
 
 
-def _follow(connection: sqlite3.Connection, trainer: Trainer, name: str, held: dict) -> tuple[str, str]:
-    """Saves each message as it comes. Reads the job from its start, so nothing is lost after a restart."""
-    job, call_id = gpu_job.stored(held["job"]), held["call_id"]
-    cursor, checked = 0, time.monotonic()
-    while True:
-        why = ""
-        if _row(connection, name)["stop_requested"]:
-            why = STOPPED
-        elif time.monotonic() - checked > BATTERY_CHECK_SECONDS:
-            checked, why = time.monotonic(), trainer.interruption(job)
-        if why:
-            confirmed = gpu_job.stop(connection, trainer, job, call_id)
-            return "stopped", why if confirmed else f"{why} {gpu_job.not_confirmed(job)}"
+class _Follower:
+    """Saves each message as it comes. It reads the job from its start, so nothing is lost after a restart."""
+
+    def __init__(self, connection: sqlite3.Connection, trainer: Trainer, name: str, held: dict) -> None:
+        self.connection, self.trainer, self.name = connection, trainer, name
+        self.job, self.call_id, self.cursor = gpu_job.stored(held["job"]), held["call_id"], 0
+
+    def read(self):
+        update = self.trainer.poll(self.job, self.call_id, self.cursor)
+        self.cursor = update.cursor
+        with transaction(self.connection):
+            for event in update.events:
+                self._keep(event)
+        return update
+
+    def _keep(self, event: dict) -> None:
+        if event["type"] == "phase":
+            self.connection.execute(
+                "UPDATE conversations SET phase = ? WHERE id = ?", (event["name"], self.name)
+            )
+        elif event["type"] == "writing":
+            self.connection.execute(
+                "UPDATE conversations SET writing = ? WHERE id = ?",
+                (dumps({key: event[key] for key in ("place", "seat", "to", "answers")}), self.name),
+            )
+        elif event["type"] == "message":
+            kept = ("place", "seat", "text", "to", "answers", "ending", "piece", "times")
+            kept += ("chosen", "note", "told", "refused", "seconds", "at")
+            event = {**event, "refused": dumps(event["refused"])}
+            self.connection.execute(
+                """INSERT OR IGNORE INTO conversation_messages
+                   (conversation, place, seat, text, "to", answers, ending, piece, times, chosen, note,
+                    told, refused, seconds, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (self.name, *(event[key] for key in kept)),
+            )
+            self.connection.execute("UPDATE conversations SET writing = 'null' WHERE id = ?", (self.name,))
+
+    def close(self) -> str:
+        """Ends the job and saves what it said until then. The sentence says when its end isn't confirmed."""
+        confirmed = gpu_job.stop(self.connection, self.trainer, self.job, self.call_id)
         try:
-            update = trainer.poll(job, call_id, cursor)
+            while self.read().more:
+                pass
+        except ConnectionLost:
+            pass
+        return "" if confirmed else f" {gpu_job.not_confirmed(self.job)}"
+
+
+def _follow(connection: sqlite3.Connection, trainer: Trainer, name: str, held: dict) -> tuple[str, str]:
+    follower = _Follower(connection, trainer, name, held)
+    checked, resting = time.monotonic(), None
+    while True:
+        try:
+            update = follower.read()
         except ConnectionLost:
             time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
             continue
-        cursor = update.cursor
-        with transaction(connection):
-            for event in update.events:
-                if event["type"] == "phase":
-                    connection.execute("UPDATE swarms SET phase = ? WHERE id = ?", (event["name"], name))
-                elif event["type"] == "message":
-                    _keep(connection, name, event)
-        if update.state not in FINAL_STATES:
-            time.sleep(gpu_job.POLL_SECONDS)
-            continue
-        ledger.settle(connection, job.id, spent_usd=0.0, note=update.state)
-        if update.state == "cancelled":
-            return "stopped", update.reason or STOPPED
-        if update.state == "failed":
-            return "stopped", f"The job failed: {update.error}"
-        return "done", ""
+        if update.state in FINAL_STATES:
+            ledger.settle(connection, follower.job.id, spent_usd=0.0, note=update.state)
+            if update.state == "cancelled":
+                return "paused", update.reason or CLOSED
+            if update.state == "failed":
+                why = KILLED if update.error == local.KILLED else f"It broke off: {update.error}"
+                return "stopped", why
+            return "ended", ENDINGS[update.result["ended"]]
+        row = _row(connection, name)
+        if row["wanted"] == STOP:
+            asked_at, late = time.time(), follower.close()
+            _keep_what_was_shown(connection, row, asked_at)
+            return "stopped", STOPPED + late
+        why = PAUSED if row["wanted"] == PAUSE else GAVE_WAY if _wanted_elsewhere(connection) else ""
+        if why and resting is None:
+            resting = _last_to_finish(connection, row), time.monotonic() + TALK_FINISH_SECONDS
+        if resting is not None and _has_finished(connection, name, *resting):
+            late = follower.close()
+            _drop_after(connection, name, resting[0])
+            return "paused", (why or PAUSED) + late
+        if time.monotonic() - checked > BATTERY_CHECK_SECONDS:
+            checked, trouble = time.monotonic(), trainer.interruption(follower.job)
+            if trouble:
+                return "paused", trouble + follower.close()
+        time.sleep(gpu_job.POLL_SECONDS)
 
 
-def _keep(connection: sqlite3.Connection, name: str, event: dict) -> None:
-    kept = ("thread", "turn", "seat", "text", "finished", "seconds")
+def _last_to_finish(connection: sqlite3.Connection, row: sqlite3.Row) -> int:
+    """The place of the message that is being written or shown now. It is the last one before the pause."""
+    writing = json.loads(row["writing"])
+    if writing is not None:
+        return writing["place"]
+    last = connection.execute(
+        "SELECT MAX(place) AS place FROM conversation_messages WHERE conversation = ?", (row["id"],)
+    ).fetchone()["place"]
+    return -1 if last is None else last
+
+
+def _has_finished(connection: sqlite3.Connection, name: str, place: int, deadline: float) -> bool:
+    """Whether the page has shown the whole of that message. Nobody is waited for without an end."""
+    message = connection.execute(
+        "SELECT at + seconds AS shown FROM conversation_messages WHERE conversation = ? AND place = ?",
+        (name, place),
+    ).fetchone()
+    shown = place < 0 or (message is not None and time.time() >= message["shown"])
+    return shown or time.monotonic() > deadline
+
+
+def _drop_after(connection: sqlite3.Connection, name: str, place: int) -> None:
+    """A message made while the last one was still on its way was never shown."""
     connection.execute(
-        """INSERT OR IGNORE INTO swarm_messages (swarm, thread, turn, seat, text, finished, seconds)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        (name, *(event[key] for key in kept)),
+        "DELETE FROM conversation_messages WHERE conversation = ? AND place > ?", (name, place)
     )
+
+
+def _keep_what_was_shown(connection: sqlite3.Connection, row: sqlite3.Row, asked_at: float) -> None:
+    """A stop cuts at once: the last message keeps the words that the page had shown, and one that had not
+    started is dropped. The others never read it."""
+    last = connection.execute(
+        "SELECT * FROM conversation_messages WHERE conversation = ? ORDER BY place DESC LIMIT 1", (row["id"],)
+    ).fetchone()
+    if last is None or asked_at >= last["at"] + last["seconds"] or last["ending"] != swarm_job.DONE:
+        return
+    key = (row["id"], last["place"])
+    if asked_at < last["at"]:
+        connection.execute("DELETE FROM conversation_messages WHERE conversation = ? AND place = ?", key)
+        return
+    way = json.loads(row["agents"])[last["seat"]]["way"]
+    shown = swarm_job.shown_after(way, last["text"], asked_at - last["at"])
+    if shown != last["text"]:
+        connection.execute(
+            """UPDATE conversation_messages SET text = ?, ending = 'stopped'
+               WHERE conversation = ? AND place = ?""",
+            (shown, *key),
+        )

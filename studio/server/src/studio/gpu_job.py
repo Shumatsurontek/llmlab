@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from studio import catalogue, ledger
 from studio.db import add_event, dumps, transaction
-from studio.errors import StepFailed, Stopped, StudioError
+from studio.errors import NotSent, StepFailed, Stopped, StudioError
 from studio.limits import (
     BATTERY_CHECK_SECONDS,
     DOWNLOAD_ATTEMPTS,
@@ -148,11 +148,20 @@ def stop(connection, trainer, job: Job, call_id: str | None, *, attempts: int = 
         if ended is not None:
             spent = _stopped_usd(connection, trainer, job, ended)
             ledger.settle(connection, job.id, spent_usd=spent, note="stopped")
+            _close(trainer, job)
             return True
         if attempt < attempts - 1:
             time.sleep(POLL_SECONDS)
     ledger.mark_unconfirmed(connection, job.id, not_confirmed(job))
     return False
+
+
+def _close(trainer, job: Job) -> None:
+    """The job is over and its cost is settled, so a failure here changes neither."""
+    try:
+        trainer.close(job)
+    except Exception as error:
+        print(f"Could not take down {job.id}: {type(error).__name__}: {error}")
 
 
 def clear_unconfirmed(connection, trainer) -> None:
@@ -174,21 +183,26 @@ def clear_unconfirmed(connection, trainer) -> None:
 
 
 def _start(context: Context, make: Callable[[], Job]) -> dict:
+    """The reservation names the job in the same transaction as the step, so a studio that closes here always
+    finds both, or neither."""
     before = load(context)
     job = make()
-    ledger.reserve_gpu(
-        context.connection,
-        account=context.trainer.account(job),
-        job_id=job.id,
-        pipeline_id=context.id,
-        loop=context.loop,
-        step=context.step,
-        worst_usd=worst_usd(job),
-    )
     slim = {**asdict(job), "spec": {}}
     held = {"job": slim, "call_id": None, "cursor": 0, "result": None, "here": False}
     held["earlier"] = [] if before is None else _all(before)
-    _save(context, held)
+    with transaction(context.connection):
+        if context.should_stop():
+            raise Stopped("You stopped the run")
+        ledger.reserve(
+            context.connection,
+            account=context.trainer.account(job),
+            job_id=job.id,
+            pipeline_id=context.id,
+            loop=context.loop,
+            step=context.step,
+            worst_usd=worst_usd(job),
+        )
+        _save(context, held)
     try:
         held["call_id"] = context.trainer.submit(job)
     except AnswerLost:
@@ -197,7 +211,8 @@ def _start(context: Context, make: Callable[[], Job]) -> dict:
     except Exception as error:
         stopped = stop(context.connection, context.trainer, job, None)
         detail = "" if stopped else f" {not_confirmed(job)}"
-        raise StepFailed(f"The job could not start: {error}.{detail}") from error
+        kind = NotSent if stopped and isinstance(error, StepFailed) else StepFailed
+        raise kind(f"The job could not start: {error}.{detail}") from error
     ledger.sent(context.connection, job.id)
     _save(context, held)
     return held
@@ -287,6 +302,7 @@ def _finish(context: Context, job: Job, held: dict) -> None:
         )
         _save(context, held)
         ledger.settle(context.connection, job.id, spent_usd=spent, note=note)
+    _close(context.trainer, job)
     if update.state == "cancelled":
         by_person = context.should_stop() or not update.reason
         raise Stopped(_stopped(job) if by_person else update.reason)

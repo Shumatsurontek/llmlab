@@ -59,6 +59,11 @@ class Paths:
         """Conversations the person dropped. They stay here until the person deletes them."""
         return self.home / "traces"
 
+    @property
+    def datasets(self) -> Path:
+        """What was read about public datasets, so that one opens again at once and offline."""
+        return self.home / "datasets"
+
     def base_gguf(self, model_id: str, revision: str) -> Path:
         return self.home / "models" / f"{model_id.split('/')[-1]}-{revision[:8]}-q8.gguf"
 

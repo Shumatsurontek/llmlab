@@ -1,0 +1,26 @@
+@layer components {
+  .answer { margin-top: 12px; }
+  .answer h2, main > .empty h2, .head[data-top="alone"] > h1 { font-size: var(--size-headline); line-height: var(--lead-headline); font-weight: 400; letter-spacing: var(--track-headline); text-wrap: balance; }
+  main > .empty { margin-top: 12px; }
+  .answer h2 + p { font-size: 15px; line-height: 22px; }
+  main > .answer.answer + * { margin-top: 26px; }
+  main > .answer + .bringing.by-type .answers-view { margin-top: 0; }
+
+  .head[data-top="tabs"]:not([data-stuck="true"]) > h1,
+  main:has(> :is(.answer, .empty)) > .head[data-top]:not([data-stuck="true"], [data-top="named"], [data-top="total"]) > h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .head[data-top="tabs"] > .tabs.tabs { margin-left: -12px; }
+  .head:is([data-top="tabs"], [data-top="alone"]) > .call { margin-left: auto; }
+
+  @media (min-width: 801px) {
+    main:has(> .answer):has(> .head[data-top="alone"]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; column-gap: 32px; }
+    main:has(> .answer):has(> .head[data-top="alone"]) > * { grid-column: 1 / -1; min-width: 0; }
+    main:has(> .answer) > .head[data-top="alone"][data-top] { grid-area: 1 / 2; align-self: start; min-height: 0; margin-top: 16px; }
+    main:has(> .head[data-top="alone"]) > .answer:not(.answer ~ .answer) { grid-area: 1 / 1; margin-top: 18px; }
+  }
+  .frame[data-panel="open"] main > :is(.answer, .empty) h2 { font-size: 28px; line-height: 34px; }
+  @media (max-width: 800px) {
+    .answer h2, main > .empty h2, .head[data-top="alone"] > h1 { font-size: 28px; line-height: 34px; }
+    .head[data-top="tabs"] > .tabs.tabs { margin-left: -16px; }
+    .head[data-top] > .call { margin-left: auto; }
+  }
+}

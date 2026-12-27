@@ -14,7 +14,7 @@ PREFIX = "checkpoint-"
 TRAINED_PART = ".default."
 HEADER_LENGTH_BYTES = 8
 MOST_HEADER_BYTES = 16_000_000
-FREE_TO_CHANGE = ("gpu", "region", "cores", "memory_gb", "patience", "most_minutes")
+FREE_TO_CHANGE = ("gpu", "auto_card", "region", "cores", "memory_gb", "patience", "most_minutes")
 
 
 def recipe(spec: dict) -> str:

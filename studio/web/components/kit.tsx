@@ -108,8 +108,6 @@ function arrows(event: React.KeyboardEvent<HTMLElement>, items: string, choose: 
 export type Option = { value: string; label: string };
 type Chooser = { label: string; value: string; options: Option[]; onChange: (value: string) => void };
 
-/** What each word of a page means, one under the other. */
-export const Defined = ({ items }: { items: [string, string][] }) => <dl className="defined">{items.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 
 export function Tabs({ label, value, options, onChange }: Chooser) {
   return (
@@ -211,7 +209,7 @@ function TableBox({ label, top, children }: Children & { label: string; top?: bo
 /** `width` in pixels, or any CSS width. One column has none and takes the rest. `least` is the smallest readable table. */
 export type Column = { label: React.ReactNode; name?: string; width?: number | string; narrow?: number; end?: boolean; now?: boolean };
 export function Table({ label, columns, pick, tall, top, talk, answers, trial, look, least = 720, children }: Children & {
-  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; answers?: boolean; trial?: boolean; look?: "checks" | "score" | "checks who" | "past" | "saved" | "ways" | "scores"; least?: number;
+  label: string; columns: Column[]; pick?: boolean; tall?: boolean; top?: boolean; talk?: boolean; answers?: boolean; trial?: boolean; look?: "checks" | "score" | "checks who" | "past" | "saved" | "ways" | "scores" | "prices" | "cards" | "trio" | "sums" | "keep" | "runs" | "against"; least?: number;
 }) {
   return (
     <TableBox label={label} top={top}>
@@ -223,15 +221,17 @@ export function Table({ label, columns, pick, tall, top, talk, answers, trial, l
     </TableBox>
   );
 }
-export const Row = ({ selected, total, aside, open, onPoint, children }: Children & { selected?: boolean; total?: boolean; aside?: boolean; open?: boolean; onPoint?: () => void }) => (
-  <tr aria-selected={selected} data-total={total} data-aside={aside} data-open={open || undefined} onPointerDown={onPoint}>{children}</tr>
+export const Row = ({ selected, total, aside, off, open, onPoint, children }: Children & { off?: boolean; selected?: boolean; total?: boolean; aside?: boolean; open?: boolean; onPoint?: () => void }) => (
+  <tr aria-selected={selected} data-total={total} data-aside={aside} data-off={off || undefined} data-open={open || undefined} onPointerDown={onPoint}>{children}</tr>
 );
 /** `tip` shows the whole text when the cell cuts it. `onPick` repeats the choice of the first cell, for a cell whose content covers it. */
-export function Cell({ end, num, now, tone, strong, wrap, tip, always, span, onPick, children }: Children & {
+export function Cell({ name, none, end, num, now, tone, strong, wrap, tip, always, span, onPick, children }: Children & {
+  /** Named on a phone, where the table has no header. `none` hides an empty value there. */
+  name?: string; none?: boolean;
   end?: boolean; now?: boolean; wrap?: boolean; onPick?: () => void; num?: boolean; tone?: "quiet" | "soft" | "right"; strong?: boolean; tip?: string; always?: boolean; span?: number;
 }) {
   const look = [end && "end", num && "num", now && "now", tone, strong && "strong", wrap && "wrap"].filter(Boolean).join(" ");
-  return <td className={look || undefined} data-tip={tip} data-tip-always={always} colSpan={span} data-picks={onPick ? true : undefined} onClick={onPick}>{children}</td>;
+  return <td className={look || undefined} data-tip={tip} data-tip-always={always} data-name={name} data-none={none || undefined} colSpan={span} data-picks={onPick ? true : undefined} onClick={onPick}>{children}</td>;
 }
 export const NoRow = ({ span, children }: Children & { span: number }) => <tr><td className="none" colSpan={span}>{children}</td></tr>;
 export function PickCell({ note, strong, onPick, href, before, children }: Children & { note?: string; strong?: boolean; onPick?: () => void; href?: string; before?: React.ReactNode }) {

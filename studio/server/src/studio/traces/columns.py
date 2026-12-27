@@ -6,10 +6,12 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
 from studio.errors import StudioError
+from studio.traces.calls import in_studio_form
 from studio.traces.conversation import Message
 from studio.traces.messages import Unreadable, read_messages
 
 TEXT, NUMBER, LABEL, MESSAGES, CHOICES, OTHER = "text", "number", "label", "messages", "choices", "other"
+READABLE = (TEXT, NUMBER, LABEL, CHOICES)
 QUESTION, ANSWER, MORE, SYSTEM = "question", "answer", "more", "system"
 ROLES = (QUESTION, ANSWER, MORE, CHOICES, SYSTEM, MESSAGES)
 LETTERS = "ABCDEFGHIJ"
@@ -33,6 +35,13 @@ QUESTIONS = (
     "request",
     "source",
     "body",
+    "src",
+    "sql_prompt",
+    "sms",
+    "tweet",
+    "review",
+    "comment",
+    "email",
 )
 ANSWERS = (
     "answer",
@@ -56,8 +65,11 @@ ANSWERS = (
     "reason",
     "translation",
     "chosen",
+    "tgt",
+    "entities",
+    "item",
 )
-EXTRAS = ("context", "input", "passage", "schema", "tools", "background")
+EXTRAS = ("context", "input", "passage", "schema", "tools", "background", "sql_context")
 CHOICE_NAMES = ("choices", "options", "endings")
 TALK_KEYS = ({"role", "content"}, {"from", "value"})
 NUMBERS = ("int", "uint", "float", "double", "bool", "decimal")
@@ -143,7 +155,9 @@ def guess(columns: list[Column]) -> dict[str, str | list[str]]:
     found: dict[str, str | list[str]] = {role: "" for role in ROLES} | {MORE: []}
     talk = [column.name for column in columns if column.kind == MESSAGES]
     if talk:
-        return {**found, MESSAGES: talk[0], SYSTEM: _named(columns, ("system", "system_prompt"), (TEXT,))}
+        tools = _named(columns, ("tools",), (TEXT, CHOICES))
+        system = _named(columns, ("system", "system_prompt"), (TEXT,))
+        return {**found, MESSAGES: talk[0], SYSTEM: system, MORE: [tools] if tools else []}
     question = _named(columns, QUESTIONS, (TEXT,))
     left = [column for column in columns if column.name != question]
     answer = _first_answer(left)
@@ -167,7 +181,10 @@ def refusal(columns: list[Column], chosen: dict[str, str | list[str]]) -> str:
     if unknown:
         return f"There is no column named {unknown[0]}"
     if chosen[MESSAGES]:
-        return "" if kinds[chosen[MESSAGES]] == MESSAGES else f"{chosen[MESSAGES]} holds no conversation"
+        if kinds[chosen[MESSAGES]] != MESSAGES:
+            return f"{chosen[MESSAGES]} holds no conversation"
+        wrong = next((name for name in chosen[MORE] if kinds[name] in (MESSAGES, OTHER)), "")
+        return f"The studio can't read {wrong} as text" if wrong else ""
     if not chosen[QUESTION] or not chosen[ANSWER]:
         return "Choose the column of the message and the column of the answer."
     if chosen[QUESTION] == chosen[ANSWER] or chosen[ANSWER] in chosen[MORE]:
@@ -227,11 +244,29 @@ def _letter(answer: object, texts: list[str], names: list[str]) -> str:
     raise Unreadable("Its right answer is none of the choices")
 
 
+def _answered(message: Message) -> Message:
+    if message.role != "assistant":
+        return message
+    return Message(role=message.role, text=in_studio_form(message.text))
+
+
+def _with_more(said: tuple[Message, ...], added: list[str]) -> tuple[Message, ...]:
+    """What the model needs to answer, such as its tools, goes with the first message of the person."""
+    place = next((n for n, message in enumerate(said) if message.role == "user"), None)
+    if place is None or not any(added):
+        return said
+    text = "\n\n".join(part for part in (said[place].text, *added) if part)
+    return (*said[:place], Message(role="user", text=text), *said[place + 1 :])
+
+
 def messages(row: dict, columns: dict[str, Column], chosen: dict) -> tuple[Message, ...]:
     """One row as the messages of a conversation."""
     if chosen[MESSAGES]:
         system = row.get(chosen[SYSTEM]) if chosen[SYSTEM] else None
-        return read_messages(row.get(chosen[MESSAGES]), system=system)
+        said = tuple(
+            _answered(message) for message in read_messages(row.get(chosen[MESSAGES]), system=system)
+        )
+        return _with_more(said, [_text(columns[name], row.get(name)) for name in chosen[MORE]])
     parts = [_text(columns[name], row.get(name)) for name in (chosen[QUESTION], *chosen[MORE])]
     if not parts[0]:
         raise Unreadable("Its message is empty")
@@ -243,7 +278,7 @@ def messages(row: dict, columns: dict[str, Column], chosen: dict) -> tuple[Messa
             raise Unreadable("Its answer is empty")
         answer = _letter(given, texts, names)
     else:
-        answer = _text(columns[chosen[ANSWER]], row.get(chosen[ANSWER]))
+        answer = in_studio_form(_text(columns[chosen[ANSWER]], row.get(chosen[ANSWER])))
     if not answer:
         raise Unreadable("Its answer is empty")
     said = [Message(role="user", text="\n\n".join(part for part in parts if part))]

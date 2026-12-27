@@ -14,7 +14,7 @@ class RealTrainer:
     name = "real"
 
     def __init__(self, home: Path) -> None:
-        self._machines = {"mac": MacTrainer(home), "modal": ModalTrainer()}
+        self._machines = {"mac": MacTrainer(home), "modal": ModalTrainer(home / "studio.db")}
 
     def _machine(self, gpu: str) -> MacTrainer | ModalTrainer:
         return self._machines[catalogue.gpu(gpu).place]
@@ -42,6 +42,9 @@ class RealTrainer:
 
     def download(self, job: Job, call_id: str, name: str, target: Path) -> None:
         self._machine(job.gpu).download(job, call_id, name, target)
+
+    def close(self, job: Job) -> None:
+        self._machine(job.gpu).close(job)
 
     def release(self, job: Job) -> None:
         self._machine(job.gpu).release(job)

@@ -2,252 +2,727 @@ from __future__ import annotations
 
 import itertools
 import json
+import random
 import threading
 
 import pytest
 from conftest import wait_until
-from studio.db import session
-from studio.errors import Refused
-from studio.swarms import desk
-from studio.swarms.study import headline, study
+from fastapi.testclient import TestClient
+from studio.api import create_app
+from studio.db import now, session
+from studio.errors import Refused, StudioError
+from studio.swarms import cast, desk, limits, old, thread
+from studio.swarms.thread import Agent, Said
 from studio.trainer import swarm_job
+from studio.trainer.swarm_job import Talk
 
-from studio import ledger
-from studio.projects import load_project
+from studio import engine, ledger
 
 SUBJECT = "Let's plan a picnic for Sunday. What do we need?"
+ORIGIN = "http://127.0.0.1:4600"
+ORIGINALS = [f"original:{name}" for name in ("LiquidAI/LFM3-1.7B", "Qwen/Qwen3-1.7B")]
 
 
-def made(studio) -> list[str]:
-    pipeline_id = studio.to_training(examples=100)
-    assert studio.advance(pipeline_id) == "done"
-    return [one["id"] for one in talkers(studio)]
+def agent(name: str, way: str = thread.WORDS) -> Agent:
+    return Agent(name=name, character=f"{name} is calm. Likes tea.", way=way, system="Only this form.")
 
 
-def emoji(studio):
-    return load_project(studio.paths.projects, "emoji")
+OTTO, MIRA, JUNO = agent("Otto"), agent("Mira"), agent("Juno")
+MOMO, DASH = agent("Momo", thread.EMOJI), agent("Dash", thread.CALL)
+FOUR = [OTTO, MIRA, JUNO, MOMO]
+TIMER = '{"tool": "set_timer", "arguments": {"minutes": 9}}'
+NO_TOOL = '{"tool": "no_tool", "arguments": {}}'
 
 
-def talkers(studio) -> list[dict]:
-    return desk.start_page(studio.connection, studio.paths, studio.trainer, emoji(studio))["models"]
+def thread_of(*spoken: tuple[int, str]) -> list[Said]:
+    return [Said(place=place, seat=seat, text=text) for place, (seat, text) in enumerate(spoken)]
 
 
-def ask(studio, models: list[str], subject: str = SUBJECT, **settings) -> str:
-    chosen = {"subject": subject, "models": models, "settings": {**desk.USUAL, **settings}}
-    return desk.ask(studio.connection, studio.paths, studio.trainer, emoji(studio), **chosen)
+def turn(agents, said, seed=0, **options):
+    return thread.next_speaker(agents, said, random.Random(seed), **options)
 
 
-def work(studio, connection=None) -> None:
-    connection = connection or studio.connection
-    asked = desk.next_asked(connection)
-    desk.work_one(connection, studio.paths, studio.trainer, emoji(studio), asked)
+# Who speaks next
+
+
+def test_an_agent_that_is_named_answers():
+    said = thread_of((0, "Rain again."), (1, "Juno, what would you bring?"))
+    assert all(turn(FOUR, said, seed) == (2, thread.NAMED) for seed in range(20))
+
+
+def test_the_last_one_named_is_the_one_spoken_to():
+    said = thread_of((1, "Otto is wrong. Juno, what do you think?"))
+    assert turn(FOUR, said)[0] == 2
+
+
+def test_the_name_a_message_opens_with_is_the_one_it_is_for():
+    said = thread_of((1, "Juno, what do you make of Otto's boat?"))
+    assert turn(FOUR, said) == (2, thread.NAMED)
+
+
+def test_a_question_opens_with_the_name_of_whoever_was_silent_the_longest():
+    said = thread_of((0, "a"), (1, "b"), (2, "c"), (3, "🍓"))
+    assert thread.start_of(FOUR, 2, said, thread.ASK) == "Otto,"
+    assert thread.start_of(FOUR, 2, said, "angle") == ""
+
+
+def test_a_name_inside_a_word_or_without_its_capital_calls_nobody():
+    assert thread.named_in([OTTO, DASH], "A dash of salt, and Dashes too", but=0) == []
+
+
+def test_nobody_speaks_twice_in_a_row_or_is_left_out_for_long():
+    for seed in range(30):
+        rng, said = random.Random(seed), []
+        for _ in range(60):
+            seat, _ = thread.next_speaker(FOUR, said, rng)
+            text = "Otto and Mira, you two." if seat in (0, 1) else "Well."
+            said.append(Said(place=len(said), seat=seat, text=text))
+        order = [one.seat for one in said]
+        assert all(first != second for first, second in itertools.pairwise(order))
+        most = thread.LEFT_OUT_AFTER * len(FOUR) + len(FOUR)
+        for start in range(len(order) - most):
+            assert set(order[start : start + most]) == {0, 1, 2, 3}, (
+                "two agents can't keep the talk to themselves"
+            )
+
+
+def test_a_specialist_lets_the_others_talk_before_it_comes_back():
+    said = thread_of((0, "a"), (3, "🍓"), (1, "Momo, more?"))
+    assert all(turn(FOUR, said, seed)[0] != 3 for seed in range(30))
+
+
+def test_the_first_word_goes_to_an_agent_that_can_talk():
+    assert all(turn([MOMO, DASH, OTTO], [], seed)[0] == 2 for seed in range(10))
+
+
+# One thread that everyone reads
+
+
+def test_every_agent_reads_the_same_messages_with_names_and_knows_who_is_there():
+    said = thread_of((0, "Rain again."), (3, "🌧️"), (1, "Bring a tent."))
+    read = []
+    for seat in (0, 1, 2):
+        (system, asked), opening = thread.shown_to(FOUR, seat, SUBJECT, said, "")
+        assert system["content"].startswith(f"You are {FOUR[seat].name}, in a group chat with")
+        assert opening == f"{FOUR[seat].name}:"
+        assert all(one.name in system["content"] for one in FOUR)
+        read.append(asked["content"].split("\n\n")[1])
+    assert read == ["Otto: Rain again.\nMomo: 🌧️\nMira: Bring a tent."] * 3
+
+
+def test_a_specialist_reads_the_prompt_of_its_training_and_one_message():
+    said = thread_of((0, "Rain again."), (1, "Bring a tent."), (3, "🌧️"))
+    messages, opening = thread.shown_to([OTTO, MIRA, DASH, MOMO], 2, SUBJECT, said, "")
+    assert messages == [
+        {"role": "system", "content": "Only this form."},
+        {"role": "user", "content": "Bring a tent."},
+    ]
+    assert opening == ""
+
+
+def test_a_call_is_read_by_the_others_as_a_line_with_the_same_values():
+    said = thread_of((1, TIMER))
+    assert thread.remembered([OTTO, DASH], said) == ["Dash: [wants to set timer: minutes 9]"]
+
+
+def test_the_memory_for_text_keeps_the_end_of_the_thread():
+    said = thread_of(*((turn % 2, f"message {turn}") for turn in range(50)))
+    lines = thread.remembered(FOUR, said)
+    assert len(lines) == limits.TALK_MEMORY_MESSAGES and lines[-1].endswith("message 49")
+    long = thread_of(*((turn % 2, "x" * 2500) for turn in range(5)))
+    assert sum(map(len, thread.remembered(FOUR, long))) <= limits.TALK_MEMORY_CHARS
+
+
+# Whom a message answers
+
+
+@pytest.mark.parametrize(
+    ("seat", "text", "why", "expected"),
+    [
+        (1, "I'd bring a tent.", thread.NAMED, (0, 2)),
+        (1, "Otto, that is silly.", thread.WAITED, (0, 2)),
+        (1, "Juno had a better idea.", thread.WAITED, (2, None)),
+        (1, "Juno, is Otto right?", thread.WAITED, (2, None)),
+        (1, "Juno, is Otto right?", thread.NAMED, (2, None)),
+        (1, "Let Juno and Momo decide.", thread.WAITED, (None, None)),
+        (1, "I'd bring a tent.", thread.WAITED, (None, None)),
+        (3, "⛺", thread.WAITED, (0, 2)),
+    ],
+)
+def test_a_message_says_whom_it_answers_only_when_that_is_sure(seat, text, why, expected):
+    said = thread_of((2, "A boat!"), (3, "🚤"), (0, "Rain again."))
+    assert thread.answered(FOUR, seat, text, said, why) == expected
+
+
+# What stays out of the thread
+
+
+def test_a_loop_is_found_with_its_piece_and_its_count():
+    assert thread.loop_in("🍪🍰🍩🍩🍩🍩") == ("🍩", 4, 2)
+    assert thread.loop_in("so good so good so good so good ")[1] == 4
+    assert thread.loop_in("That costs 10000 euros... maybe") is None
+
+
+@pytest.mark.parametrize(
+    ("seat", "text", "why"),
+    [
+        (0, "Bring a big warm blanket for the cold grass.", "repeat"),
+        (0, "I think we need music, loud music.", ""),
+        (1, "As an AI, I can't eat.", "machine"),
+        (0, "Paint the signs first. Ten words only.", "note"),
+        (0, "Paint the signs first. (10 words)", "note"),
+        (3, "🍓 yes", "form"),
+        (3, "🍓🧺", "repeat"),
+        (3, "🎈", ""),
+        (0, "", "empty"),
+    ],
+)
+def test_what_is_said_again_or_not_in_its_form_stays_out(seat, text, why):
+    said = thread_of((1, "Bring a big warm blanket for the grass."), (3, "🍓🧺"))
+    assert thread.trouble(FOUR, seat, text, said) == why
+
+
+def test_a_talk_that_left_its_subject_is_brought_back_to_it():
+    subject = "How do we make our street nicer?"
+    away = thread_of(*((place % 3, f"The pump number {place} leaks.") for place in range(8)))
+    assert thread.note_for(FOUR, 0, subject, away, [], random.Random(1))[0] == thread.BACK
+    assert thread.note_for(FOUR, 0, subject, away, [thread.BACK], random.Random(1))[0] != thread.BACK
+    near = thread_of(*((place % 3, f"The street needs {place} trees.") for place in range(8)))
+    assert not thread.astray(FOUR, subject, near)
+
+
+def test_an_emoji_agent_does_not_copy_another_one():
+    pair = [OTTO, MOMO, agent("Vivi", thread.EMOJI)]
+    said = thread_of((0, "Benches?"), (1, "👍🎨"))
+    assert thread.trouble(pair, 2, "👍🎨", said) == "repeat"
+    assert thread.trouble(pair, 2, "👍🌳", said) == ""
+
+
+def test_a_message_loses_what_small_models_put_around_it():
+    told = [
+        ('*grins* Otto: "Bring *two* tents 🎈 now."', True, "Bring two tents now."),
+        ("We meet at noon. Then we", False, "We meet at noon."),
+        ("We meet at", False, ""),
+        ("🎈! We meet at noon.", True, "We meet at noon."),
+    ]
+    for text, whole, expected in told:
+        assert thread.tidy(OTTO, text, whole=whole) == expected
+
+
+def talking(agents, answers, said=(), seed=1) -> tuple[Talk, list]:
+    """`answers` gives what each seat writes, as a function of the number of the call."""
+    calls = []
+
+    def write(seat, messages, opening, sampling, go_on):
+        calls.append((seat, messages, sampling))
+        text = ""
+        for piece in answers(seat, len(calls)):
+            text += piece
+            if not go_on(text):
+                return text, False
+        return text, True
+
+    return Talk(agents, SUBJECT, list(said), seed=seed, write=write), calls
+
+
+def fresh(call: int) -> str:
+    return " ".join(
+        random.Random(call).sample(["tent", "boat", "cheese", "rope", "music", "bread", "map"], 5)
+    ) + str(call)
+
+
+def test_a_loop_is_stopped_as_it_is_written_shown_once_and_never_read_by_the_others():
+    pieces = []
+
+    def answers(seat, call):
+        for piece in ["🍪"] + ["🍩"] * 60 if seat == 1 else [fresh(call)]:
+            pieces.append(piece)
+            yield piece
+
+    talk, calls = talking([OTTO, MOMO], answers)
+    first, cut, after = talk.next(), talk.next(), talk.next()
+    assert first["ending"] == "done"
+    assert (cut["text"], cut["ending"], cut["piece"], cut["times"]) == ("🍪🍩", "looped", "🍩", 4)
+    assert pieces.count("🍩") == 4 * limits.TALK_TRIES, "it is stopped at the fourth, not at the sixtieth"
+    assert after is None or after["seat"] != 1
+    assert all("🍩" not in message["content"] for _, messages, _ in calls for message in messages)
+
+
+def test_an_agent_that_only_repeats_itself_lets_another_speak():
+    said = [{"seat": 0, "text": "Bring a tent and a rope for the boat", "ending": "done"}]
+    talk, _ = talking(
+        [OTTO, MIRA, JUNO],
+        lambda seat, call: ["Bring a tent and a rope for the boat"] if seat == 1 else [fresh(call)],
+        said,
+    )
+    for seed in range(5):
+        talk._seed = seed
+        assert talk.next()["seat"] != 1
+    assert {"repeat"} == {one["why"] for one in talk.dropped}
+
+
+def test_a_message_keeps_what_the_studio_told_its_agent_and_the_tries_it_refused():
+    said = [{"seat": 1, "text": "Bring a tent and a rope for the boat", "ending": "done"}]
+    talk, calls = talking(
+        [OTTO, MIRA],
+        lambda seat, call: ["Bring a tent and a rope for the boat"] if call < 2 else [fresh(call)],
+        said,
+    )
+    message = talk.next()
+    assert [one["why"] for one in message["refused"]] == ["repeat"] * len(message["refused"]) != []
+    assert message["note"] and message["told"]
+    assert calls[-1][1][-1]["content"].endswith(message["told"]), "the very words that the model read"
+    assert message["chosen"] == thread.WAITED
+
+
+def test_a_tool_that_has_nothing_to_do_passes_after_one_try():
+    said = [{"seat": 0, "text": "Hello", "ending": "done"}]
+    talk, calls = talking([OTTO, DASH], lambda seat, call: [NO_TOOL], said)
+    assert talk.next() is None
+    assert len(calls) == 1
+
+
+# Limits, on a clock that the test holds
+
+
+def spoken(
+    most_messages=200, most_seconds=1800, answers=None, agents=("Otto", "Mira")
+) -> tuple[dict, list[dict], list[float]]:
+    sent, clock, count = [], [0.0], itertools.count()
+    spec = {
+        "agents": [
+            {"name": name, "character": "Calm.", "way": thread.WORDS, "system": ""} for name in agents
+        ],
+        **{"subject": SUBJECT, "said": [], "seed": 1},
+        **{"most_messages": most_messages, "most_seconds": most_seconds},
+    }
+    vocabulary = [
+        f"{a}{b}" for a in "bdfgklmnprstvz" for b in ("abo", "eki", "ilu", "ona", "ure", "ysa", "oti")
+    ]
+
+    def write(seat, messages, opening, sampling, go_on):
+        return (answers or " ".join(random.Random(next(count)).sample(vocabulary, 8))), True
+
+    def wait(seconds):
+        clock[0] += seconds
+
+    ended = swarm_job.converse(
+        spec,
+        write,
+        lambda kind, **event: sent.append({"type": kind, **event}),
+        wait,
+        lambda: None,
+        lambda: clock[0],
+    )
+    return ended, sent, clock
+
+
+def test_it_ends_at_the_limit_of_messages():
+    ended, sent, _ = spoken(most_messages=12)
+    assert ended["ended"] == "messages"
+    assert sum(event["type"] == "message" for event in sent) == 12
+
+
+def test_it_ends_at_the_limit_of_time():
+    ended, _, clock = spoken(most_seconds=60)
+    assert ended["ended"] == "time" and 60 < clock[0] < 75
+
+
+def test_it_ends_when_nobody_has_anything_new_to_say():
+    ended, sent, _ = spoken(answers="Bring the big blanket and the cheese.")
+    assert ended["ended"] == "silence"
+    assert sum(event["type"] == "message" for event in sent) == 1
+
+
+def test_who_writes_and_whom_it_answers_are_known_before_the_first_word():
+    _, sent, _ = spoken(most_messages=5)
+    for writing, message in zip(sent[::2], sent[1::2], strict=True):
+        assert (writing["type"], message["type"]) == ("writing", "message")
+        assert all(writing[key] == message[key] for key in ("place", "seat", "to", "answers"))
+
+
+# The whole way, with the simulated models
+
+
+def ask(studio, agents=ORIGINALS, subject=SUBJECT) -> str:
+    return desk.ask(studio.connection, studio.paths, studio.trainer, subject=subject, agents=list(agents))
 
 
 def read(studio, name: str) -> dict:
-    return desk.read(studio.connection, emoji(studio), name)
+    return desk.read(studio.connection, name)
 
 
-def test_a_version_and_its_original_talk_in_turn_and_every_message_is_kept(studio):
-    models = made(studio)
-    assert models == ["1", "original:LiquidAI/LFM3-1.7B"]
-    name = ask(studio, models, times=3)
-    work(studio)
+@pytest.fixture
+def worker(studio):
+    """The studio's own worker, on another connection, as when the page is closed."""
+    threads = []
+
+    def begin(name: str) -> threading.Thread:
+        def work() -> None:
+            with session(studio.paths.database) as connection:
+                desk.work_one(connection, studio.trainer, name)
+
+        threads.append(threading.Thread(target=work))
+        threads[-1].start()
+        return threads[-1]
+
+    yield begin
+    for one in threads:
+        one.join(timeout=20)
+        assert not one.is_alive()
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "40")
+
+
+def said(studio, name: str) -> int:
+    return read(studio, name)["state"]["said"]
+
+
+def test_a_conversation_goes_on_with_nobody_watching_until_its_limit(studio):
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
     told = read(studio, name)
-    assert (told["status"], told["said"], told["total"]) == ("done", 24, 24)
-    assert [turn["seat"] for turn in told["threads"][0]] == [0, 1] * 4
-    assert [seat["label"] for seat in told["seats"]] == ["Version 1", "Original"]
-    assert all(fact["messages"] == 12 and len(fact["left"]) == 4 for fact in told["facts"])
-    assert told["title"].startswith("In this swarm, ")
+    assert told["state"]["status"] == "ended"
+    assert told["state"]["reason"] == desk.ENDINGS["messages"]
+    assert [one["place"] for one in told["messages"]] == list(range(limits.TALK_MESSAGES))
+    assert not [entry for entry in studio.ledger() if entry["state"] != "settled"]
     assert sum(entry["spent_usd"] for entry in studio.ledger() if entry["step"] == desk.KIND) == 0
 
 
-def test_the_page_opens_with_the_version_next_to_its_own_original(studio):
-    made(studio)
-    page = desk.start_page(studio.connection, studio.paths, studio.trainer, emoji(studio))
-    assert page["suggested"] == ["1", "original:LiquidAI/LFM3-1.7B"]
-    assert page["subject"] == SUBJECT
-    calls = load_project(studio.paths.projects, "tool-call")
-    page = desk.start_page(studio.connection, studio.paths, studio.trainer, calls)
-    assert page["suggested"] == []
-    assert not calls.starters or page["subject"] == calls.starters[0]["question"]
+def test_stop_cuts_at_once_and_go_on_continues_the_same_thread(studio, worker, slow, monkeypatch):
+    name = ask(studio)
+    working = worker(name)
+    wait_until(lambda: said(studio, name) >= 3)
+    desk.stop(studio.connection, name)
+    working.join(timeout=20)
+    before = read(studio, name)
+    assert (before["state"]["status"], before["state"]["reason"]) == ("stopped", desk.STOPPED)
+    assert before["state"]["writing"] is None and before["state"]["can_go_on"]
+    monkeypatch.setattr(desk, "TALK_MESSAGES", 10)
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "3000")
+    desk.go_on(studio.connection, studio.trainer, name)
+    desk.work_one(studio.connection, studio.trainer, name)
+    after = read(studio, name)
+    kept = len(before["messages"])
+    assert after["messages"][:kept] == before["messages"]
+    assert len(after["messages"]) == kept + 10, "going on gives a new limit"
 
 
-def test_a_swarm_is_only_started_with_two_to_four_models_that_are_here(studio):
-    models = made(studio)
+@pytest.mark.parametrize(
+    "error", [PermissionError("no access to the model"), StudioError("no access to the model")]
+)
+def test_a_conversation_that_cant_be_prepared_ends_with_its_reason_and_can_go_on(studio, monkeypatch, error):
+    def broken(*_):
+        raise error
+
+    name = ask(studio)
+    with monkeypatch.context() as patch:
+        patch.setattr(desk, "_make_job", broken)
+        desk.work_one(studio.connection, studio.trainer, name)
+    told = read(studio, name)["state"]
+    assert (told["status"], told["reason"]) == ("stopped", "It could not start: no access to the model")
+    assert told["can_go_on"] and desk.next_asked(studio.connection) is None, "the worker is free again"
+
+
+def test_pause_lets_the_agent_finish_and_frees_the_mac(studio, worker, slow):
+    name = ask(studio)
+    working = worker(name)
+    wait_until(lambda: said(studio, name) >= 2)
+    desk.pause(studio.connection, name)
+    working.join(timeout=20)
+    told = read(studio, name)
+    assert (told["state"]["status"], told["state"]["reason"]) == ("paused", desk.PAUSED)
+    assert all(one["ending"] == "done" for one in told["messages"])
+    assert not [entry for entry in studio.ledger() if entry["state"] != "settled"]
+    desk.stop(studio.connection, name)
+    assert read(studio, name)["state"]["status"] == "stopped"
+
+
+def test_what_was_not_shown_yet_when_it_stopped_is_not_kept(studio):
+    name = ask(studio)
+    row = desk._row(studio.connection, name)
+    words = "one two three four five"
+    keys = "conversation, place, seat, text, ending, piece, times, chosen, note, told, refused, seconds, at"
+    for place, at in enumerate((100.0, 200.0)):
+        studio.connection.execute(
+            f"""INSERT INTO conversation_messages ({keys})
+                VALUES (?, ?, 0, ?, 'done', '', 0, '', '', '', '[]', 0.8, ?)""",
+            (name, place, words, at),
+        )
+    desk._keep_what_was_shown(studio.connection, row, 200.4)
+    last = read(studio, name)["messages"][-1]
+    assert (last["text"], last["ending"]) == ("one two three", "stopped")
+    desk._keep_what_was_shown(studio.connection, row, 199.0)
+    assert [one["text"] for one in read(studio, name)["messages"]] == [words, "one two three"]
+
+
+def test_a_conversation_gives_way_to_a_run(studio, worker, slow):
+    name = ask(studio)
+    working = worker(name)
+    wait_until(lambda: said(studio, name) >= 1)
+    studio.create()
+    working.join(timeout=20)
+    told = read(studio, name)["state"]
+    assert (told["status"], told["reason"]) == ("paused", desk.GAVE_WAY)
+    with pytest.raises(Refused, match="busy"):
+        desk.go_on(studio.connection, studio.trainer, name)
+
+
+def test_a_studio_that_restarts_takes_the_conversation_back(studio, slow, monkeypatch):
+    name = ask(studio)
+    held = desk._begin(studio.connection, studio.trainer, desk._row(studio.connection, name))
+    wait_until(lambda: (studio.paths.home / "fake-gpu" / held["job"]["id"] / "events.jsonl").is_file())
+    assert desk.next_asked(studio.connection) == name
+    threading.Timer(1.0, lambda: _pause_from_elsewhere(studio, name)).start()
+    desk.work_one(studio.connection, studio.trainer, name)
+    told = read(studio, name)
+    assert told["state"]["status"] == "paused"
+    assert [one["place"] for one in told["messages"]] == list(range(len(told["messages"])))
+
+
+def _pause_from_elsewhere(studio, name: str) -> None:
+    with session(studio.paths.database) as connection:
+        desk.pause(connection, name)
+
+
+def test_one_that_closed_while_starting_can_go_on(studio):
+    name = ask(studio)
+    studio.connection.execute("UPDATE conversations SET status = 'running' WHERE id = ?", (name,))
+    desk.work_one(studio.connection, studio.trainer, name)
+    told = read(studio, name)["state"]
+    assert (told["status"], told["reason"], told["can_go_on"]) == ("paused", desk.CLOSED, True)
+
+
+def test_a_failure_says_why_and_keeps_the_messages(studio, monkeypatch):
+    monkeypatch.setenv("STUDIO_FAKE_FAULT", "crash")
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
+    told = read(studio, name)
+    assert told["state"]["status"] == "stopped" and "out of memory" in told["state"]["reason"]
+    assert told["messages"]
+
+
+def test_the_whole_thread_has_a_limit_too(studio, monkeypatch):
+    monkeypatch.setattr(desk, "TALK_ALL_MESSAGES", 15)
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
+    told = read(studio, name)["state"]
+    assert (told["said"], told["can_go_on"]) == (15, False)
+    with pytest.raises(Refused, match="15 messages"):
+        desk.go_on(studio.connection, studio.trainer, name)
+
+
+def test_only_two_to_four_agents_that_are_here_can_start_and_one_talk_at_a_time(studio):
     for wrong, why in (
-        (models[:1], "Choose 2 to 4"),
-        ([models[0], models[0]], "different models"),
-        ([models[0], "7"], "no file on this Mac"),
+        (ORIGINALS[:1], "Choose 2 to 4"),
+        ([ORIGINALS[0]] * 2, "different"),
+        ([ORIGINALS[0], "x:1"], "no model"),
     ):
         with pytest.raises(Refused, match=why):
             ask(studio, wrong)
     with pytest.raises(Refused, match="characters"):
-        ask(studio, models, subject="  ")
-    assert desk.next_asked(studio.connection) is None
+        ask(studio, subject="  ")
+    ask(studio)
+    with pytest.raises(Refused, match="busy"):
+        ask(studio)
 
 
-def test_a_thread_that_the_models_could_not_read_to_its_end_is_refused(studio, monkeypatch):
-    models = made(studio)
-    monkeypatch.setattr(desk, "SWARM_CONTEXT_TOKENS", 1000)
-    with pytest.raises(Refused, match="Use fewer rounds"):
-        ask(studio, models, rounds=12)
-
-
-def test_a_swarm_never_starts_beside_another_job(studio):
-    models = made(studio)
+def test_it_never_starts_beside_another_job(studio):
     ledger.reserve_gpu(
         studio.connection, account="fake", job_id="x", pipeline_id="x", loop=0, step="score", worst_usd=0.0
     )
     with pytest.raises(Refused, match="busy"):
-        ask(studio, models)
-    ledger.settle(studio.connection, "x", spent_usd=0.0, note="done")
-    ask(studio, models)
-    with pytest.raises(Refused, match="busy"):
-        ask(studio, models)
+        ask(studio)
 
 
-def test_a_stopped_swarm_keeps_its_messages_and_frees_the_mac(studio, monkeypatch):
-    models = made(studio)
-    monkeypatch.setenv("STUDIO_FAKE_SPEED", "20")
-    name = ask(studio, models, times=10, rounds=12)
+class Mac:
+    """This Mac, where models that don't fit together are refused before the first one is loaded."""
 
-    def background() -> None:
-        with session(studio.paths.database) as connection:
-            work(studio, connection)
+    name = "mac"
 
-    thread = threading.Thread(target=background)
-    thread.start()
-    wait_until(lambda: read(studio, name)["said"] >= 3)
-    desk.stop(studio.connection, name)
-    thread.join(timeout=20)
-    told = read(studio, name)
-    assert (told["status"], told["reason"]) == ("stopped", desk.STOPPED)
-    assert 3 <= told["said"] < told["total"]
-    assert not [entry for entry in studio.ledger() if entry["state"] != "settled"]
+    def unavailable(self, _machine: str) -> str:
+        return ""
 
 
-def test_a_failed_swarm_says_why_and_keeps_its_messages(studio, monkeypatch):
-    models = made(studio)
-    monkeypatch.setenv("STUDIO_FAKE_FAULT", "crash")
-    name = ask(studio, models)
-    work(studio)
-    told = read(studio, name)
-    assert told["status"] == "stopped" and "out of memory" in told["reason"]
-    assert told["said"] == 5
+def test_models_that_do_not_fit_together_are_refused_before_the_start_with_the_figures(monkeypatch):
+    chosen = [{"memory_gb": 2.2}, {"memory_gb": 3.3}]
+    needed = 5.5
+    monkeypatch.setattr(desk.memory, "available_gb", lambda _: needed + desk.KEPT_FREE_GB - 0.5)
+    with pytest.raises(
+        Refused, match=f"need {needed:.1f} GB of memory and this Mac has {needed - 0.5:.1f} GB"
+    ):
+        desk._refuse_if_no_room(Mac(), chosen)
+    monkeypatch.setattr(desk.memory, "available_gb", lambda _: needed + desk.KEPT_FREE_GB)
+    desk._refuse_if_no_room(Mac(), chosen)
 
 
-def test_the_time_shown_comes_from_the_messages_of_earlier_swarms(studio):
-    models = made(studio)
-    assert not desk.pace(studio.connection, emoji(studio))["measured"]
-    ask(studio, models)
-    work(studio)
-    assert desk.pace(studio.connection, emoji(studio)) == {
-        "message_seconds": 0.3,
-        "load_seconds": desk.GUESSED_LOAD_SECONDS,
-        "measured": True,
-    }
+def test_a_conversation_that_goes_on_is_checked_for_memory_again(studio, monkeypatch):
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
+    monkeypatch.setattr(desk.memory, "available_gb", lambda _: 5.0)
+    with pytest.raises(Refused, match=r"has 1\.0 GB free"):
+        desk.go_on(studio.connection, Mac(), name)
 
 
-def test_each_model_reads_its_own_messages_as_answers_and_the_others_as_one_person():
-    said = [(0, "a"), (1, "b"), (2, "c"), (0, "d"), (1, "e")]
-    assert swarm_job.seen_by(2, "s", said) == {
-        "history": [{"role": "user", "content": "s\na\nb"}, {"role": "assistant", "content": "c"}],
-        "prompt": "d\ne",
-    }
-    assert swarm_job.seen_by(0, "s", []) == {"history": [], "prompt": "s"}
+# The live page
 
 
-def test_a_thread_where_the_others_said_nothing_still_ends_with_a_person():
-    told = swarm_job.seen_by(0, "s", [(0, "a"), (1, "")])
-    assert told["prompt"] == swarm_job.SILENCE
+def test_the_stream_brings_each_message_and_closing_it_stops_nothing(studio, monkeypatch):
+    monkeypatch.setenv("STUDIO_FAKE_SPEED", "40")
+    monkeypatch.setattr("studio.limits.STREAM_MAX_SECONDS", 1.5)
+    app = create_app(studio.paths, studio.trainer, None, with_worker=True)
+    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+        name = client.post("/api/conversations", json={"subject": SUBJECT, "agents": ORIGINALS}).json()["id"]
+        wait_until(lambda: said(studio, name) >= 1)
+        seen: dict[int, dict] = {}
+        with client.stream("GET", f"/api/conversations/{name}/stream") as reply:
+            for line in reply.iter_lines():
+                if line.startswith("data: {") and len(line) > len("data: {}"):
+                    seen |= {one["place"]: one for one in json.loads(line[6:])["messages"]}
+        assert len(seen) >= 2 and sorted(seen) == list(range(len(seen)))
+        closed_at = said(studio, name)
+        wait_until(lambda: said(studio, name) > closed_at + 2)
+        client.post(f"/api/conversations/{name}/stop", json={})
+        wait_until(lambda: read(studio, name)["state"]["status"] == "stopped")
+        with client.stream("GET", f"/api/conversations/{name}/stream") as reply:
+            told = [line for line in reply.iter_lines() if line.startswith('data: {"state"')]
+        assert len(told) <= 2, "a conversation where nothing changes is not sent again and again"
+        assert client.get("/api/conversations/none/stream").status_code == 409
 
 
-@pytest.mark.parametrize("seats", [2, 3, 4])
-def test_a_mixed_order_gives_each_model_one_turn_per_round_and_never_two_in_a_row(seats):
-    for seed in range(50):
-        order = swarm_job.orders(seats, 12, mixed=True, seed=seed)
-        assert all(first != second for first, second in itertools.pairwise(order))
-        rounds = [order[at : at + seats] for at in range(0, len(order), seats)]
-        assert all(sorted(turns) == list(range(seats)) for turns in rounds)
+# The agents
 
 
-def thread_of(*texts: str, seats: int = 2) -> list[dict]:
-    return [
-        {"thread": 0, "turn": turn, "seat": turn % seats, "text": text, "finished": True}
-        for turn, text in enumerate(texts)
-    ]
+def test_the_agents_come_with_different_names_and_the_page_suggests_some_that_can_talk(studio):
+    pipeline_id = studio.to_training(examples=100)
+    assert studio.advance(pipeline_id) == "done"
+    page = desk.start_page(studio.connection, studio.paths, studio.trainer)
+    names = [one["name"] for one in page["agents"]]
+    assert len(set(names)) == len(names)
+    chosen = [one for one in page["agents"] if one["id"] in page["suggested"]]
+    assert sum(one["talks"] for one in chosen) == 3 and [one["way"] for one in chosen].count("emoji") == 1
+    assert len({one["animal"] for one in chosen}) == 4
+    assert len({one["color"] for one in chosen}) == 4
 
 
-def test_the_three_measures_are_counted_by_code(studio):
-    told = study(emoji(studio), ["Version 1", "Original"], thread_of("🧺🍞", "🍷", "🧺🍞", "ok 🍷"), rounds=2)
-    first, second = told["facts"]
-    assert (first["kept"], first["repeats"], first["later"], first["left"]) == (2, 1, 1, [1.0, 1.0])
-    assert (second["kept"], second["repeats"], second["left"]) == (1, 1, [1.0, 1.0])
-    assert not told["threads"][0][3]["kept"], "a word breaks the rule"
+def test_only_the_newest_version_of_a_specialist_is_in_front_and_none_has_an_invented_character(studio):
+    for _ in range(2):
+        assert studio.advance(studio.to_training(examples=100)) == "done"
+    page = desk.start_page(studio.connection, studio.paths, studio.trainer)
+    trained = [one for one in page["agents"] if one["way"] == "emoji"]
+    assert [one["older"] for one in trained] == [False] + [True] * (len(trained) - 1) and len(trained) > 1
+    assert not any(one["older"] for one in page["agents"] if one["talks"])
+    assert not any(one["character"] for one in trained)
 
 
-def test_an_empty_or_cut_message_breaks_the_rule(studio):
-    thread = thread_of("🧺", "")
-    thread[0]["finished"] = False
-    told = study(emoji(studio), ["Version 1", "Original"], thread, rounds=1)
-    assert [fact["kept"] for fact in told["facts"]] == [0, 0]
-
-
-def fact(label: str, kept: int, repeats: int, cut: int = 0) -> dict:
-    return {
-        "label": label,
-        "messages": 20,
-        "kept": kept,
-        "cut": cut,
-        "later": 15,
-        "repeats": repeats,
-        "left": [1.0],
-    }
-
-
-def test_the_sentence_says_what_happened_in_this_swarm_and_names_no_winner():
-    calm, loose, loud = fact("Version 19", 20, 2), fact("Original", 16, 6), fact("Version 4", 12, 13)
-    only = {"broken": "are not only emoji"}
-    assert headline([calm, loose], **only) == (
-        "In this swarm, the original broke the rule 4 times",
-        "4 of 20 messages from the original are not only emoji, against 0 of 20 from the other model. "
-        "Both models were told the same rule.",
+def test_a_character_that_the_person_wrote_reaches_the_others_and_an_empty_one_leaves_no_trace():
+    written = thread.Agent(
+        name="Momo", character="Loves cats. Hates rain.", way=thread.EMOJI, system="Emoji."
     )
-    assert headline([calm, loose, loud], **only)[0] == "In this swarm, version 4 kept saying the same thing"
-    assert headline([calm, calm], **only)[0] == "In this swarm, no model stood out"
+    bare = thread.Agent(name="Nora", character="", way=thread.WORDS)
+
+    def told(*agents, seat):
+        return thread.shown_to(list(agents), seat, SUBJECT, [], "")[0][0]["content"]
+
+    assert "Loves cats" in told(OTTO, written, seat=0)
+    assert "Nora:" not in told(OTTO, bare, seat=0) and "character" not in told(OTTO, bare, seat=1)
 
 
-def test_a_message_that_never_ended_is_not_said_to_hold_words(studio):
-    said = {"thread": 0, "turn": 0, "seat": 0, "text": "🌞" * 80, "finished": False}
-    told = study(emoji(studio), ["Original", "Version 4"], [said], rounds=2)
-    assert "from the original never ended" in told["line"]
-    mixed = headline([fact("Original", 11, 0, cut=6), fact("Version 4", 20, 0)], broken="are not only emoji")
-    assert "9 of 20 messages from the original are not only emoji, or never ended" in mixed[1]
+def test_a_call_is_told_as_a_wish_because_nobody_runs_it():
+    call = json.dumps({"tool": "set_light", "arguments": {"room": "whole house", "percent": 100}})
+    assert thread.as_read(DASH, call) == "[wants to set light: room whole house, percent 100]"
+    said = [thread.Said(place=0, seat=1, text=call)]
+    assert "hasn't happened" in thread.note_for([OTTO, DASH], 0, SUBJECT, said, [], random.Random(1))[1]
 
 
-def test_an_invisible_mark_after_an_emoji_is_not_a_word(studio):
-    said = {"thread": 0, "turn": 0, "seat": 0, "text": "🍪🪟\ufe0f", "finished": True}
-    told = study(emoji(studio), ["Original", "Version 4"], [said], rounds=2)
-    assert told["threads"][0][0]["kept"], "the reader sees two emoji and nothing else"
+def test_an_agent_keeps_its_color_and_shares_it_with_the_fewest_of_its_animal(studio):
+    def looks(*kinds):
+        agents = [{"id": name, "animal": animal} for name, animal in kinds]
+        cast._add_colors(studio.connection, agents)
+        return {one["id"]: one["color"] for one in agents}
+
+    many = [(f"hare {number}", "hare") for number in range(len(cast.COLORS))]
+    first = looks(("mira", "hedgehog"), *many)
+    assert {first[name] for name, _ in many} == set(cast.COLORS)
+    later = looks(("dash", "hedgehog"), ("mira", "hedgehog"), *many[3:])
+    assert later["dash"] != later["mira"]
+    assert all(later[name] == first[name] for name in later if name in first)
 
 
-def test_a_swarm_left_running_by_a_closed_studio_is_taken_back(studio):
-    models = made(studio)
-    name = ask(studio, models)
-    studio.connection.execute("UPDATE swarms SET status = 'running' WHERE id = ?", (name,))
-    assert desk.next_asked(studio.connection)[0] == name
-    work(studio)
-    assert read(studio, name)["reason"] == "The studio closed while it was starting."
+def test_the_example_of_an_agent_is_an_answer_it_really_gave(studio):
+    pipeline_id = studio.to_training(examples=100)
+    assert studio.advance(pipeline_id) == "done"
+    given = {
+        (one["question"], one["answer"])
+        for row in studio.connection.execute("SELECT answers FROM measurements").fetchall()
+        for one in json.loads(row["answers"])
+    }
+    agents = desk.start_page(studio.connection, studio.paths, studio.trainer)["agents"]
+    shown = [one["heard"] for one in agents if one["heard"]]
+    assert shown and all((one["asked"], one["answered"]) in given for one in shown)
+    assert next(one for one in agents if one["way"] == "emoji")["heard"]
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
+    talker = desk.start_page(studio.connection, studio.paths, studio.trainer)["agents"][0]
+    own = [one["text"] for one in read(studio, name)["messages"] if one["seat"] == 0]
+    assert talker["heard"] == {"asked": SUBJECT, "answered": own[0]}
 
 
-def test_the_same_thread_gets_the_same_seed_in_every_swarm(studio):
-    models = made(studio)
-    specs = []
-    for times in (1, 3):
-        name = ask(studio, models, times=times)
-        row = studio.connection.execute("SELECT * FROM swarms WHERE id = ?", (name,)).fetchone()
-        specs.append(desk._make_job(studio.trainer, emoji(studio), row).spec)
-        desk.stop(studio.connection, name)
-    assert specs[0]["seeds"] == specs[1]["seeds"][:1]
-    assert json.dumps(specs[0]["sampling"]) == json.dumps(specs[1]["sampling"])
-    assert specs[0]["system"] == emoji(studio).baseline_prompt, "every model is told the same rule"
+def test_what_steered_a_message_is_kept_with_it(studio):
+    name = ask(studio)
+    desk.work_one(studio.connection, studio.trainer, name)
+    messages = read(studio, name)["messages"]
+    assert all(one["told"] and one["note"] and one["chosen"] for one in messages)
+    assert all(isinstance(one["refused"], list) for one in messages)
+
+
+def test_a_name_an_animal_and_a_character_can_be_changed_and_put_back(studio):
+    def everyone():
+        return cast.everyone(studio.connection, studio.paths, studio.trainer)
+
+    before = everyone()
+    told = {"name": "Zelda", "animal": "bird", "character": "Loud."}
+    cast.change(studio.connection, before, ORIGINALS[0], **told)
+    after = next(one for one in everyone() if one["id"] == ORIGINALS[0])
+    assert {key: after[key] for key in told} == told and after["changed"]
+    for wrong, why in (("zelda", "already called"), ("Two Words", "one word"), ("A", "one word")):
+        with pytest.raises(Refused, match=why):
+            cast.change(studio.connection, everyone(), ORIGINALS[1], name=wrong, animal="owl", character="x")
+    cast.forget(studio.connection, ORIGINALS[0])
+    assert everyone() == before
+
+
+# Swarms from before
+
+
+def old_swarm(studio, status: str) -> None:
+    seats = json.dumps([{"id": "19", "label": "Version 19"}, {"id": "18", "label": "Version 18"}])
+    studio.connection.execute(
+        """INSERT INTO swarms (id, project, subject, seats, settings, status, created_at)
+           VALUES ('old', 'emoji', ?, ?, '{}', ?, ?)""",
+        (SUBJECT, seats, status, now()),
+    )
+    for thread_number, place in itertools.product(range(2), range(2)):
+        studio.connection.execute(
+            "INSERT INTO swarm_messages VALUES ('old', ?, ?, ?, '🧺', 1, 0.1)", (thread_number, place, place)
+        )
+
+
+def test_a_swarm_from_before_can_still_be_read(studio):
+    old_swarm(studio, "done")
+    assert [
+        one["id"] for one in desk.start_page(studio.connection, studio.paths, studio.trainer)["swarms"]
+    ] == ["old"]
+    told = old.read(studio.connection, "old")
+    assert told["models"] == ["Version 19", "Version 18"]
+    assert [(one["thread"], one["seat"]) for one in told["messages"]] == [(0, 0), (0, 1), (1, 0), (1, 1)]
+
+
+def test_a_swarm_that_the_update_interrupted_is_closed(studio):
+    old_swarm(studio, "running")
+    engine._work_once(studio.paths, studio.trainer)
+    status = studio.connection.execute("SELECT status, reason FROM swarms").fetchone()
+    assert tuple(status) == ("stopped", old.REPLACED)

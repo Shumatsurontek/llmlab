@@ -123,8 +123,10 @@ def _likely(low: float, high: float) -> str:
         return (
             f"The true gap is likely between {measure.points(low)} behind and {measure.points(high)} ahead."
         )
-    near, far = sorted((measure.whole(low), measure.whole(high)))
-    return f"The true gap is likely between {near} and {far} points."
+    near, far = sorted((abs(low), abs(high)))
+    if measure.in_points(near) == "0":
+        return f"The true gap is likely up to {measure.points(far)}."
+    return f"The true gap is likely between {measure.in_points(near)} and {measure.in_points(far)} points."
 
 
 def _title(gap: dict) -> str:
@@ -161,7 +163,7 @@ def reading(desk: tools.Desk, version: int) -> dict | None:
         place = "behind" if gap["gain"] < 0 else "ahead of"
         said = (
             f"{measure.points(gap['gain'])} {place} the best prompt"
-            if measure.whole(gap["gain"])
+            if gap["certain"] or measure.whole(gap["gain"])
             else "Level with the best prompt"
         )
         rows.append({"title": _title(gap), "text": f"{said}. {_likely(gap['low'], gap['high'])}"})

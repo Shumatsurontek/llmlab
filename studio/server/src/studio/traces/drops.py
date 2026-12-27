@@ -152,10 +152,11 @@ def add_file(
     *,
     drop_id: str | None,
     only_whole: bool,
+    chosen: dict | None = None,
 ) -> dict:
     """Reads one file, alone or with those already dropped. Nothing is kept when it can't be read."""
     began = time.monotonic()
-    reading = read_file(path, name, only_whole=only_whole)
+    reading = read_file(path, name, only_whole=only_whole, chosen=chosen)
     read_seconds = time.monotonic() - began
     if not reading.conversations:
         raise StudioError(f"There is no conversation in {name}")
@@ -223,6 +224,7 @@ def add_dataset(
     file: dict,
     origin: dict,
     read_seconds: float,
+    before_keeping: Callable[[], None] = lambda: None,
 ) -> dict:
     """Keeps a sample of a public dataset. Its rows are already published, so only keys and addresses that
     should not be there are masked. A number in it stays the number it is."""
@@ -233,6 +235,7 @@ def add_dataset(
             raise Refused(f"The studio keeps {MAX_TRACE_DROPS} imports. Delete one first.")
         own, began = uuid.uuid4().hex[:12], time.monotonic()
         hidden = [masked(own, row, (), find_names=False, only=PUBLIC_KINDS) for row in rows]
+        before_keeping()
         folder = paths.traces / own
         folder.mkdir(mode=0o700, parents=True)
         write_rows(folder / REAL, [row.as_dict() for row in rows])

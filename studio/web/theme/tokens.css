@@ -1,10 +1,5 @@
 /* Fonts: @fontsource-variable/instrument-sans and @fontsource-variable/geist-mono.
    Dark by default. <html data-theme="light"> or data-theme="system" changes it. light-dark(light, dark). */
-@custom-variant dark {
-  &:where(:root:not([data-theme="light"], [data-theme="system"]), :root:not([data-theme="light"], [data-theme="system"]) *) { @slot; }
-  @media (prefers-color-scheme: dark) { &:where([data-theme="system"], [data-theme="system"] *) { @slot; } }
-}
-
 :root { color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="system"] { color-scheme: light dark; }
@@ -57,6 +52,7 @@
   --tile-answers: #c65f45;
   --tile-benchmark: #7d66a8;
   --tile-models: #35857a;
+  --tile-agents: #9a6b45;
   --tile-settings: var(--side-line);
 
   --font-text: "Instrument Sans Variable", ui-sans-serif, system-ui, "Apple Color Emoji", sans-serif;
@@ -79,21 +75,12 @@
 
   --side-width: 216px;
   --gutter: 40px;
-  --page-wide: 1400px;
   --reading: 640px;
-  --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
   --row: 40px;
   --row-tight: 36px;
   --control: 32px;
-  --control-main: 32px;
 
   --round: 6px;
   --round-large: 12px;
@@ -103,36 +90,6 @@
   --edge: 0 2px 0 var(--line-control);
   --edge-main: 0 3px 0 var(--primary-edge);
   --shadow-raised: 0 8px 24px light-dark(rgb(27 44 33 / 0.14), rgb(0 0 0 / 0.45));
-
-  /* The names that shadcn's own components read. */
-  --background: var(--surface);
-  --foreground: var(--ink);
-  --card: var(--surface);
-  --card-foreground: var(--ink);
-  --popover: var(--surface-raised);
-  --popover-foreground: var(--ink);
-  --secondary: var(--surface-active);
-  --secondary-foreground: var(--ink);
-  --muted: var(--surface-quiet);
-  --muted-foreground: var(--ink-quiet);
-  --accent: var(--surface-active);
-  --accent-foreground: var(--ink);
-  --destructive: var(--error);
-  --border: var(--line);
-  --input: var(--line-strong);
-  --ring: var(--primary-line);
-  --radius: var(--round);
-  --sidebar: var(--surface-side);
-  --sidebar-foreground: var(--side-ink);
-  --sidebar-accent: var(--side-active);
-  --sidebar-accent-foreground: var(--side-ink);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-border: var(--side-line);
-  --sidebar-ring: var(--ring);
-  --chart-1: var(--mark);
-  --chart-2: var(--mark-other);
-  --chart-3: var(--primary-line);
 }
 
 @media (prefers-reduced-motion: reduce) { :root { --move: 0ms; } }
@@ -140,36 +97,4 @@
 @theme inline {
   --font-sans: var(--font-text);
   --font-mono: var(--font-code);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-good: var(--good);
-  --color-turn: var(--turn);
-  --radius-sm: 4px;
-  --radius-md: var(--round);
-  --radius-lg: var(--round-large);
 }

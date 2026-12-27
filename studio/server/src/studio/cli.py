@@ -6,21 +6,24 @@ import argparse
 import os
 import sys
 import time
+import webbrowser
 from pathlib import Path
 
-from studio import background, catalogue, claude_cli, engine, examples
+from studio import background, catalogue, claude_cli, engine, examples, llama
 from studio.benchmarks import offered
 from studio.config import HOME_VARIABLE, PREVIEW_VARIABLE, TRAINER_VARIABLE, Paths, load_paths, trainer_name
 from studio.db import initialise, now, session
 from studio.errors import StudioError
 from studio.projects import load_project
 from studio.rescore import bring_up_to_date
-from studio.settings import STARTING_SETTINGS, TrainSettings
+from studio.settings import HERE_MOST_MINUTES, STARTING_SETTINGS, TrainSettings
 from studio.steps import STEPS, claude_ceiling
+from studio.swarms import models
 from studio.writer import writer_of
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 4600
+AUTOMATIC = "auto"
 WAITING_EXIT, FAILED_EXIT = 3, 1
 FOLLOW_SECONDS = 0.5
 FOLLOW_MAX_SECONDS = 6 * 3600
@@ -130,6 +133,8 @@ def _serve(paths: Paths, trainer, args) -> int:
 
     web = Path(args.web).resolve() if args.web else None
     assert web is None or (web / "index.html").is_file(), f"{web} holds no built page"
+    llama.end_left(paths.home)
+    models.end_dead(paths.home)
     app = create_app(paths, trainer, web, with_worker=True)
     kind = (
         "simulation, nothing is real or billed"
@@ -154,12 +159,18 @@ def _parser() -> argparse.ArgumentParser:
     opened = commands.add_parser("open", help="start the page's server on its own, and leave it running")
     opened.add_argument("--port", type=int, default=DEFAULT_PORT)
     opened.add_argument("--web", required=True, help="folder of the built page")
+    opened.add_argument("--browser", action="store_true", help="show the page in the browser")
     commands.add_parser("close", help="stop the server started by open")
     run = commands.add_parser("run", help="do a whole run")
     run.add_argument("--project", default="emoji")
     run.add_argument("--model", default=catalogue.DEFAULT_MODEL)
     run.add_argument("--examples", type=int, default=200)
-    run.add_argument("--gpu", choices=[gpu.id for gpu in catalogue.GPUS], default=STARTING_SETTINGS.gpu)
+    run.add_argument(
+        "--gpu",
+        choices=[AUTOMATIC, *(gpu.id for gpu in catalogue.GPUS)],
+        default=STARTING_SETTINGS.gpu,
+        help=f"{AUTOMATIC} takes the cheapest card at Modal that has the memory and the time",
+    )
     run.add_argument(
         "--method", choices=[method.id for method in catalogue.METHODS], default=STARTING_SETTINGS.method
     )
@@ -184,7 +195,7 @@ def _parser() -> argparse.ArgumentParser:
         "--most-minutes",
         type=int,
         default=STARTING_SETTINGS.most_minutes,
-        help="end the training in time, 0 for the studio's own limit",
+        help=f"end it in time, 0 for the studio's own limit, over {HERE_MOST_MINUTES} on Modal only",
     )
     run.add_argument("--region", choices=catalogue.REGION_FACTOR, default=STARTING_SETTINGS.region)
     run.add_argument("--cores", type=int, default=STARTING_SETTINGS.cores, help="of the Modal machine")
@@ -247,6 +258,8 @@ def _execute(args) -> int:
     args.on_step = _on_step
     if args.command == "open":
         print(background.start(paths, port=args.port, web=args.web, simulate=args.simulate))
+        if args.browser:
+            webbrowser.open(f"http://{HOST}:{background.running(paths)['port']}")
         return 0
     if args.command == "close":
         print(background.stop(paths))
@@ -278,6 +291,7 @@ def _execute(args) -> int:
             waiting=len(examples.unreviewed(connection, args.project, writer=writer_of(trainer.name))),
         )
         print(f"Claude can use at most ${ceiling:.2f} over {args.versions} versions.")
+        gpu = catalogue.USUAL_CARD if args.gpu == AUTOMATIC else args.gpu
         settings = TrainSettings(
             method=args.method,
             lora_rank=args.rank,
@@ -285,8 +299,9 @@ def _execute(args) -> int:
             epochs=args.epochs,
             noise=args.noise,
             seed=args.seed,
-            gpu=args.gpu,
-            batch_size=catalogue.gpu(args.gpu).batch_size,
+            gpu=gpu,
+            auto_card=args.gpu == AUTOMATIC,
+            batch_size=catalogue.gpu(gpu).batch_size,
             keep=STARTING_SETTINGS.keep,
             patience=args.patience,
             checks=args.checks,

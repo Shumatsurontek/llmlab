@@ -16,14 +16,20 @@ export type Settings = {
   method: MethodId; epochs: number; learning_rate: number; lora_rank: number; batch_size: number; noise: number; seed: number; gpu: Machine; keep: Keep;
   /** Checks without progress before it stops, checks in all, and the minutes it may take. 0 is off for the first and the last. */
   patience: number; checks: number; most_minutes: number;
+  /** The studio takes the card at Modal, and `gpu` names it. */
+  auto_card: boolean;
   /** What is rented at Modal beside the graphics card. This Mac ignores it. */
   region: Region; cores: number; memory_gb: number;
 };
+/** A setting that a page names. The automatic card shows as the machine. */
+export type Setting = Exclude<keyof Settings, "auto_card">;
 export type Method = { id: MethodId; name: string; line: string; uses_rank: boolean; learning_rate: number };
 /** `measured` and `memory_measured` are true when a real run of the same kind gave the figure. */
 export type Estimate = {
   gpu: Machine; method: MethodId; expected_usd: number; worst_usd: number; expected_seconds: number; measured: boolean; memory_gb: number; memory_measured: boolean; lacks_memory: string; fits: boolean;
   most_seconds: number; usd_per_minute: number;
+  /** The card that the studio would take for this method. */
+  automatic: boolean;
 };
 export type Model = {
   id: string; name: string; parameters: string; download_gb: number; licence: string; licence_note: string; note: string;
@@ -58,6 +64,8 @@ export type Lesson = { number: number; depth: number; turns: number; items: numb
 export type PipelineSummary = {
   id: string; project: string; trainer: "fake" | "real"; writer: Writer; status: PipelineStatus; reason: string;
   loop: number; max_loops: number; created_at: string; model: string; method: MethodId; score: number | null; at: StepName | null;
+  /** The comparison it belongs to, and its version once it has one. */
+  group: string | null; version: number | null;
 };
 export type Studio = {
   trainer: "fake" | "real";
@@ -79,7 +87,7 @@ export type Studio = {
   budget: { limit_usd: number; spent_usd: number; held_usd: number; estimated_usd: number };
   claude: { closed: string; limit_usd: number; spent_usd: number; left_usd: number; ask_usd: Record<string, number>; question_chars: number; looks: number; calls: number };
   limits: {
-    max_loops: number; card_minutes: number; min_train_examples: number; max_new_examples: number; examples_per_call: number; claude_turns: number;
+    max_loops: number; side_by_side: number; card_minutes: number; min_train_examples: number; max_new_examples: number; examples_per_call: number; claude_turns: number;
     claude_seconds: number; claude_write_usd: Record<string, number>; claude_read_usd: Record<string, number>; proposals: number;
   };
   prices: { checked_on: string; source: string; budget_page: string };
@@ -122,8 +130,21 @@ export type Plan = {
   jobs: Job[]; places: Place[]; expected_usd: number; worst_usd: number; expected_seconds: number; train_seconds: number;
   /** Where it should end when its time is limited, and the step of the checkpoint it goes on from. */
   reaches_step?: number; goes_on_from?: number;
+  /** The highest price that was approved, when it rose before anything was sent. */
+  no_longer_usd?: number;
   total_steps: number; seconds_per_step: number; measured: boolean; settings: Settings; budget_usd: number; spent_usd: number;
   allowed: boolean; refusal: string; proposal?: Proposal | null; approved_usd?: number;
+  /** The price of several versions at once, while the page asks for it. */
+  together?: PlanTogether;
+};
+/** One version of a comparison: what sets it apart from the others. */
+export type OneOf = { method: MethodId; learning_rate: number };
+export type PlanTogether = Pick<Plan, "settings" | "expected_usd" | "worst_usd" | "expected_seconds" | "train_seconds" | "budget_usd" | "spent_usd" | "allowed" | "refusal" | "no_longer_usd"> & {
+  versions: Omit<Plan, "places">[];
+  /** The number that the first of them will take. */
+  first_version: number;
+  /** The work on this Mac once they are all trained. */
+  after_seconds: number;
 };
 
 export type Versus = { better: number; worse: number; same: number; gain: number; low: number; high: number; detectable: number; certain: boolean };
@@ -135,9 +156,11 @@ export type Step = {
   corrections?: string[]; loop: number; name: StepName; status: StepStatus; attempts: number; error: string; started_at: string | null; ended_at: string | null;
   seconds: number; inputs: Record<string, unknown>; outputs: Record<string, unknown>; cost: { gpu_usd: number; claude_usd: number } | null;
 };
-export type Pipeline = Omit<PipelineSummary, "model" | "method" | "score" | "at"> & {
+export type Pipeline = Omit<PipelineSummary, "model" | "method" | "score" | "at" | "version"> & {
+  /** Whether it is the version kept from its comparison. */
+  kept: boolean;
   next_version: { claude_usd: number; new_examples: number; refusal: string } | null;
-  config: { model: string; writer_model: string; pilot_model: string; claude_ceiling_usd: number; score_tests: boolean; benchmarks: string[] };
+  config: { model: string; writer_model: string; pilot_model: string; claude_ceiling_usd: number; score_tests: boolean; benchmarks: string[]; settings: Settings; side_by_side?: OneOf[] };
   steps: Step[]; last_seq: number; gpu_unconfirmed: boolean;
 };
 
@@ -192,6 +215,19 @@ export type MethodScore = {
 export type Measured = { key: string; metrics: Metrics; low: number; high: number; seconds: number; judge: string; measured_at: string; wrong: number };
 /** What a version surely lost outside its use case, decided by the server. Null when nothing is sure. */
 export type Lost = { ids: string[]; said: string; fell: string };
+export type SideRun = {
+  id: string; version: number; method: MethodId; status: PipelineStatus; at: StepName | ""; training: boolean; error: string; step: number; total: number; kept_step: number | null;
+  checks: [number, number][]; curve: Metric[]; samples: Payloads["sample"][]; phase: string; progress: { done?: number; total?: number }; seconds_left: number | null; seconds: number;
+  usd: number; most_usd: number; approved_usd: number; expected_usd: number; expected_seconds: number; gpu_unconfirmed: boolean; log: string[];
+  /** They come with the verdict, never before. */
+  scores?: OnAside | null; lost?: Lost | null;
+};
+/** Decided once, by the server, on the messages kept aside. */
+export type SideVerdict = {
+  kind: "keep" | "close" | "lost" | "alone" | "none"; pick: string | null; gaps: Record<string, Record<string, Versus>>;
+  best?: string; rival?: string; close?: boolean; cheapest?: boolean; reason?: "cheapest" | "higher" | "equal" | "sound"; checks?: number; flattery?: number;
+};
+export type SideBySide = { id: string; project: string; model: string; gpu: Machine; runs: SideRun[]; left_alone: string | null; verdict: SideVerdict | null; kept: string | null };
 export type BenchmarkLine = {
   kind: Variant; label: string; model: string; bytes: number | null; train_job: string; tests: Record<string, Measured>; verdicts: Record<string, Verdict>; general: number | null; general_range: [number, number] | null; general_gap: { gain: number; certain: boolean } | null; lost?: Lost | null;
   version?: number; pipeline_id?: string; loop?: number; gpu_usd?: number; claude_usd?: number; examples?: number; data_version?: number;
@@ -260,13 +296,31 @@ export type Origin = Partial<{ kind: "hub"; id: string; revision: string; licenc
 export type ColumnRole = "question" | "answer" | "choices" | "system" | "messages";
 export type ColumnsChosen = Record<ColumnRole, string> & { more: string[] };
 export type FoundDataset = { id: string; downloads: number; size: string; languages: string; licence: Licence; gated: boolean; link: string };
-/** `searched` holds the other words that were tried, and `language` the one the search kept to. */
-export type FoundDatasets = { found: FoundDataset[]; hidden: number; by_address: boolean; searched: string[]; language: string };
+/** `searched` holds the other words that were tried, `language` the one the search kept to, and `goal` what a first verb asked for. */
+export type FoundDatasets = { found: FoundDataset[]; hidden: number; by_address: boolean; searched: string[]; language: string; goal: string };
 export type AboutDataset = FoundDataset & { problem: string; most_rows: number; parts: { name: string; label: string; splits: { name: string; rows: number }[] }[] };
-/** What a model would learn from these columns. `stop` says why they can't be imported. */
-export type DatasetLook = {
-  columns: { name: string; kind: string }[]; chosen: ColumnsChosen; title: string; score: string; stop: string;
-  rows: { message: string; answer: string; end: string }[]; takes: number; problems: number; test_from: string; bytes: number;
+/** A dataset to start from, with one of its real rows. `hills` counts each type of answer. */
+export type ChosenDataset = { goal: string; dataset: string; config: string; name: string; by: string; says: string; rows: number; hills: number[]; message: string; answer: string; same: string; language: string };
+export type ChosenDatasets = { goals: string[]; read_on: string; datasets: ChosenDataset[] };
+/** One line of the results: a real example, or `why` the studio can't use this dataset as it is. No `hills` when nearly every answer is of one type. */
+export type DatasetLine = { dataset: string; why: string; columns: string[]; line: null | { config: string; says: string; hills: number[]; rows: number; message: string; answer: string; same: string; care: string[] } };
+/** One thing a dataset can teach. `hills` are its types of answer, `hills_are` what they stand for, and `counted` how many rows they count.
+ * `keeps` holds the labels kept when there are too many, and `learned` the kind of answer kept when calls and text are mixed. */
+export type DatasetAnswer = {
+  column: string; chosen: ColumnsChosen; kind: string; goal: string; says: string; title: string; fit: "good" | "fair" | "poor"; why: string; stop: string; read: number;
+  keeps: string[]; uneven: boolean; learned: "calls" | "text" | null; hills_are: string; one_kind: boolean; amounts: number[];
+  hills: { name: string; count: number }[]; counted: { rows: number; whole: boolean }; watch: string[];
+  examples: { message: string; answer: string; type: string; mixed: boolean }[];
+};
+/** `rows` is its size, and `examples` how many are different when all of them were read. */
+export type DatasetSummary = { columns: { name: string; kind: string; first: string }[]; chosen: ColumnsChosen; rows: number; examples: number; few: boolean; stop: string; answers: DatasetAnswer[]; languages: string[]; watch: string[] };
+/** `summary` is null when the dataset can't be read, or when its part is still to be chosen. */
+export type DatasetPage = { about: AboutDataset; config: string; split: string; summary: DatasetSummary | null; tests: string[]; offline: boolean };
+/** The page of what is on this Mac: a file, conversations, or a dataset just taken. `choices` are the usual ones for its use case. */
+export type OwnPage = {
+  import: string; name: string; unit: "examples" | "conversations"; origin: Origin; project: string; size: number; few: boolean;
+  left_out: { count: number; why: string }[]; hidden: { kind: string; label: string; found: number }[];
+  languages: string[]; choices: TraceChoices & { kind: "calls" | "text" | null }; refusal: string; answer: Omit<DatasetAnswer, "chosen" | "amounts"> & { single: boolean };
 };
 export type TraceImport = { id: string; origin: Origin; files: { name: string; bytes: number; format: string; conversations: number; fields: Record<string, string>; not_used: Record<string, number> }[]; words: string[]; project: string; created_at: string };
 export type Traces = { imports: Omit<TraceImport, "words">[]; can_read: string; names_masked: boolean };
@@ -294,7 +348,7 @@ export type TraceTalk = {
   messages: { role: string; pieces: { text: string; kind?: string }[]; answer: boolean; fits: boolean }[];
 };
 export type TracePlan = {
-  answers: Record<"learn" | "aside" | "test", number>; conversations: Record<"learn" | "aside" | "test", number>; left_out: Record<string, number>;
+  answers: Record<"learn" | "aside" | "test", number>; conversations: Record<"learn" | "aside" | "test", number>; left_out: Record<string, number>; learns: { name: string; count: number }[];
   newest: boolean; people_known: boolean; published: boolean; goal: string; marker: string; labels_without_a_score: number; form: "calls" | "labels" | "many_labels" | "numbers" | "text"; form_name: string; mixed: boolean; kinds: string[]; training_prompt: string; refusal: string;
 };
 
@@ -373,20 +427,26 @@ export type CheckTable = {
 type CheckAnswer = { answer: string; share: number; why: string };
 export type CheckAnswers = { version: number; name: string; rows: { question: string; options: string[]; right: string; studied: boolean; before: CheckAnswer; after: CheckAnswer }[] };
 
-export type SwarmSettings = { rounds: number; times: number; order: "same" | "mixed"; freedom: number };
-export type SwarmStatus = "waiting" | "running" | "done" | "stopped";
-/** What the start page of a swarm needs. `suggested` is ticked first. */
-export type SwarmStart = {
-  models: { id: string; label: string; made_from: string; score: number | null; bytes: number | null }[];
-  suggested: string[]; subject: string; test: string; most_models: number; most_chars: number; usual: SwarmSettings;
-  choices: { [Key in keyof SwarmSettings]: SwarmSettings[Key][] };
-  pace: { message_seconds: number; load_seconds: number; measured: boolean };
-  earlier: { id: string; subject: string; models: string[]; times: number; status: SwarmStatus; created_at: string }[];
+export type AgentWay = "words" | "emoji" | "tool_call" | "label";
+export type Animal = "hare" | "owl" | "hedgehog" | "bird";
+/** A model as somebody: `made` is where it comes from. `character` is empty until the person writes one for a trained version. */
+export type TalkAgent = { id: string; name: string; animal: Animal; color: string; character: string; way: AgentWay; made: string; talks: boolean; changed?: boolean; memory_gb?: number };
+/** `heard` is something this model really said, with what it was told. */
+export type Agent = TalkAgent & { memory_gb: number; changed: boolean; older: boolean; heard: { asked: string; answered: string } | null };
+export type TalkLimits = { fewest: number; agents: number; messages: number; all_messages: number; minutes: number; remembered: number; subject_chars: number; name_chars: number; character_chars: number };
+export type AgentsPage = {
+  agents: Agent[]; suggested: string[]; subjects: string[]; limits: TalkLimits; animals: Animal[]; colors: string[]; close_colors: [string, string][]; free_gb: number | null;
+  conversations: { id: string; subject: string; status: ConversationState["status"]; said: number; created_at: string; agents: Pick<TalkAgent, "name" | "animal" | "color">[] }[];
+  swarms: { id: string; subject: string; models: string[]; created_at: string }[];
 };
-export type SwarmMessage = { thread: number; turn: number; seat: number; text: string; finished: boolean; seconds: number; round: number; kept: boolean; repeats: boolean; left: number };
-export type SwarmFact = { label: string; messages: number; kept: number; cut: number; later: number; repeats: number; left: number[] };
-export type Swarm = {
-  id: string; project: string; subject: string; status: SwarmStatus; reason: string; phase: string; created_at: string;
-  seats: { id: string; label: string; name: string }[]; settings: SwarmSettings; rule: string; said: number; total: number; seconds: number;
-  threads: SwarmMessage[][]; facts: SwarmFact[]; unit: "emoji" | "words"; title: string; line: string;
+/** `to` and `answers` are only there when they are sure. `at` is the moment its first word shows, in seconds. */
+export type TalkMessage = { place: number; seat: number; text: string; to: number | null; answers: number | null; ending: "done" | "looped" | "stopped"; piece: string; times: number; seconds: number; at: number };
+/** What the studio did before the message was let in: why this agent, what it was told, and the tries it refused. */
+export type Steered = { chosen: string; note: string; told: string; refused: { seat: number; text: string; why: string }[] };
+export type ConversationState = {
+  status: "waiting" | "running" | "paused" | "stopped" | "ended"; reason: string; phase: string; wanted: "" | "pause" | "stop";
+  writing: { place: number; seat: number; to: number | null; answers: number | null } | null; said: number; until: number; can_go_on: boolean;
 };
+export type Conversation = { id: string; subject: string; created_at: string; agents: TalkAgent[]; state: ConversationState; messages: (TalkMessage & Steered)[]; limits: TalkLimits; colors: string[]; close_colors: [string, string][] };
+/** A swarm from before the agents shared one thread: the same subject, several times over. */
+export type OldSwarm = { id: string; subject: string; models: string[]; created_at: string; messages: { thread: number; seat: number; text: string; finished: boolean }[] };

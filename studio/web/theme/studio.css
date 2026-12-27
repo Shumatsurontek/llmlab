@@ -136,6 +136,8 @@
   .table[data-talk="true"] .emoji { font-size: 26px; line-height: 32px; }
   .table .thumb { display: inline-block; margin-right: calc(var(--painting) * 12px); vertical-align: middle; }
   .table:has(.thumb) td { height: calc(40px + var(--painting) * 8px); }
+  .runs .thumb { width: calc(var(--painting) * 64px); height: 40px; margin-right: calc(var(--painting) * 16px); }
+  .table.runs td { height: calc(40px + var(--painting) * 24px); }
   .mark-turn { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--turn); }
   .radio { appearance: none; width: 16px; height: 16px; margin: 0 10px 0 0; vertical-align: -3px; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface-raised); }
   .radio:checked { border: 5px solid var(--primary-line); }
@@ -271,14 +273,11 @@
   .idea { min-height: 30px; padding: 4px 12px; border: 1px solid var(--line-control); border-radius: 15px; }
   .idea:hover { background: var(--surface-raised); border-color: var(--line-strong); }
   .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 56px; padding: 26px 0 0 calc(var(--painting) * 28px); }
+  .home-cols:has(> :only-child) { grid-template-columns: minmax(0, 644px); }
   .work { margin-top: 14px; }
   .work li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 10px; padding: 4px 0; }
   .work svg { margin-top: 3px; color: var(--good); }
   .work [data-now="true"] svg { color: var(--ink); }
-  .doubts-title { margin-top: 28px; }
-  .doubts { margin-top: 10px; border-top: 1px solid var(--line-control); }
-  .doubts li { display: grid; grid-template-columns: 124px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
-  .doubts li > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .big { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
   .big b { font-size: 60px; line-height: 60px; font-weight: 400; letter-spacing: -0.045em; font-variant-numeric: normal; }
   .race { display: grid; gap: 12px; margin-top: 18px; }
@@ -364,9 +363,6 @@
     .home-cols { padding-left: 0; gap: 32px; }
     .work li { grid-template-columns: 16px minmax(0, 1fr); }
     .work li > :nth-child(3) { grid-column: 2; margin-top: -8px; }
-    .doubts li { grid-template-columns: 112px minmax(0, 1fr); padding: 8px 0; }
-    .doubts li > :nth-child(2) { white-space: normal; }
-    .doubts li > :nth-child(3) { grid-column: 2; margin-top: -6px; }
     .live .chart { height: 300px; }
     .ask { flex-wrap: wrap; }
     .ask > .field { flex: 1 1 100%; }

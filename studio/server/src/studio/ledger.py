@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 
 from studio.config import PREVIEW_OFF, previewing
 from studio.db import now, transaction
@@ -11,7 +12,10 @@ from studio.errors import Refused
 from studio.limits import CLAUDE_LIMIT_USD, CLAUDE_READ_USD, gpu_budget_usd
 
 GPU_ACCOUNTS = ("modal", "mac", "fake")
+SAME_USD = 0.0002
 ESTIMATE = "estimate"
+HELD = "held for a training that is not sent yet"
+NEVER_SENT = "never sent"
 QUESTION = "ask"
 DRAFT = "draft"
 CHANGE = "change"
@@ -35,6 +39,19 @@ def committed(connection: sqlite3.Connection, account: str) -> tuple[float, floa
     return row["spent"], row["held"]
 
 
+def jobs_at_modal(connection: sqlite3.Connection) -> tuple[set[str], set[str], bool]:
+    """The jobs that this copy of the studio reserved there: those still open, those settled, and whether an
+    open one was sent to the app that all of them shared before."""
+    rows = connection.execute("SELECT id, state FROM ledger WHERE account = 'modal'").fetchall()
+    settled = {row["id"] for row in rows if row["state"] == "settled"}
+    shared = connection.execute(
+        """SELECT 1 FROM steps s JOIN ledger l ON l.id = json_extract(s.job, '$.job.id')
+           WHERE l.account = 'modal' AND l.state != 'settled'
+           AND COALESCE(json_extract(s.job, '$.job.app'), '') = '' LIMIT 1"""
+    ).fetchone()
+    return {row["id"] for row in rows} - settled, settled, shared is not None
+
+
 def estimated(connection: sqlite3.Connection, account: str) -> float:
     """The part of what was spent that the machine's owner could not confirm."""
     row = connection.execute(
@@ -54,28 +71,109 @@ def reserve_gpu(
     step: str,
     worst_usd: float,
 ) -> None:
+    with transaction(connection):
+        reserve(
+            connection,
+            account=account,
+            job_id=job_id,
+            pipeline_id=pipeline_id,
+            loop=loop,
+            step=step,
+            worst_usd=worst_usd,
+        )
+
+
+def reserve(
+    connection: sqlite3.Connection,
+    *,
+    account: str,
+    job_id: str,
+    pipeline_id: str,
+    loop: int,
+    step: str,
+    worst_usd: float,
+) -> None:
+    """Inside the caller's transaction. A run that has its amount set aside takes it for this job."""
+    assert connection.in_transaction, "a reservation and what depends on it are saved together"
     assert account in GPU_ACCOUNTS, f"{account} is not a GPU account"
     assert worst_usd > 0 or account != "modal", "a job at Modal is never free"
-    budget = gpu_budget_usd()
-    with transaction(connection):
-        busy = connection.execute(
-            "SELECT pipeline_id, step, state FROM ledger WHERE account = ? AND state != 'settled'", (account,)
-        ).fetchone()
-        if busy is not None:
-            detail = "may still be running" if busy["state"] == "unconfirmed" else "is running"
+    held = connection.execute(
+        "SELECT id, reserved_usd FROM ledger WHERE pipeline_id = ? AND loop = ? AND step = ? AND note = ?",
+        (pipeline_id, loop, step, HELD),
+    ).fetchone()
+    if held is not None:
+        if worst_usd > held["reserved_usd"] + SAME_USD:
             raise Refused(
-                f"Another GPU job {detail} ({busy['step']} in {busy['pipeline_id']}). One at a time."
-            )
-        spent, _ = committed(connection, account)
-        if spent + worst_usd > budget:
-            raise Refused(
-                f"This job could cost ${worst_usd:.2f} and ${spent:.2f} is already spent. "
-                f"That could pass the ${budget:.2f} limit."
+                f"Its highest price went from ${held['reserved_usd']:.2f} to ${worst_usd:.2f} before it was "
+                "sent. Nothing was started or spent."
             )
         connection.execute(
-            "INSERT INTO ledger VALUES (?, ?, ?, ?, ?, 'open', ?, 0, '', ?, NULL)",
-            (job_id, account, pipeline_id, loop, step, worst_usd, now()),
+            "UPDATE ledger SET id = ?, note = '', created_at = ? WHERE id = ?", (job_id, now(), held["id"])
         )
+        return
+    _room_for(connection, account=account, runs=(pipeline_id,), usd=worst_usd)
+    _open(connection, account, job_id, (pipeline_id, loop, step, worst_usd), note="")
+
+
+def _open(
+    connection: sqlite3.Connection,
+    account: str,
+    entry_id: str,
+    run: tuple[str, int, str, float],
+    *,
+    note: str,
+) -> None:
+    connection.execute(
+        "INSERT INTO ledger VALUES (?, ?, ?, ?, ?, 'open', ?, 0, ?, ?, NULL)",
+        (entry_id, account, *run, note, now()),
+    )
+
+
+def _room_for(connection: sqlite3.Connection, *, account: str, runs: tuple[str, ...], usd: float) -> None:
+    """One job at a time, except between runs that are compared side by side, each on its own rented machine:
+    this Mac never holds two models at once."""
+    marks = ",".join("?" * len(runs))
+    busy = connection.execute(
+        f"""SELECT pipeline_id, step, state FROM ledger WHERE account = ? AND state != 'settled'
+            AND (pipeline_id IN ({marks}) OR pipeline_id NOT IN (
+                SELECT other.pipeline_id FROM side_by_side_runs own
+                JOIN side_by_side_runs other ON other.group_id = own.group_id
+                WHERE own.pipeline_id = ?))""",
+        (account, *runs, runs[0] if account != "mac" else ""),
+    ).fetchone()
+    if busy is not None:
+        detail = "may still be running" if busy["state"] == "unconfirmed" else "is running"
+        raise Refused(f"Another GPU job {detail} ({busy['step']} in {busy['pipeline_id']}). One at a time.")
+    budget, (spent, held) = gpu_budget_usd(), committed(connection, account)
+    if spent + held + usd > budget:
+        also = f" and ${held:.2f} is set aside" if held else ""
+        raise Refused(
+            f"This job could cost ${usd:.2f} and ${spent:.2f} is already spent{also}. "
+            f"That could pass the ${budget:.2f} limit."
+            if len(runs) == 1
+            else f"Together these could cost ${usd:.2f} and ${spent:.2f} is already spent{also}. "
+            f"That could pass the ${budget:.2f} limit."
+        )
+
+
+def hold(connection: sqlite3.Connection, *, account: str, runs: list[tuple[str, int, str, float]]) -> None:
+    """Sets aside the highest price of each run (run, loop, step, dollars) before any of them starts: all of
+    them, or none."""
+    with transaction(connection):
+        _room_for(
+            connection, account=account, runs=tuple(run[0] for run in runs), usd=sum(run[3] for run in runs)
+        )
+        for run in runs:
+            _open(connection, account, f"{run[0]}-{run[1]}-held-{uuid.uuid4().hex[:6]}", run, note=HELD)
+
+
+def release_held(connection: sqlite3.Connection, pipeline_id: str) -> None:
+    """Nothing was sent for this amount, so it costs nothing."""
+    connection.execute(
+        """UPDATE ledger SET state = 'settled', note = ?, settled_at = ?
+           WHERE pipeline_id = ? AND note = ? AND state = 'open'""",
+        (NEVER_SENT, now(), pipeline_id, HELD),
+    )
 
 
 def sent(connection: sqlite3.Connection, job_id: str) -> None:

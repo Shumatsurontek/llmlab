@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { hrefOfOwn } from "@/components/pairs";
 import { AddFiles, Made, useFiles } from "@/components/traces";
 import { Answer, Area, Beside, Button, ButtonLink, Cell, Field, Kinds, Loading, LongField, NoRow, Note, Notice, Picker, Progress, Reading, Row, Section, Settings, Split, Table } from "@/components/kit";
 import { AskBox, Facts, fullOf, Steps } from "@/components/saphira";
@@ -16,7 +17,7 @@ import type { Draft, DraftPart } from "@/lib/types";
 
 const EXAMPLE = "Sort customer emails by reason, in French and English";
 const AMOUNTS: Record<DraftPart, number[]> = { examples: [50, 100, 200, 500, 1_000], test: [50, 100, 150, 300] };
-const USUAL: Record<DraftPart, number> = { examples: 500, test: 150 };
+export const USUAL: Record<DraftPart, number> = { examples: 500, test: 150 };
 const LEAST: Record<DraftPart, number> = { examples: 20, test: 20 };
 const FEW_ANSWERS = 10;
 const LABEL_WIDTH = { least: 184, most: 360, letter: 8, edges: 60 };
@@ -29,7 +30,7 @@ export function SentenceBox({ start = "", again, label = EXAMPLE, button = "Cont
   const [sentence, setSentence] = useState(start);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const files = useFiles(undefined, (report) => router.push(`/traces/?import=${report.id}&part=read`));
+  const files = useFiles(undefined, (report) => router.push(hrefOfOwn(report.id)));
   if (!studio) return null;
   const send = async () => {
     setBusy(true);
@@ -128,7 +129,7 @@ export function Exchange({ desk }: { desk: Desk }) {
   );
 }
 
-const writingCost = (studio: { limits: { examples_per_call: number; claude_write_usd: Record<string, number> } }, model: string, amount: number) => Math.ceil(amount / studio.limits.examples_per_call) * studio.limits.claude_write_usd[model]!;
+export const writingCost = (studio: { limits: { examples_per_call: number; claude_write_usd: Record<string, number> } }, model: string, amount: number) => Math.ceil(amount / studio.limits.examples_per_call) * studio.limits.claude_write_usd[model]!;
 
 /** How many to write, the most it costs, and the click that starts it. While Claude writes, the way to stop. */
 function Write({ part, desk, main }: { part: DraftPart; desk: Desk; main: boolean }) {
@@ -273,7 +274,7 @@ export function TestReading({ desk }: { desk: Desk }) {
       <Section title={test.length > 0 ? "Add real messages" : ""}>
         <Reading><Area label="One per line" rows={4} value={text} placeholder={proposal!.pairs[0]?.message} onChange={(event) => setText(event.target.value)} /></Reading>
         <div className="buttons"><Button disabled={!text.trim()} onClick={() => void add()}>Add to the test</Button></div>
-        <Note>They never go to Anthropic. A run on Modal sends the whole test there to score it, so leave out private details.</Note>
+        <Note>They never go to Anthropic or to Modal: the tests are scored on this Mac.</Note>
       </Section>
     </>
   );

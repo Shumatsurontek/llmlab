@@ -13,7 +13,8 @@ Start with the [README](../README.md).
 | Training | The runs. Each has five parts: examples, price, training, score, next version |
 | Answers | Every answer of a version next to another, mistakes first |
 | Benchmark | Every version against every way to prompt the original, then the versions between them |
-| Models | The model files on this Mac, a chat next to the original, a thread where several talk together, how each was trained, and what the training changed inside |
+| Models | The model files on this Mac, a chat next to the original, how each was trained, and what the training changed inside |
+| Agents | Two to four of your models that talk together in one thread |
 
 ## Command line
 
@@ -65,10 +66,14 @@ receives the tests, so it can't choose on them.
 
 ### The machine at Modal
 
-You choose one graphics card (L4, A10, L40S, A100, H100 or H200), the region, the processor cores and the memory. The usual
-ones are an L4, any region, 4 cores and 16 GB. A card without enough memory for the method can't be chosen. A card that has
-trained nothing yet says "Not tried yet" and shows only the most it can cost.
+**Automatic** is the usual choice of card. It takes the cheapest one that has the memory and the time, among those whose
+speed real trainings gave: today, the L4. The price page names the card before you approve, and it can't change after that.
+You can also pick one (L4, A10, L40S, A100, H100 or H200), the region, the processor cores and the memory. The usual ones are
+any region, 4 cores and 16 GB. A card without enough memory for the method can't be chosen. A card that has trained nothing
+yet says "Not tried yet" and shows only the most it can cost.
 
+- **Time limit:** the studio sets its own, 90 minutes at most. For long texts you can ask for 2 or 3 hours, at Modal only. The
+  most you can pay follows: on an L4, $2.26 for 90 minutes, $2.92 for 2 hours and $4.26 for 3 hours.
 - A chosen region costs 15% more at Modal, and the price includes it.
 - The processor and the memory have a hard limit, because Modal bills what a job uses above what it asked for.
 - Modal can move any GPU job to another machine, and gives it its full time again. So the job counts its own time from its
@@ -91,7 +96,7 @@ Mac and on Modal, and all give one GGUF file.
 | QLoRA | LoRA on a model squeezed to 4 bits, for the least memory | 0.0002 |
 | Full fine-tuning | Changes every weight. It needs the most memory and can forget other skills | 0.00002 |
 
-Noise (NEFTune) and the seed are settings of any method, under Advanced. Times and memory in the page come from your own
+Noise (NEFTune) and the seed are settings of any method, in **Settings, Learning**. Times and memory in the page come from your own
 runs. Until there is one, the page says "about" and uses short tests.
 
 **Measure the prompts first**, on the form of a new version, scores the original and its prompts before any training,
@@ -101,7 +106,7 @@ shows the best prompt, ready to copy. The best of several prompts looks a little
 chose it. The first time, it may have to download and convert the original.
 
 To compare methods without teaching yourself the tests, score each version on the messages kept aside only
-(`--without-tests`, or **Score it on** under Advanced). **Benchmark, Between versions** compares them, and one button
+(`--without-tests`, or **Score it on** in **Settings, Benchmarks**). **Benchmark, Between versions** compares them, and one button
 then shows the tests to the version you choose.
 
 ```sh
@@ -191,7 +196,17 @@ version, and scores made with two rules are never compared. The studio keeps the
 - The studio never lets Modal jobs pass $15 in total, over all runs (`server/src/studio/limits.py`).
 - Before a job starts, its worst case is reserved: 10 minutes to begin, the longest run and the shutdown, at the full
   price of the GPU, processor and memory. A job that could pass the limit is refused.
-- One GPU job at a time, no automatic retry, and a time limit that Modal itself enforces.
+- One GPU job at a time, no automatic retry, and a time limit that Modal itself enforces. The exception is two or three
+  versions that you compare side by side: the sum of their highest prices is approved once and set aside before the
+  first is sent. Each has its own machine, guard and stop, so one that fails never touches the others.
+- If the highest price rises after your approval and before anything is sent, nothing leaves and the page asks again. For
+  versions side by side, the sum decides.
+- Versions side by side are compared on the messages kept aside, never on the tests. When the gap could be
+  chance, the studio keeps the cheapest, or the best score at the same price. Each method is trained once, so this
+  compares versions, not methods.
+- Before it sends anything, the studio asks Modal which apps named `llmlab-studio` or `llmlab-studio-…` have a machine or
+  wait for one. If one isn't in its own ledger, or if Modal doesn't answer, nothing leaves. Copies of the studio take
+  turns to look and send. A turn ends by itself after 2 minutes, so a copy that died blocks nobody.
 - The studio only sends a small guard to Modal, for about $0.01 a run. The guard sends the training, once, and ends it
   at its last moment, even when this Mac is off. So no training is ever at Modal without its guard.
 - If no card is free within 10 minutes, the run stops. A machine that crashes while starting can't be told apart from
@@ -205,7 +220,7 @@ version, and scores made with two rules are never compared. The studio keeps the
   judges the time. Modal keeps a result for 7 days.
 - The studio says that a machine is off only when Modal says so. Until then the full reservation stays counted, new GPU
   jobs at Modal are refused, and the studio asks again every minute.
-- All of this has only been tested with a stand-in for Modal.
+- The guard has run once for real. What is not proven at Modal yet is listed in the [README](../README.md#what-it-costs).
 
 The studio only counts its own jobs. Everything of the studio on Modal is named `llmlab-studio`.
 
@@ -255,7 +270,7 @@ that is left out, and why.
 - **Private details:** patterns find emails, phone and card numbers, bank accounts, addresses, order numbers, keys and
   passwords. The language model that comes with macOS, and the words around them, find names. Each is replaced by an
   invented one, the same all through a conversation. The page shows the invented one. A detail in an unusual form, a
-  nickname or a name in lower case can stay: mask it by hand.
+  nickname, a name in lower case or a name that stands alone can stay: mask it by hand.
 - **Taken for a person by mistake:** a film or a city can be masked as a name, and the model would learn from the invented
   one. In Private details, press a name to see the real one and up to three places where it would show again. Then say
   that it isn't a person, or keep it masked. The names that come back in many conversations can be read one after the
@@ -344,7 +359,7 @@ tools, and find the recipes by itself.
 - **The sentence at the top** says that a score moved only when the 95% range of the gap (Newcombe) excludes zero.
   Along the line, where every place is looked at, a mix is called worse only when the two ranges don't meet.
 - **What it needs:** the trained weights. An add-on, such as LoRA, is always kept, because it takes about 60 MB. A full
-  fine-tuning keeps its weights only if you ask, under Advanced or with `--keep-weights`: 1.5 GB more for Qwen3 0.6B,
+  fine-tuning keeps its weights only if you ask, in **Settings, Saved steps** or with `--keep-weights`: 1.5 GB more for Qwen3 0.6B,
   3.5 GB for LFM3 1.7B. Deleting the model file deletes them too.
 - **What it can't say:** which blocks to train, or where a skill is. A mix can fail only because its parts were never
   trained together.
@@ -372,23 +387,41 @@ tools, and find the recipes by itself.
   averages.
 - **Files:** `activations/` in the folder of the version, one file per message. The last 10 written messages are kept.
 
-## A swarm
+## Agents that talk together
 
-The models take turns in one thread, and the same subject is played several times, because one thread can be luck.
+Every version on this Mac and every original is an agent with a name and an animal, which you can change. An original
+has a character. A trained version has none until you write one, since its training already decides how it speaks. The
+lists show the originals and the newest version of each use case, with the older ones folded. How it speaks comes from
+its training: words, only emoji, a tool call or a label. The animal is its family. The color is its own, given once. Two
+of a group never wear the same one, nor two that are hard to tell apart for somebody who confuses red and green: one of
+them then changes for that conversation.
 
-- **What each model reads.** The rule, in the words of "Prompt only" in Benchmark, the same for all. Then the subject.
-  Then its own messages as its own, and everything the others said in between as one message. Names aren't sent. The
-  form is never forced by a grammar: each model would then keep the rule every time, and the figure would mean nothing.
-- **What code counts.** *Rule kept*: the use case's own check of the form. An empty or cut message breaks it. *Repeats*:
-  at least 80% of the same emoji, or words, as an earlier message of the same model. *Left*: the share of its emoji, or
-  words, that someone already used in the first round. Low means that it moved away, not that it makes sense.
-- **The sentence at the top.** First, a model that repeats itself in 80% of its later messages or more. Then, one that
-  keeps the rule in under 90% of them. Otherwise, no model stood out. It is always about this swarm, in the past.
-- **Limits.** 4 models, 12 rounds, 10 threads, 80 tokens for a message in emoji and 160 in words, 10 minutes in all. A
-  thread too long for the models to read is refused before it starts. A swarm waits for no one: it is refused while a
-  run or a measure holds the Mac, and when memory is short.
-- **Kept.** The subject, the settings, and every message, on this Mac. Thread 1 has the same seed in every swarm, so two
-  swarms can be compared. Nothing is sent to Claude.
+- **What each agent reads.** One that has words reads who it is, who else is there with their characters, the subject, and
+  up to 10 of the last messages, with names. A tool call is told to them as something the agent wants to do, because nothing is ever
+  run. A specialist reads one message, the latest in words, with the prompt of its training.
+  So nobody remembers more than the subject and 10 messages.
+- **Who speaks next.** Whoever has been silent for long, then whoever was just named, then a draw with better odds for
+  whoever waited longest. Never the same agent twice in a row.
+- **What the studio steers.** Small models agree politely until something makes them move. So code gives each speaker with
+  words one instruction before its message: disagree, give a detail, ask someone, tease, change the topic, or come back to
+  the subject. A disagreement is often one that was asked for. The dots beside a name show the instruction, why this agent
+  spoke, and the tries that were refused.
+- **What is refused.** A message that repeats, that is empty, that isn't in the form of its training, that speaks as an AI
+  or that says the instruction aloud. It gets 4 tries, then someone else speaks. A message that goes in circles is cut,
+  shown as cut, and the others never read the loop.
+- **"To Olive".** Shown only when it is sure: the message names her, or she named the one who speaks, or it is the one
+  message that a specialist read.
+- **The pace.** A message is written in about a second and checked, then its words are shown at reading speed.
+- **Tool calls** are shown and never run.
+- **Limits.** 4 agents, 50 messages or 30 minutes at a time, and up to 2,000 messages in all.
+  After about 50 messages, small models often go in circles and believe facts they invented. So they stop there, and
+  you can let them go on. Their models stay open together, so a group
+  that needs more memory than this Mac has free is refused before it starts, with both figures. 4 GB are always left to
+  your other apps. A conversation gives way to a training, and one runs at a time.
+- **Closing.** The conversation is a process of its own and goes on without the page and without the studio. It closes its
+  models itself. If it was killed, the next start of the studio closes them, and only those.
+- **Kept.** Every message, on this Mac. Nothing is sent to Claude. The swarms from before are listed with the conversations
+  and can be read, not continued.
 
 ## Add a use case
 
@@ -401,7 +434,7 @@ A use case is a folder in `projects/`.
 | `*.gbnf` | The grammar that forces the form, for the baselines |
 | `examples.jsonl` | Optional: examples that come with the use case |
 
-The form is one of four, in `server/src/studio/forms/`: `emoji`, `tool_call`, `number`, or `text`, with a list of labels
+The form is one of five, in `server/src/studio/forms/`: `emoji`, `tool_call`, `tool_calls`, `number`, or `text`, with a list of labels
 or free. It checks one example, compares two answers, says why one is wrong, and names what can be counted inside the
 model. `privacy.stays_here` keeps a use case on this Mac.
 
@@ -413,3 +446,9 @@ Colours, type, spacing and motion are in `web/theme/tokens.css`, and the look of
 
 The painting is drawn by `web/lib/paint.ts` from the curves of a real training, with the colours of
 `web/theme/palettes.ts`. Without a version there is no painting. Set `--painting` to 0 in `tokens.css` to remove it.
+
+## Known limits
+
+- If you delete the folder of one of your use cases by hand (in `~/.llmlab-studio/projects/`) while its run or its measure
+  waits, the studio stops working and says "There is no project named": put the folder back, then run `make stop` and
+  `make start`, and the work goes on.

@@ -61,7 +61,7 @@ def _moves(connection: sqlite3.Connection, new: Project) -> dict[str, tuple[str,
 
 
 def _aside(paths: Paths, row: sqlite3.Row) -> list[dict]:
-    return examples.frozen(paths.run_dir(row["pipeline_id"], row["loop"]), "validation")
+    return examples.kept_aside(paths.run_dir(row["pipeline_id"], row["loop"]))
 
 
 def _aside_key(new: Project, row: sqlite3.Row) -> str:

@@ -30,6 +30,25 @@ def outputs(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> dict
     return {row["name"]: saved(row["outputs"]) for row in rows}
 
 
+def version_of(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> int | None:
+    """Known once it is trained, or as soon as it is approved beside others."""
+    row = connection.execute(
+        "SELECT number FROM versions WHERE pipeline_id = ? AND loop = ?", (pipeline_id, loop)
+    ).fetchone()
+    return None if row is None else row["number"]
+
+
+def undecided(connection: sqlite3.Connection) -> set[str]:
+    """The runs whose scores stay hidden, because another version of their comparison has none yet."""
+    rows = connection.execute(
+        """SELECT pipeline_id FROM side_by_side_runs WHERE group_id IN (
+               SELECT r.group_id FROM side_by_side_runs r JOIN pipelines p ON p.id = r.pipeline_id
+               JOIN side_by_side s ON s.id = r.group_id
+               WHERE p.status IN ('running', 'waiting') AND s.kept = '')"""
+    ).fetchall()
+    return {row["pipeline_id"] for row in rows}
+
+
 def _scoring(connection: sqlite3.Connection) -> set[tuple[str, int]]:
     """The versions whose model is still on its way to its scores."""
     rows = connection.execute(
@@ -74,13 +93,16 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
     rows = connection.execute(
         """SELECT v.number, s.pipeline_id, s.loop, s.ended_at, s.seconds, p.config FROM versions v
            JOIN steps s ON s.pipeline_id = v.pipeline_id AND s.loop = v.loop AND s.name = 'train'
-           JOIN pipelines p ON p.id = v.pipeline_id WHERE v.project = ? ORDER BY v.number DESC""",
+           AND s.status = 'done' JOIN pipelines p ON p.id = v.pipeline_id
+           WHERE v.project = ? ORDER BY v.number DESC""",
         (project.id,),
     ).fetchall()
-    scoring = _scoring(connection)
+    scoring, hidden = _scoring(connection), undecided(connection)
     found = []
     for row in rows:
         steps = outputs(connection, row["pipeline_id"], row["loop"])
+        if row["pipeline_id"] in hidden:
+            steps.pop("score", None)
         trained, data, exported = steps["train"], steps["approve"], steps.get("export", {})
         settings = steps["price"]["settings"]
         cost = connection.execute(
@@ -96,7 +118,8 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
             **{name: row[name] for name in ("pipeline_id", "loop")},
             **{"model": json.loads(row["config"])["model"], "train_job": trained["job"]},
         }
-        taken = results.outside(connection, paths, project, made)
+        told = row["pipeline_id"] not in hidden
+        taken = results.outside(connection, paths, project, made) if told else []
         found.append(
             {
                 **made,
@@ -125,7 +148,7 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
                 else "scored aside"
                 if "score" in steps
                 else "scoring"
-                if (row["pipeline_id"], row["loop"]) in scoring
+                if (row["pipeline_id"], row["loop"]) in scoring or not told
                 else "not scored",
                 "gpu_usd": cost["gpu"],
                 "claude_usd": cost["claude"],
@@ -414,6 +437,7 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
     flattered = _flattered(connection, project, list(trained.values()))
     used = list(dict.fromkeys(entry["model"] for entry in trained.values()))
     general_total = len(measure.general_rows(paths.projects))
+    hidden = undecided(connection)
     lines = []
     for model in used:
         base = paths.base_gguf(model, catalogue.model(model).revision)
@@ -475,7 +499,7 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
                     if all(others.values()):
                         found = {**others, measure.TRAINED: entry}
                         line["verdicts"][test.id] = measure.against_original(project, found)
-        alone = line["kind"] in ("original", measure.TRAINED)
+        alone = line["kind"] in ("original", measure.TRAINED) and line.get("pipeline_id") not in hidden
         checked = {"model": line["model"], "train_job": line["train_job"]}
         general = measure.find(connection, measure.general_key(paths.projects, **checked)) if alone else None
         share = None if general is None else general["metrics"]["general"]

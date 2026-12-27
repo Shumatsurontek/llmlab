@@ -19,7 +19,22 @@ Models are downloaded from Hugging Face when you use them, under the licence sho
 is [Qwen3.8 27B](https://huggingface.co/Qwen/Qwen3.8-27B), in the [GGUF file made by
 Unsloth](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF), both under Apache 2.0.
 
-Apart from these selections of questions and games, no dataset is copied here. Those you import stay on your Mac, under the licence
+`server/src/studio/bring/chosen.json` quotes one row of each dataset that the import page offers, with the counts of its
+labels. Each row keeps the licence that its page on Hugging Face gave on 27 December 2026. The personal details in the
+Gretel row are made up by its authors.
+
+- [Bitext customer support](https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset), Bitext: [CDLA Sharing 1.0](https://cdla.dev/sharing-1-0/)
+- [MASSIVE, scenarios](https://huggingface.co/datasets/mteb/amazon_massive_scenario), MTEB: Apache 2.0. The original, by Amazon, is under [CC BY 4.0](https://github.com/alexa/massive/blob/main/NOTICE.md)
+- [Gretel PII masking](https://huggingface.co/datasets/gretelai/gretel-pii-masking-en-v1), Gretel: Apache 2.0
+- [NuNER](https://huggingface.co/datasets/numind/NuNER), NuMind: MIT
+- [GSM8K](https://huggingface.co/datasets/openai/gsm8k), OpenAI: MIT
+- [BoolQ](https://huggingface.co/datasets/google/boolq), Google: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- [APIGen function calling](https://huggingface.co/datasets/argilla/apigen-function-calling), Argilla: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [When2Call](https://huggingface.co/datasets/nvidia/When2Call), NVIDIA: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [CoEdIT](https://huggingface.co/datasets/grammarly/coedit), Grammarly: Apache 2.0
+- [Synthetic text to SQL](https://huggingface.co/datasets/gretelai/synthetic_text_to_sql), Gretel: Apache 2.0
+
+Apart from these rows and these selections of questions and games, no dataset is copied here. Those you import stay on your Mac, under the licence
 that the page shows before the import.
 
 Tool calls after a tool result were tried on real conversations from

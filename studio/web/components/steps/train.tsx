@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Ideas, usePanel } from "@/components/saphira";
 import { Band, Headline, Live, LiveFacts, Says, State } from "@/components/live";
 import { LossChart, markOf } from "@/components/loss-chart";
-import { Cell, Notice, PlainButton, Row, Section, Table } from "@/components/kit";
+import { Cell, Loading, Notice, PlainButton, Row, Section, Table } from "@/components/kit";
 import { StepPage } from "@/components/page";
 import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs, savedAt, sinceLastStart } from "@/components/steps/events";
@@ -125,6 +125,7 @@ export function TrainStep({ step, run, follow }: StepProps) {
   const kept = trained?.kept_step;
   const seen = samples.findLast((sample) => sample.step <= (read ?? kept ?? Infinity)) ?? samples[0];
   const said = !seen ? "" : seen.step === 0 ? "Before training, it answers" : `At step ${count(seen.step)}, it answers`;
+  if (!run.loaded && !last) return <StepPage alone><Loading /></StepPage>;
   return (
     <StepPage alone band={last && <Band curve={curve} total={last.total} version={version} />}>
       <State><Headline>{headline}</Headline><p className="num">{text}</p></State>

@@ -2,8 +2,9 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
+import { ByType } from "@/components/by-type";
 import { Changes } from "@/components/changes";
-import { Answer, Bar, Button, ButtonLink, Cell, Count, Empty, Kinds, Loading, MessageCell, More, NoRow, Note, Notes, Notice, OutLink, Picker, ReplyCell, Row, Search, Split, Switch, Table, Tabs, TextButton } from "@/components/kit";
+import { Answer, Bar, Button, ButtonLink, Cell, Count, Empty, Loading, MessageCell, More, NoRow, Note, Notes, Notice, OutLink, Picker, ReplyCell, Row, Search, Switch, Table, Tabs, TextButton } from "@/components/kit";
 import { Page } from "@/components/page";
 import { count, date, percent, upper } from "@/lib/format";
 import { messageOf, post } from "@/lib/api";
@@ -36,7 +37,7 @@ function languagesOf(version: DataVersion): string {
   return `${Object.entries(version.summary.language).sort((a, b) => b[1] - a[1]).map(([name, amount]) => `${percent(amount / all)} ${LANGUAGES[name] ?? name}`).join(", ")}. `;
 }
 
-function Lines({ lines, examples }: { lines: Line[]; examples: boolean }) {
+function Lines({ lines, examples, sets }: { lines: Line[]; examples: boolean; sets?: React.ReactNode }) {
   const useful = useCase();
   const [kind, setKind] = useState("");
   const [use, setUse] = useState<Use>("");
@@ -49,37 +50,35 @@ function Lines({ lines, examples }: { lines: Line[]; examples: boolean }) {
   const kinds = useMemo(() => {
     const totals = new Map<string, number>();
     for (const line of lines) totals.set(line.kind, (totals.get(line.kind) ?? 0) + 1);
-    return [...totals].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+    return [...totals].sort((a, b) => b[1] - a[1]).map(([name, amount]) => ({ name, count: amount }));
   }, [lines]);
   const shown = found.filter((line) => !kind || line.kind === kind);
   const again = <T,>(set: (value: T) => void) => (value: T) => { set(value); setLimit(PAGE); };
   const clear = () => { setKind(""); setUse(""); setSearch(""); setLimit(PAGE); };
-  const option = (name: string, amount: number) => ({ value: name, label: name || "All types", count: count(amount) });
   const left = shown.length - limit;
   return (
-    <Split>
-      <Kinds label="Type" value={kind} onChange={again(setKind)} options={[option("", found.length), ...kinds.map((name) => option(name, found.filter((line) => line.kind === name).length))]} />
-      <section>
-        <Bar>
-          <Search placeholder="Search" aria-label="Search messages and answers" value={search} onChange={(event) => again(setSearch)(event.target.value)} />
-          {(search || kind || use) && <Count>{count(shown.length)} of {count(lines.length)}</Count>}
-          {examples && <Switch label="Use" value={use} onChange={(value) => again(setUse)(value as Use)} options={[{ value: "", label: "All" }, { value: "learn", label: "To learn from" }, { value: "aside", label: "Kept aside" }]} />}
-        </Bar>
-        <Table label="Messages" least={examples ? 560 : 720} columns={examples ? [{ label: "Message" }, { label: "Answer", width: useful.short ? 148 : "44%" }, { label: "Type", width: 128 }, { label: "", name: "Use", width: 88 }] : [{ label: "Message" }, ...(useful.judged ? [{ label: useful.expected, width: 236 }] : []), { label: useful.judged ? "Example answer" : useful.expected, width: useful.short ? 132 : "44%" }, { label: "Type", width: 128 }]}>
-          {shown.slice(0, limit).map((line, index) => (
-            <Row key={index}>
-              <MessageCell history={line.history} speaker={line.speaker}>{line.message}</MessageCell>
-              {!examples && useful.judged && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
-              <ReplyCell>{line.answer}</ReplyCell>
-              <Cell tone="quiet">{line.kind}</Cell>
-              {examples && <Cell tone="quiet">{line.aside ? "Kept aside" : ""}</Cell>}
-            </Row>
-          ))}
-          {shown.length === 0 && <NoRow span={4}>Nothing matches. <TextButton onClick={clear}>Clear the filters</TextButton></NoRow>}
-        </Table>
-        {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
-      </section>
-    </Split>
+    <>
+      <ByType types={kinds} of={examples ? "example" : "message"} height={`number of ${examples ? "examples" : "messages"}`} seed={lines.length} picked={kind} onPick={again(setKind)} />
+      <Bar>
+        {sets}
+        <Search placeholder="Search" aria-label="Search messages and answers" value={search} onChange={(event) => again(setSearch)(event.target.value)} />
+        {(search || kind || use) && <Count>{count(shown.length)} of {count(lines.length)}</Count>}
+        {examples && <Switch label="Use" value={use} onChange={(value) => again(setUse)(value as Use)} options={[{ value: "", label: "All" }, { value: "learn", label: "To learn from" }, { value: "aside", label: "Kept aside" }]} />}
+      </Bar>
+      <Table label="Messages" least={examples ? 560 : 720} columns={examples ? [{ label: "Message" }, { label: "Answer", width: useful.short ? 148 : "44%" }, { label: "Type", width: 128 }, { label: "", name: "Use", width: 88 }] : [{ label: "Message" }, ...(useful.judged ? [{ label: useful.expected, width: 236 }] : []), { label: useful.judged ? "Example answer" : useful.expected, width: useful.short ? 132 : "44%" }, { label: "Type", width: 128 }]}>
+        {shown.slice(0, limit).map((line, index) => (
+          <Row key={index}>
+            <MessageCell history={line.history} speaker={line.speaker}>{line.message}</MessageCell>
+            {!examples && useful.judged && <Cell tone="quiet" tip={upper(line.meaning ?? "")}>{upper(line.meaning ?? "")}</Cell>}
+            <ReplyCell>{line.answer}</ReplyCell>
+            <Cell tone="quiet">{line.kind}</Cell>
+            {examples && <Cell tone="quiet">{line.aside ? "Kept aside" : ""}</Cell>}
+          </Row>
+        ))}
+        {shown.length === 0 && <NoRow span={4}>Nothing matches. <TextButton onClick={clear}>Clear the filters</TextButton></NoRow>}
+      </Table>
+      {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
+    </>
   );
 }
 
@@ -95,9 +94,8 @@ function Examples({ project, data }: { project: string; data: ProjectData }) {
       <Answer title={`${count(version.train)} examples to learn from, ${count(version.validation)} kept aside`}>
         {checkedBy(version)} {languagesOf(version)}The ones kept aside show whether the model learns or memorizes.
       </Answer>
-      {data.versions.length > 1 && <Bar><Picker label="Set of examples" value={String(chosen)} onChange={(value) => setChosen(Number(value))} options={data.versions.map((entry) => ({ value: String(entry.version), label: `Set ${entry.version}, ${date(entry.created_at)}` }))} /></Bar>}
       {error && <Notice tone="error">{error}</Notice>}
-      {found ? <Lines key={chosen} lines={lines} examples /> : !error && <Loading />}
+      {found ? <Lines key={chosen} lines={lines} examples sets={data.versions.length > 1 && <Picker label="Set of examples" value={String(chosen)} onChange={(value) => setChosen(Number(value))} options={data.versions.map((entry) => ({ value: String(entry.version), label: `Set ${entry.version}, ${date(entry.created_at)}` }))} />} /> : !error && <Loading />}
       {version.summary.notices.length > 0 && <Notes items={version.summary.notices} />}
     </>
   );

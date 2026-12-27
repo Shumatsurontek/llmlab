@@ -277,7 +277,7 @@ def _work(connection, paths, trainer, project, version: dict, should_stop, say) 
             return _end(connection, version, "stopped", refusal)
         try:
             job = _make_job(connection, paths, trainer, version, left)
-        except StudioError as error:
+        except (OSError, StudioError) as error:
             return _end(connection, version, "stopped", str(error))
         try:
             held = _start(connection, trainer, version, job)

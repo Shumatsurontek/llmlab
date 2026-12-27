@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import atexit
 import random
 import threading
 import time
@@ -25,7 +24,7 @@ class ModelPool:
         self._lock = threading.Lock()
         self._sweeper: threading.Thread | None = None
 
-    def get(self, model: Path, log: Path) -> llama.LlamaServer:
+    def get(self, model: Path, log: Path, mark: str) -> llama.LlamaServer:
         with self._lock:
             held = self._servers.pop(model, None)
             if held is None or not held[0].running():
@@ -33,7 +32,7 @@ class ModelPool:
                     oldest = min(self._servers, key=lambda path: self._servers[path][1])
                     self._servers.pop(oldest)[0].close()
                 server = llama.LlamaServer(
-                    llama.binary(), model, life_seconds=CHAT_MODEL_LIFE_SECONDS, log=log
+                    llama.binary(), model, life_seconds=CHAT_MODEL_LIFE_SECONDS, log=log, mark=mark
                 )
             else:
                 server = held[0]
@@ -60,7 +59,6 @@ class ModelPool:
 
 
 POOL = ModelPool()
-atexit.register(POOL.close)
 
 
 def ask(context: Context, *, variant: str, question: str) -> dict:
@@ -94,6 +92,6 @@ def _really_ask(context: Context, variant: str, question: str, trained: Path) ->
     path = trained if used["trained"] else context.paths.base_gguf(model.id, model.revision)
     if not path.is_file():
         raise Refused("The original model is not on this Mac yet. The next training brings it.")
-    server = POOL.get(path, context.folder / "chat.txt")
+    server = POOL.get(path, context.folder / "chat.txt", llama.mark_of(context.paths.home))
     reply = server.ask(used, {"prompt": question, "history": []}, context.project.answer)
     return reply["answer"], reply["finished"]

@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
@@ -35,11 +35,15 @@ from studio import (
     patience,
     prompt_check,
     saphira,
+    together,
 )
 from studio import limits as bounds
 from studio.benchmarks import desk as benchmark_desk
 from studio.benchmarks import offered
 from studio.benchmarks import results as benchmark_results
+from studio.bring import chosen as shelf
+from studio.bring import line, own, table, taking
+from studio.bring import summary as bringing
 from studio.changes import desk as change_desk
 from studio.changes.ops import MOST_STEPS, Step
 from studio.config import PREVIEW_OFF, Paths, previewing, training_off
@@ -50,17 +54,20 @@ from studio.games import desk as games
 from studio.judging import desk as judge_desk
 from studio.projects import Project, list_projects, load_project
 from studio.rescore import bring_up_to_date
-from studio.settings import STARTING_SETTINGS, TrainSettings
+from studio.settings import BEFORE_THE_AUTOMATIC_CARD, STARTING_SETTINGS, SentSettings, TrainSettings, Version
 from studio.steps import CONFIG_DIR_SETTING, STEPS, claude_uses, metrics
+from studio.swarms import cast
 from studio.swarms import desk as swarm_desk
+from studio.swarms import old as old_swarms
+from studio.swarms.limits import TALK_AGENTS
 from studio.traces import dataset, drops, names, share, shown, usecase
-from studio.traces.formats import CAN_READ, NotWhole
+from studio.traces.formats import CAN_READ, ColumnsUnsure, NotWhole
 from studio.trainer import Trainer
 from studio.writer import WRITERS, writer_of
 
 LOCAL_NAMES = ("127.0.0.1", "localhost")
 SAFE_METHODS = ("GET", "HEAD")
-TRACE_FILES = "/api/traces/files"
+TRACE_FILES, FILE_COLUMNS = "/api/traces/files", "/api/traces/files/columns"
 QUIT_SECONDS = 10
 MODAL_BUDGET_PAGE = "https://modal.com/settings/usage"
 
@@ -88,6 +95,7 @@ def settings_in_the_address(
     region: str,
     cores: int,
     memory_gb: int,
+    auto_card: bool = BEFORE_THE_AUTOMATIC_CARD["auto_card"],
 ) -> TrainSettings:
     try:
         return TrainSettings(
@@ -103,6 +111,7 @@ def settings_in_the_address(
             patience=patience,
             checks=checks,
             most_minutes=most_minutes,
+            auto_card=auto_card,
             region=region,
             cores=cores,
             memory_gb=memory_gb,
@@ -112,6 +121,22 @@ def settings_in_the_address(
 
 
 AskedSettings = Annotated[TrainSettings, Depends(settings_in_the_address)]
+SHOWS_SCORES = ("score", "compare", "propose")
+Versions = Annotated[list[Version], Field(max_length=len(catalogue.METHODS))]
+
+
+def versions_in_the_address(versions: Annotated[str, Query(max_length=200)] = "") -> tuple[Version, ...]:
+    """Written as `lora:0.0002,dora:0.0002`."""
+    try:
+        return tuple(
+            Version(**dict(zip(("method", "learning_rate"), one.split(":"), strict=False)))
+            for one in filter(None, versions.split(","))
+        )
+    except ValidationError as error:
+        raise RequestValidationError(error.errors()) from error
+
+
+AskedVersions = Annotated[tuple[Version, ...], Depends(versions_in_the_address)]
 
 
 class NewPipeline(Body):
@@ -123,24 +148,32 @@ class NewPipeline(Body):
     writer_model: ClaudeModel
     pilot_model: ClaudeModel
     claude_ceiling_usd: float
-    settings: TrainSettings
+    settings: SentSettings
     score_tests: bool
     keep_weights: bool
     benchmarks: Annotated[list[Literal[*offered.IDS]], Field(max_length=len(offered.IDS))]
     focus: Annotated[str, Field(max_length=saphira.FOCUS_CHARS)]
+    versions: Versions = []
 
 
 class MoreChecks(Body):
     wanted: Annotated[list[Literal[*offered.IDS]], Field(min_length=1, max_length=len(offered.IDS))]
 
 
-class NewSwarm(Body):
+class NewConversation(Body):
     subject: Annotated[str, Field(max_length=bounds.MAX_CHAT_CHARS)]
-    models: Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=bounds.SWARM_MODELS)]
-    rounds: Literal[*swarm_desk.ROUNDS]
-    times: Literal[*swarm_desk.TIMES]
-    order: Literal[*swarm_desk.ORDERS]
-    freedom: Literal[*swarm_desk.FREEDOMS]
+    agents: Annotated[list[Annotated[str, Field(max_length=100)]], Field(max_length=TALK_AGENTS)]
+
+
+class AgentChange(Body):
+    id: Annotated[str, Field(max_length=100)]
+    name: Annotated[str, Field(max_length=100)]
+    animal: Annotated[str, Field(max_length=20)]
+    character: Annotated[str, Field(max_length=1000)]
+
+
+class AgentNamed(Body):
+    id: Annotated[str, Field(max_length=100)]
 
 
 class Acceptance(Body):
@@ -153,8 +186,9 @@ class ExamplesDecision(Body):
 
 
 class PriceDecision(Body):
-    settings: TrainSettings
+    settings: SentSettings
     approved_usd: float
+    versions: Versions = []
 
 
 class ExampleEdit(Body):
@@ -257,6 +291,7 @@ class Shares(Body):
     answers: Literal[share.ANSWERS]
     test: Annotated[int, Field(ge=1, le=bounds.MAX_CONVERSATIONS)]
     kind: Literal["calls", "text"] | None
+    even: bool = False
 
 
 class SharesAsked(Shares):
@@ -280,6 +315,18 @@ class ColumnsChosen(Body):
     messages: ColumnName
 
 
+Ticket = Annotated[str, Field(max_length=40)]
+InAddress = Annotated[str, Query(max_length=4000)]
+
+
+def columns_in_the_address(chosen: str) -> dict | None:
+    """The body is the file, so the columns come beside it."""
+    try:
+        return ColumnsChosen.model_validate_json(chosen).model_dump() if chosen else None
+    except ValidationError as error:
+        raise StudioError("These columns can't be read") from error
+
+
 class DatasetPart(Body):
     dataset: Annotated[str, Field(max_length=300)]
     config: Annotated[str, Field(max_length=200)]
@@ -291,9 +338,23 @@ class DatasetLook(DatasetPart):
     rows: DatasetRows
 
 
+class DatasetSummary(DatasetPart):
+    """An empty part means the first one. `chosen` names the columns when the person picked them."""
+
+    chosen: ColumnsChosen | None
+
+
 class DatasetImport(DatasetPart):
+    """`labels` are those to keep when there are too many, and `ticket` the name to follow the reading by."""
+
     chosen: ColumnsChosen
     rows: DatasetRows
+    labels: Annotated[list[str], Field(min_length=2, max_length=usecase.MOST_LABELS)] | None = None
+    ticket: Ticket = ""
+
+
+class DatasetTicket(Body):
+    ticket: Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class Sentence(Body):
@@ -361,7 +422,9 @@ def _foreign(request: Request) -> str | None:
         return None
     if request.headers.get("origin") != f"http://{request.headers['host']}":
         return "unknown origin"
-    expected = "application/octet-stream" if request.url.path == TRACE_FILES else "application/json"
+    expected = (
+        "application/octet-stream" if request.url.path in (TRACE_FILES, FILE_COLUMNS) else "application/json"
+    )
     if not (request.headers.get("content-type") or "").startswith(expected):
         return f"expected {expected}"
     return None
@@ -404,6 +467,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         quit_event.set()
         for job in drafting.values():
             await run_in_threadpool(job.join, QUIT_SECONDS)
+        await run_in_threadpool(chat.POOL.close)
 
     app = FastAPI(title="Studio", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -419,6 +483,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     @app.exception_handler(NotWhole)
     async def not_whole(_: Request, error: NotWhole):
         return JSONResponse({"error": str(error), "whole": error.whole}, status_code=400)
+
+    @app.exception_handler(ColumnsUnsure)
+    async def columns_unsure(_: Request, error: ColumnsUnsure):
+        return JSONResponse({"error": str(error), "columns": True}, status_code=400)
 
     @app.exception_handler(StudioError)
     async def expected(_: Request, error: StudioError):
@@ -447,6 +515,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         writer = writer_of(trainer.name)
         account = "claude" if writer == "claude" else "stand-in"
         claude_spent, _ = ledger.committed(connection, account)
+        hidden = library.undecided(connection)
         return {
             "trainer": trainer.name,
             "preview": previewing(),
@@ -541,6 +610,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
             "benchmark_names": {benchmark.id: benchmark.name for benchmark in offered.BENCHMARKS},
             "limits": {
                 "max_loops": bounds.MAX_LOOPS,
+                "side_by_side": bounds.MAX_SIDE_BY_SIDE,
                 "card_minutes": bounds.STARTUP_MAX_SECONDS // 60,
                 "min_train_examples": bounds.MIN_TRAIN_EXAMPLES,
                 "max_new_examples": bounds.CLAUDE_MAX_CALLS_PER_BATCH * bounds.CLAUDE_EXAMPLES_PER_CALL,
@@ -574,8 +644,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
                     },
                     "model": json.loads(row["config"])["model"],
                     "method": engine.last_method(connection, row),
-                    "score": engine.best_score(connection, row["id"]),
+                    "score": None if row["id"] in hidden else engine.best_score(connection, row["id"]),
                     "at": engine.at_step(connection, row["id"]),
+                    "group": together.group_of(connection, row["id"]),
+                    "version": library.version_of(connection, row["id"], row["loop"]),
                 }
                 for row in rows
             ],
@@ -634,7 +706,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
 
     @app.post("/api/pipelines")
     def start(body: NewPipeline, connection: Database) -> dict:
-        fields = {**body.model_dump(), "settings": body.settings}
+        fields = {**body.model_dump(), "settings": body.settings, "versions": tuple(body.versions)}
         return {
             "id": engine.create(
                 connection, paths, project_id=fields.pop("project"), trainer=trainer.name, **fields
@@ -650,6 +722,7 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         unconfirmed = connection.execute(
             "SELECT COUNT(*) AS n FROM ledger WHERE pipeline_id = ? AND state = 'unconfirmed'", (pipeline_id,)
         ).fetchone()["n"]
+        hidden = pipeline_id in library.undecided(connection)
         return {
             **found,
             "steps": [
@@ -658,12 +731,16 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
                     "corrections": library.corrections(connection, paths, project, pipeline_id, step["loop"]),
                 }
                 if step["name"] == "propose" and step["status"] == "done"
+                else {**step, "outputs": {}}
+                if step["name"] in SHOWS_SCORES and hidden
                 else step
                 for step in engine.steps_of(connection, pipeline_id)
             ],
             "last_seq": last,
             "gpu_unconfirmed": unconfirmed > 0,
             "next_version": engine.next_version(connection, paths, found),
+            "group": together.group_of(connection, pipeline_id),
+            "kept": together.is_kept(connection, pipeline_id),
         }
 
     def page(connection: sqlite3.Connection, pipeline_id: str, after: int) -> list[dict]:
@@ -706,8 +783,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         return {"ok": True}
 
     @app.get("/api/pipelines/{pipeline_id}/price")
-    def preview(pipeline_id: str, connection: Database, settings: AskedSettings) -> dict:
-        return engine.preview(connection, paths, trainer, pipeline_id, settings)
+    def preview(
+        pipeline_id: str, connection: Database, settings: AskedSettings, versions: AskedVersions
+    ) -> dict:
+        return engine.preview(connection, paths, trainer, pipeline_id, settings, versions)
 
     @app.post("/api/pipelines/{pipeline_id}/price")
     def approve_price(pipeline_id: str, body: PriceDecision, connection: Database) -> dict:
@@ -717,6 +796,18 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     @app.post("/api/pipelines/{pipeline_id}/stop")
     def stop(pipeline_id: str, connection: Database) -> dict:
         return engine.stop(connection, trainer, pipeline_id)
+
+    @app.get("/api/side-by-side/{group_id}")
+    def side_by_side(group_id: str, connection: Database) -> dict:
+        return together.page(connection, paths, group_id)
+
+    @app.post("/api/side-by-side/{group_id}/stop")
+    def stop_all(group_id: str, _: Body, connection: Database) -> dict:
+        return engine.stop_together(connection, trainer, group_id)
+
+    @app.post("/api/side-by-side/{group_id}/ordinary")
+    def make_ordinary(group_id: str, _: Body, connection: Database) -> dict:
+        return {"id": together.make_ordinary(connection, group_id)}
 
     @app.post("/api/pipelines/{pipeline_id}/resume")
     def resume(pipeline_id: str, connection: Database) -> dict:
@@ -788,27 +879,76 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     def remove_version(game_id: str) -> dict:
         return games.remove_version(paths, game_id)
 
-    @app.get("/api/projects/{project_id}/swarms")
-    def swarms(project_id: str, connection: Database) -> dict:
-        project = load_project(paths.holding(project_id), project_id)
-        return swarm_desk.start_page(connection, paths, trainer, project)
+    @app.get("/api/agents")
+    def agents(connection: Database) -> dict:
+        return swarm_desk.start_page(connection, paths, trainer)
 
-    @app.post("/api/projects/{project_id}/swarms")
-    def start_swarm(project_id: str, body: NewSwarm, connection: Database) -> dict:
-        project = load_project(paths.holding(project_id), project_id)
-        settings = body.model_dump(include=set(swarm_desk.USUAL))
-        chosen = {"subject": body.subject, "models": body.models, "settings": settings}
-        return {"id": swarm_desk.ask(connection, paths, trainer, project, **chosen)}
-
-    @app.get("/api/swarms/{swarm_id}")
-    def read_swarm(swarm_id: str, connection: Database) -> dict:
-        holding = swarm_desk.project_of(connection, swarm_id)
-        return swarm_desk.read(connection, load_project(paths.holding(holding), holding), swarm_id)
-
-    @app.post("/api/swarms/{swarm_id}/stop")
-    def stop_swarm(swarm_id: str, _: Body, connection: Database) -> dict:
-        swarm_desk.stop(connection, swarm_id)
+    @app.post("/api/agents/change")
+    def change_agent(body: AgentChange, connection: Database) -> dict:
+        everyone = cast.everyone(connection, paths, trainer)
+        told = {"name": body.name, "animal": body.animal, "character": body.character}
+        cast.change(connection, everyone, body.id, **told)
         return {"ok": True}
+
+    @app.post("/api/agents/forget")
+    def forget_agent(body: AgentNamed, connection: Database) -> dict:
+        cast.forget(connection, body.id)
+        return {"ok": True}
+
+    @app.post("/api/conversations")
+    def start_conversation(body: NewConversation, connection: Database) -> dict:
+        chosen = {"subject": body.subject, "agents": body.agents}
+        return {"id": swarm_desk.ask(connection, paths, trainer, **chosen)}
+
+    @app.get("/api/conversations/{name}")
+    def conversation(name: str, connection: Database) -> dict:
+        return swarm_desk.read(connection, name)
+
+    @app.get("/api/conversations/{name}/stream")
+    async def conversation_stream(name: str, request: Request, after: int = -1):
+        """Each message as it comes, and every change of state. It only reads: closing it changes nothing."""
+        resumed = request.headers.get("last-event-id")
+        start_at = max(after, int(resumed)) if resumed and resumed.isdigit() else after
+
+        async def lines():
+            cursor, opened, quiet_since, known = start_at, time.monotonic(), time.monotonic(), None
+            with session(paths.database) as connection:
+                yield "retry: 1000\n\n"
+                while time.monotonic() - opened < bounds.STREAM_MAX_SECONDS and not quit_event.is_set():
+                    told = swarm_desk.news(connection, name, cursor)
+                    if told != known:
+                        known, quiet_since = told, time.monotonic()
+                        cursor = max([cursor, *(one["place"] for one in told["messages"])])
+                        yield f"id: {cursor}\ndata: {json.dumps(told, ensure_ascii=False)}\n\n"
+                    if time.monotonic() - quiet_since > bounds.STREAM_HEARTBEAT_SECONDS:
+                        quiet_since = time.monotonic()
+                        yield "event: beat\ndata: {}\n\n"
+                    await asyncio.sleep(bounds.STREAM_POLL_SECONDS)
+
+        with session(paths.database) as connection:
+            swarm_desk.state(connection, name)
+        return StreamingResponse(
+            lines(), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
+
+    @app.post("/api/conversations/{name}/pause")
+    def pause_conversation(name: str, _: Body, connection: Database) -> dict:
+        swarm_desk.pause(connection, name)
+        return {"ok": True}
+
+    @app.post("/api/conversations/{name}/stop")
+    def stop_conversation(name: str, _: Body, connection: Database) -> dict:
+        swarm_desk.stop(connection, name)
+        return {"ok": True}
+
+    @app.post("/api/conversations/{name}/go-on")
+    def go_on_with_conversation(name: str, _: Body, connection: Database) -> dict:
+        swarm_desk.go_on(connection, trainer, name)
+        return {"ok": True}
+
+    @app.get("/api/swarms/{name}")
+    def old_swarm(name: str, connection: Database) -> dict:
+        return old_swarms.read(connection, name)
 
     @app.get("/api/projects/{project_id}/benchmark")
     def benchmark(project_id: str, connection: Database) -> dict:
@@ -1095,11 +1235,8 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     def list_traces(connection: Database) -> dict:
         return {"imports": drops.listed(connection), "can_read": CAN_READ, "names_masked": names.available()}
 
-    @app.post(TRACE_FILES)
-    async def add_traces(
-        request: Request, name: str, whole_lines_only: bool, into: str | None = None
-    ) -> dict:
-        """The file is the body. It is read, then deleted: only its conversations are kept."""
+    async def with_the_file(request: Request, name: str, use: Callable[[Path], dict]) -> dict:
+        """The file is the body. It is used once, then deleted."""
         with tempfile.TemporaryDirectory(dir=paths.home, prefix="reading-") as folder:
             held, size = Path(folder) / f"file{Path(name).suffix.casefold()[:12]}", 0
             with held.open("wb") as out:
@@ -1109,14 +1246,28 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
                         most = bounds.MAX_TRACE_FILE_BYTES // 1_000_000
                         raise Refused(f"{name[:80]} is over {most} MB. Export fewer days at a time.")
                     out.write(part)
+            return await run_in_threadpool(use, held)
 
-            def read() -> dict:
-                with session(paths.database) as connection:
-                    return drops.add_file(
-                        connection, paths, held, name[:200], drop_id=into, only_whole=whole_lines_only
-                    )
+    @app.post(TRACE_FILES)
+    async def add_traces(
+        request: Request, name: str, whole_lines_only: bool, into: str | None = None, chosen: InAddress = ""
+    ) -> dict:
+        """Only the conversations of the file are kept."""
+        asked = {"drop_id": into, "only_whole": whole_lines_only, "chosen": columns_in_the_address(chosen)}
 
-            return await run_in_threadpool(read)
+        def read(held: Path) -> dict:
+            with session(paths.database) as connection:
+                return drops.add_file(connection, paths, held, name[:200], **asked)
+
+        return await with_the_file(request, name, read)
+
+    @app.post(FILE_COLUMNS)
+    async def columns_of_file(
+        request: Request, name: str, whole_lines_only: bool, chosen: InAddress = ""
+    ) -> dict:
+        """What these columns would teach. Nothing of the file is kept."""
+        asked = {"only_whole": whole_lines_only, "chosen": columns_in_the_address(chosen)}
+        return await with_the_file(request, name, lambda held: table.of(held, name[:200], **asked))
 
     @app.get("/api/traces/{drop_id}")
     def read_traces(drop_id: str, connection: Database) -> dict:
@@ -1155,6 +1306,10 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     def name_import(drop_id: str, body: ImportName, connection: Database) -> dict:
         return {"name": usecase.name_import(connection, paths, drop_id, body.name)}
 
+    @app.get("/api/traces/{drop_id}/summary")
+    def import_summary(drop_id: str, connection: Database) -> dict:
+        return own.of(connection, paths, drop_id)
+
     @app.post("/api/traces/{drop_id}/plan")
     def plan_use_case(drop_id: str, body: SharesAsked, connection: Database) -> dict:
         drops.known(connection, drop_id)
@@ -1178,13 +1333,38 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
     def about_dataset(dataset: Annotated[str, Query(max_length=300)]) -> dict:
         return {**hub.about(dataset), "most_rows": bounds.HUB_ROWS}
 
+    @app.get("/api/datasets/chosen")
+    def chosen_datasets() -> dict:
+        return shelf.listed()
+
+    @app.post("/api/datasets/summary")
+    def dataset_summary(body: DatasetSummary) -> dict:
+        return bringing.of(paths, **body.model_dump())
+
     @app.post("/api/datasets/look")
     def look_at_dataset(body: DatasetLook) -> dict:
         return dataset.look(**body.model_dump())
 
     @app.post("/api/datasets/import")
     def import_dataset(body: DatasetImport, connection: Database) -> dict:
-        return dataset.bring(connection, paths, **body.model_dump())
+        asked = body.model_dump(exclude={"ticket"})
+        if not body.ticket:
+            return dataset.bring(connection, paths, **asked)
+        with taking.followed(body.ticket):
+            return dataset.bring(connection, paths, **asked, before_keeping=taking.check)
+
+    @app.get("/api/datasets/taking")
+    def dataset_taking(ticket: Ticket) -> dict:
+        return taking.look(ticket)
+
+    @app.post("/api/datasets/taking/stop")
+    def stop_taking(body: DatasetTicket) -> dict:
+        taking.stop(body.ticket)
+        return {"ok": True}
+
+    @app.get("/api/datasets/line")
+    def dataset_line(dataset: Annotated[str, Query(max_length=300)], language: Ticket = "") -> dict:
+        return line.of(paths, dataset, language)
 
     @app.get("/api/drafts")
     def list_drafts(connection: Database) -> dict:

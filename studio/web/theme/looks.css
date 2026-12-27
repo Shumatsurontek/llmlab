@@ -16,3 +16,18 @@
   .sitting .mark[data-look]:not([data-look="today"]) { color-scheme: dark; }
   .sitting .mark > .edge { display: block; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; }
 }
+.mark[data-color="blue"] { --own: light-dark(#1b2ec0, #3d65f6); }
+.mark[data-color="straw"] { --own: light-dark(#a88830, #f0ce7a); }
+.mark[data-color="plum"] { --own: light-dark(#551166, #9452a7); }
+.mark[data-color="cyan"] { --own: light-dark(#1e95ae, #7ae3fe); }
+.mark[data-color="brick"] { --own: light-dark(#7a4a43, #af7c72); }
+.mark[data-color="cream"] { --own: light-dark(#1b2c21, #fffdf6); }
+.mark[data-color="lilac"] { --own: light-dark(#6365aa, #a1a5f0); }
+.mark[data-color="ochre"] { --own: light-dark(#906419, #d4a460); }
+.mark[data-color] {
+  --coat: light-dark(color-mix(in oklab, #1b2c21, var(--own) 88%), color-mix(in oklab, #f3eedd, var(--own) 82%));
+  --shine: color-mix(in oklab, var(--own), light-dark(#1b2c21, #fffdf6) 30%);
+  --paint-sky: var(--own); --paint-ember: var(--own); --paint-field: var(--own);
+  --paint-dusk: var(--shine); --paint-sun: var(--shine); --paint-leaf: var(--shine);
+  --paint-ink: var(--coat); color: var(--coat);
+}

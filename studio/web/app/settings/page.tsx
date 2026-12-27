@@ -64,7 +64,7 @@ function Look() {
 function Limits({ studio }: { studio: Studio }) {
   const { budget, claude, limits, prices } = studio;
   const rows: [string, string | number][] = [
-    ["Paid GPU jobs, all together", usd(budget.limit_usd)], ["Jobs at the same time", 1], ["Versions per run", limits.max_loops], ["Proposals per project", limits.proposals],
+    ["Paid GPU jobs, all together", usd(budget.limit_usd)], ["Jobs at the same time", `1, or ${limits.side_by_side} side by side`], ["Versions per run", limits.max_loops], ["Proposals per project", limits.proposals],
     ["Claude use, all together", usd(claude.limit_usd)], ["Examples per Claude call", limits.examples_per_call], ["Turns per Claude call", limits.claude_turns], ["Time per Claude call", `${limits.claude_seconds} s`],
     ...Object.entries(limits.claude_write_usd).map(([model, write]): [string, string] => [`One call to ${model}, to write examples or to check them`, `${usd(write)} or ${usd(limits.claude_read_usd[model] ?? 0)}`]),
     ...(studio.writer === "claude" ? Object.entries(claude.ask_usd).map(([model, most]): [string, string] => [`One question to ${model}`, usd(most)]) : []),

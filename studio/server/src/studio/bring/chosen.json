@@ -1,0 +1,364 @@
+{
+ "read_on": "2026-12-27",
+ "datasets": [
+  {
+   "goal": "Sort",
+   "dataset": "bitext/Bitext-customer-support-llm-chatbot-training-dataset",
+   "config": "default",
+   "split": "train",
+   "revision": "430d1a89bd93bd1fa23c16f29dd53e73f0087443",
+   "name": "Customer support",
+   "by": "Bitext",
+   "says": "One of 11 labels",
+   "rows": 26872,
+   "hills": [
+    5986,
+    3988,
+    2992,
+    1999,
+    1999,
+    1998,
+    1997,
+    1994,
+    1970,
+    999,
+    950
+   ],
+   "counted": {
+    "rows": 26872,
+    "whole": true
+   },
+   "chosen": {
+    "question": "instruction",
+    "answer": "category",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "CDLA Sharing 1.0",
+   "same": "7e89640dca89641b49609458652c55e9",
+   "row": 2400,
+   "message": "how can I update the delivery address?",
+   "answer": "SHIPPING"
+  },
+  {
+   "goal": "Sort",
+   "dataset": "mteb/amazon_massive_scenario",
+   "config": "fr",
+   "split": "train",
+   "revision": "58871793b91addb7c5f7afff26ccf08737fb6697",
+   "name": "Voice assistant, in French",
+   "by": "MTEB",
+   "says": "One of 18 labels",
+   "rows": 11514,
+   "hills": [
+    1688,
+    1377,
+    1183,
+    953,
+    769,
+    652,
+    573,
+    571,
+    539,
+    503,
+    433,
+    402,
+    391,
+    390,
+    332,
+    290,
+    257,
+    211
+   ],
+   "counted": {
+    "rows": 11514,
+    "whole": true
+   },
+   "chosen": {
+    "question": "text",
+    "answer": "label_text",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "Apache 2.0",
+   "same": "fd1c2f3a1bae7a3e0b03d13b19d4b350",
+   "row": 0,
+   "message": "réveille-moi à neuf heures du matin le vendredi",
+   "answer": "alarm"
+  },
+  {
+   "goal": "Extract",
+   "dataset": "gretelai/gretel-pii-masking-en-v1",
+   "config": "default",
+   "split": "train",
+   "revision": "e06eb1499ca8d54470f085021cd8e54f9efac7fd",
+   "name": "Private details in documents",
+   "by": "Gretel",
+   "says": "The details, with their type",
+   "rows": 50000,
+   "hills": [
+    648,
+    3350,
+    2
+   ],
+   "counted": {
+    "rows": 4000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "text",
+    "answer": "entities",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "Apache 2.0",
+   "same": "34ef78925a62dfbad280a3bb0d8ea01d",
+   "row": 10,
+   "message": "Borrower's address: 56 Gibson Crossway, 2972, Alexisview, ACT. SSN: 861-96-5642. Date of Birth: 2022-10-01.",
+   "answer": "[{\"entity\": \"56 Gibson Crossway, 2972, Alexisview, ACT\", \"types\": [\"street_address\"]}, {\"entity\": \"861-96-5642\", \"types\": [\"ssn\"]}, {\"entity\": \"2022-10-01\", \"types\": [\"date_of_birth\"]}]"
+  },
+  {
+   "goal": "Extract",
+   "dataset": "numind/NuNER",
+   "config": "default",
+   "split": "entity",
+   "revision": "1784de71436044100ab9f153435f8a5c0ea4e1b6",
+   "name": "Names and things in a sentence",
+   "by": "NuMind",
+   "says": "Each name, with its type",
+   "rows": 1000000,
+   "hills": [
+    473,
+    523,
+    4
+   ],
+   "counted": {
+    "rows": 1000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "input",
+    "answer": "output",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "MIT",
+   "same": "68187fa79538c109fabcef413c4fb5e3",
+   "row": 520225,
+   "message": "Barnaby Grey Duvet Cover Set is rated 4.",
+   "answer": "[\"Barnaby Grey Duvet Cover Set <> Product\", \"Rated 4 <> Rating\"]"
+  },
+  {
+   "goal": "Answer",
+   "dataset": "openai/gsm8k",
+   "config": "main",
+   "split": "train",
+   "revision": "740312add88f781978c0658806c59bc2815b9866",
+   "name": "School maths",
+   "by": "OpenAI",
+   "says": "The steps, then a number",
+   "rows": 7473,
+   "hills": [
+    1043,
+    2078,
+    879
+   ],
+   "counted": {
+    "rows": 4000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "question",
+    "answer": "answer",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "MIT",
+   "same": "ba4426199c2fd542df1f10ffd1d7f46b",
+   "row": 2497,
+   "message": "Tim won a $100 raffle. He gave away 20% to his friend. How much did he keep?",
+   "answer": "80"
+  },
+  {
+   "goal": "Answer",
+   "dataset": "google/boolq",
+   "config": "default",
+   "split": "train",
+   "revision": "35b264d03638db9f4ce671b711558bf7ff0f80d5",
+   "name": "Yes or no, from a text",
+   "by": "Google",
+   "says": "Yes or no",
+   "rows": 9427,
+   "hills": [
+    5874,
+    3553
+   ],
+   "counted": {
+    "rows": 9427,
+    "whole": true
+   },
+   "chosen": {
+    "question": "question",
+    "answer": "answer",
+    "more": [
+     "passage"
+    ],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "CC BY-SA 3.0",
+   "same": "1a1a145b7531cd193a94e188f0214bc0",
+   "row": 0,
+   "message": "do iran and afghanistan speak the same language",
+   "answer": "yes"
+  },
+  {
+   "goal": "Call tools",
+   "dataset": "argilla/apigen-function-calling",
+   "config": "default",
+   "split": "train",
+   "revision": "170a8a7e0832101f2495a00c9ad9ba1821d3a9b0",
+   "name": "One request, one or more calls",
+   "by": "Argilla",
+   "says": "The tools and their values",
+   "rows": 109402,
+   "hills": [
+    409,
+    408,
+    83
+   ],
+   "counted": {
+    "rows": 900,
+    "whole": false
+   },
+   "chosen": {
+    "question": "query",
+    "answer": "answers",
+    "more": [
+     "tools"
+    ],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "CC BY 4.0",
+   "same": "8acb59be727bf66eaa3a7896c4b49806",
+   "row": 8498,
+   "message": "What will be the future value of an investment of $5000 at 4% annual interest rate over 10 years?",
+   "answer": "{\"tool\": \"future_investment_value\", \"arguments\": {\"present_value\": 5000, \"annual_interest_rate\": 0.04, \"years\": 10}}"
+  },
+  {
+   "goal": "Call tools",
+   "dataset": "nvidia/When2Call",
+   "config": "train_sft",
+   "split": "train",
+   "revision": "0582f7749df63a96fdc3070932e83e72396ace53",
+   "name": "Knowing when not to call",
+   "by": "NVIDIA",
+   "says": "A question back, or a refusal",
+   "rows": 15000,
+   "hills": [
+    386,
+    3614
+   ],
+   "counted": {
+    "rows": 4000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "",
+    "answer": "",
+    "more": [
+     "tools"
+    ],
+    "choices": "",
+    "system": "",
+    "messages": "messages"
+   },
+   "licence": "CC BY 4.0",
+   "same": "05b13580a9ab7f416c97310fdca5cb85",
+   "row": 5001,
+   "message": "Fetch the data of the biggest cities.",
+   "answer": "To provide you with the data, I need the specific query ID. Could you please provide the ID for the biggest cities data you're interested in?"
+  },
+  {
+   "goal": "Write",
+   "dataset": "grammarly/coedit",
+   "config": "default",
+   "split": "train",
+   "revision": "e9a255c33ef910bc33a9d2b522653fa87521583e",
+   "name": "Correct and rewrite",
+   "by": "Grammarly",
+   "says": "The corrected text",
+   "rows": 69071,
+   "hills": [
+    2292,
+    1704,
+    4
+   ],
+   "counted": {
+    "rows": 4000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "src",
+    "answer": "tgt",
+    "more": [],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "Apache 2.0",
+   "same": "29127f2b657efea08530643fb66860f5",
+   "row": 1,
+   "message": "Improve the grammaticality: As the number of people grows, the need of habitable environment is unquestionably essential.",
+   "answer": "As the number of people grows, the need for a habitable environment is unquestionably increasing."
+  },
+  {
+   "goal": "Write",
+   "dataset": "gretelai/synthetic_text_to_sql",
+   "config": "default",
+   "split": "train",
+   "revision": "740ab236e64503fba51be1101df7a1be83bf455d",
+   "name": "Questions to SQL",
+   "by": "Gretel",
+   "says": "A query",
+   "rows": 100000,
+   "hills": [
+    2266,
+    1732,
+    2
+   ],
+   "counted": {
+    "rows": 4000,
+    "whole": false
+   },
+   "chosen": {
+    "question": "sql_prompt",
+    "answer": "sql",
+    "more": [
+     "sql_context"
+    ],
+    "choices": "",
+    "system": "",
+    "messages": ""
+   },
+   "licence": "Apache 2.0",
+   "same": "21bba36ef053a0cf8f7b4e5e895a03be",
+   "row": 26,
+   "message": "Retrieve the names and species of all animals that weigh more than 500 kg",
+   "answer": "SELECT name, species FROM animals WHERE weight > 500;"
+  }
+ ]
+}

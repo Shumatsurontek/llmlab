@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { Answer, Area, Button, ButtonLink, Cell, Choices, Code, Empty, Facts, Field, Fold, Kinds, Loading, More, NoRow, Note, Notes, Notice, OutLink, Paragraph, Parts, PickCell, Reading, Row, Section, Settings, Split, Table } from "@/components/kit";
 import { LicenceLine } from "@/components/datasets";
 import { Page } from "@/components/page";
+import { hrefOfOwn } from "@/components/pairs";
 import { AddFiles, Conversation, DeleteImport, Duo, type Learning, Made, Reader, Share, Side, useFiles, useMask } from "@/components/traces";
 import { useNames } from "@/components/names";
 import { Naming, useNaming } from "@/components/naming";
@@ -153,7 +154,7 @@ function Private({ report, reload }: { report: TraceReport; reload: () => Promis
   const made = report.project !== "";
   return (
     <>
-      <Answer title={found === 0 ? "No private detail was found" : `${plural(found, "private detail is", "private details are")} replaced`}>Real names and numbers become invented ones. Masking can miss some, so read a few.</Answer>
+      <Answer title={found === 0 ? "No private detail was found" : `${plural(found, "private detail is", "private details are")} replaced`}>The names and contact details it finds become invented ones. It misses some, mostly names, so read a few.</Answer>
       {!report.names_found_by_model && <Notice tone="waits">Names in the text are not masked: the model that finds them is not on this Mac. Only names in the author fields and the words you add are replaced.</Notice>}
       <Side>
         <div>
@@ -267,7 +268,7 @@ function Create({ report, plan, chosen, choose, name, setName, refused, goal, se
         <Note>The instructions count in the {report.most_tokens} tokens of each example. Keep them short.</Note>
       </Section>
       <Made items={[
-        { title: "Examples", text: `${plural(plan.answers.learn, "answer")} to learn, from ${plural(learn, rows ? "row" : "conversation")}, and ${plural(plan.answers.aside, "answer")} kept aside to follow the training.`, note: rows ? "You approve the examples before any training." : "Private details are masked. You approve the examples before any training.", action: <ButtonLink href={back("learn")}>Change</ButtonLink> },
+        { title: "Examples", text: `${plural(plan.answers.learn, "answer")} to learn, from ${plural(learn, rows ? "row" : "conversation")}, and ${plural(plan.answers.aside, "answer")} kept aside to follow the training.`, note: rows ? "You approve the examples before any training." : "The private details it found are masked, and it can miss a name. Read the examples: you approve them before any training.", action: <ButtonLink href={back("learn")}>Change</ButtonLink> },
         { title: "Test", text: `${plural(test, rows ? "row" : "conversation")} that the model never sees.`, note: `Their answers come from ${rows ? "the dataset" : "your traces"} and were not checked one by one.`, action: <ButtonLink href={back("test")}>Change</ButtonLink> },
         { title: "Score", text: RIGHT[plan.form], note: plan.form === "text" ? "A judge on this Mac reads each answer. It is free, and nothing is sent. Once this use case exists, add your own rules and check the judge on 20 answers." : `${plan.form_name}${kinds && `: ${kinds}`}. Code compares it with ${rows ? "the dataset" : "your traces"}, so it is instant and free.` },
         ...(rows ? [{ title: "Source", text: `${report.origin.id}, revision ${report.origin.revision!.slice(0, 7)}`, note: <LicenceLine licence={report.origin.licence!} />, action: <OutLink href={report.origin.link!}>Open its page</OutLink> }] : [{ title: "Privacy", text: "It trains on this Mac only. Claude never reads its messages, only this goal, the settings and the scores.", note: report.terms.map((terms) => terms.line).join(" ") }]),
@@ -312,11 +313,13 @@ function Import({ report, reload }: { report: TraceReport; reload: () => Promise
   const waits = !plan && !error && <Loading />;
   return (
     <Page
+      named
       title={part === "create" ? "New use case" : (part !== "read" && name.trim()) || (isPublic(report) ? "Dataset" : "Traces")}
       tabs={<Parts label="Parts" value={part} options={parts} hrefOf={hrefOf(report.id)} />}
       actions={<>
         {part === "read" && !made && !isPublic(report) && <AddFiles busy={files.reading} onFiles={files.add}>Add files</AddFiles>}
         {made ? <Button kind="main" onClick={() => { open(made.id); router.push("/data/"); }}>Open {made.name}</Button>
+          : part === "private" ? <ButtonLink kind="main" href={hrefOfOwn(report.id)}>Back to the examples</ButtonLink>
           : next ? (stuck ? <Button kind="main" disabled>{next[1]}</Button> : <ButtonLink kind="main" href={hrefOf(report.id)(next[0])}>{next[1]}</ButtonLink>)
           : <Button kind="main" disabled={busy || behind || !plan || plan.refusal !== "" || naming.refused !== "" || !name.trim() || !goal.trim()} onClick={() => void create()}>{busy ? "Creating…" : "Create this use case"}</Button>}
       </>}
@@ -342,7 +345,7 @@ function Imports() {
   const { studio } = useStudio();
   const { data, error, reload } = useLoaded<Traces>("/traces");
   const [failed, setFailed] = useState("");
-  const files = useFiles(undefined, (report) => router.push(hrefOf(report.id)("read")));
+  const files = useFiles(undefined, (report) => router.push(hrefOfOwn(report.id)));
   const add = <AddFiles look="main" busy={files.reading} onFiles={files.add}>Choose files</AddFiles>;
   const drop = async (id: string) => {
     setFailed("");
@@ -358,14 +361,14 @@ function Imports() {
   const nameOf = (id: string) => studio?.projects.find((project) => project.id === id)?.name ?? "";
   return (
     <Page title="Traces" actions={imports.length > 0 && add} notices={<>{files.message}{failed && <Notice tone="error">{failed}</Notice>}</>}>
-      {imports.length === 0 ? <Empty title="Teach a model from real conversations" action={add}>Choose files, or drop them here. I can read {formats}. They stay on this Mac, and private details are masked before you see them.</Empty> : (
+      {imports.length === 0 ? <Empty title="Teach a model from real conversations" action={add}>Choose files, or drop them here. I can read {formats}. They stay on this Mac. The names and contact details it finds are masked, and it can miss some.</Empty> : (
         <>
           <Answer title={plural(imports.length, "import")}>To add one, choose files or drop them here. I can read {formats}.</Answer>
           <Section title="">
             <Table label="Imports" pick least={760} columns={[{ label: "Files or dataset" }, { label: "Conversations", width: 128, end: true }, { label: "Use case", width: 200 }, { label: "Date", width: 112, end: true }, { label: "", name: "Actions", width: 88 }]}>
               {imports.map((entry) => (
                 <Row key={entry.id}>
-                  <PickCell href={hrefOf(entry.id)("read")}>{entry.files.map((file) => file.name).join(", ")}</PickCell>
+                  <PickCell href={hrefOfOwn(entry.id)}>{entry.files.map((file) => file.name).join(", ")}</PickCell>
                   <Cell end num>{count(entry.files.reduce((sum, file) => sum + file.conversations, 0))}</Cell>
                   <Cell tone="quiet">{nameOf(entry.project) || "Not made yet"}</Cell>
                   <Cell end num>{date(entry.created_at)}</Cell>

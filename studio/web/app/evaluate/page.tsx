@@ -3,7 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { leadOf, promptOf, shortOf } from "@/components/benchmark";
-import { Answer, Bar, Beside, ButtonLink, Cell, Empty, Kinds, Loading, LongCell, MessageCell, More, NoRow, Note, Notice, Picker, ReplyCell, Row, Split, Switch, Table, Tabs } from "@/components/kit";
+import { ByType } from "@/components/by-type";
+import { Answer, Bar, Beside, ButtonLink, Cell, Empty, Loading, LongCell, MessageCell, More, NoRow, Note, Notice, Picker, ReplyCell, Row, Switch, Table, Tabs } from "@/components/kit";
 import { Page } from "@/components/page";
 import { lower, percent, upper } from "@/lib/format";
 import { useBenchmark } from "@/lib/studio-context";
@@ -73,36 +74,29 @@ function Answers({ data, wanted }: { data: Benchmark; wanted: string | null }) {
       {error && <Notice tone="error">{error}</Notice>}
       {!main.data ? !error && <Loading /> : (
         <>
-          <Answer title={title}>{weak ? `Weakest on ${weak}.${useful.half}` : "Pick another set-up to see its mistakes."} {data.tests.find((entry) => entry.id === here.test)?.caution}</Answer>
-          <Split>
-            <Kinds
-              label="Type, with wrong answers" value={kind} onChange={(value) => { setKind(value); setLimit(PAGE); }}
-              options={[{ name: "", wrong, all: answers.length }, ...kinds].map((entry) => ({ value: entry.name, label: entry.name || "All types", count: `${entry.wrong}/${entry.all}` }))}
+          <Answer title={title}>{weak ? `Weakest on ${weak}.` : "Pick another set-up to see its mistakes."} {data.tests.find((entry) => entry.id === here.test)?.caution}</Answer>
+          <ByType types={kinds.map((entry) => ({ name: entry.name, count: entry.wrong, all: entry.all }))} of="wrong" height="share of wrong answers" seed={answers.length} picked={kind} onPick={(value) => { setKind(value); setLimit(PAGE); }} />
+          <Bar>
+            <Beside><Picker label="Set-up" value={here.key} onChange={open} options={options(siblings)} />{other && <>next to<Picker label="Compared with" value={other.key} onChange={setBeside} options={options(rivals)} /></>}</Beside>
+            <Switch
+              label="Result" value={show} onChange={(value) => { setShow(value as Shown); setLimit(PAGE); }}
+              options={[...RESULTS.filter(([value]) => useful.judged || value !== "half").map(([value, label]) => ({ value, label: `${inKind.filter(({ answer }) => answer.result === value).length} ${label}` })), { value: "", label: "All" }]}
             />
-            <section>
-              <Bar>
-                <Beside><Picker label="Set-up" value={here.key} onChange={open} options={options(siblings)} />{other && <>next to<Picker label="Compared with" value={other.key} onChange={setBeside} options={options(rivals)} /></>}</Beside>
-                <Switch
-                  label="Result" value={show} onChange={(value) => { setShow(value as Shown); setLimit(PAGE); }}
-                  options={[...RESULTS.filter(([value]) => useful.judged || value !== "half").map(([value, label]) => ({ value, label: `${inKind.filter(({ answer }) => answer.result === value).length} ${label}` })), { value: "", label: "All" }]}
-                />
-              </Bar>
-              <Table label="Answers" least={useful.short ? 820 : 960} columns={[{ label: "Message" }, { label: useful.expected, ...useful.width(182, 150) }, { label: column(here.line), ...useful.width(120, 96) }, { label: "Result", ...(useful.short ? { width: 212, narrow: 160 } : { width: 124 }) }, { label: other ? column(other.line) : "", ...useful.width(100, 92) }]}>
-                {rows.slice(0, limit).map(({ answer, index }) => (
-                  <Row key={index}>
-                    <MessageCell history={answer.history} speaker={answer.speaker}>{answer.question}</MessageCell>
-                    {useful.ruled ? <LongCell quiet>{useful.expectedOf(answer)}</LongCell> : <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>}
-                    <Said>{answer.answer}</Said>
-                    <Cell tone={answer.result === "right" ? "right" : "quiet"} tip={answer.reason}>{answer.reason}</Cell>
-                    {rival.data ? <Said>{rival.data.answers[index]!.answer}</Said> : <Cell />}
-                  </Row>
-                ))}
-                {rows.length === 0 && <NoRow span={5}>None here.</NoRow>}
-              </Table>
-              {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
-              <Note>{data.rule} {useful.judged && `${useful.scoredBy(main.data.judge)}. `}{data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).map((text) => `${text}. `).join("")}{main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
-            </section>
-          </Split>
+          </Bar>
+          <Table label="Answers" least={useful.short ? 820 : 960} columns={[{ label: "Message" }, { label: useful.expected, ...useful.width(182, 150) }, { label: column(here.line), ...useful.width(120, 96) }, { label: "Result", ...(useful.short ? { width: 212, narrow: 160 } : { width: 124 }) }, { label: other ? column(other.line) : "", ...useful.width(100, 92) }]}>
+            {rows.slice(0, limit).map(({ answer, index }) => (
+              <Row key={index}>
+                <MessageCell history={answer.history} speaker={answer.speaker}>{answer.question}</MessageCell>
+                {useful.ruled ? <LongCell quiet>{useful.expectedOf(answer)}</LongCell> : <Cell tone="quiet" tip={upper(useful.expectedOf(answer))}>{upper(useful.expectedOf(answer))}</Cell>}
+                <Said>{answer.answer}</Said>
+                <Cell tone={answer.result === "right" ? "right" : "quiet"} tip={answer.reason}>{answer.reason}</Cell>
+                {rival.data ? <Said>{rival.data.answers[index]!.answer}</Said> : <Cell />}
+              </Row>
+            ))}
+            {rows.length === 0 && <NoRow span={5}>None here.</NoRow>}
+          </Table>
+          {left > 0 && <More onClick={() => setLimit(limit + PAGE)}>Show {Math.min(PAGE, left)} more</More>}
+          <Note>{data.rule}{useful.half} {useful.judged && `${useful.scoredBy(main.data.judge)}. `}{data.columns.map((column) => `${data.metrics[column]}: ${percent(main.data!.metrics[column] ?? 0)}`).map((text) => `${text}. `).join("")}{main.data.metrics.variety !== undefined && `${data.metrics.variety}: ${percent(main.data.metrics.variety)}.`}</Note>
         </>
       )}
     </Page>

@@ -18,12 +18,13 @@ from studio.limits import (
     EXPORT_MAX_SECONDS,
     SCORE_MAX_SECONDS,
     SHORT_TOKENS,
+    TRAIN_LONGEST_SECONDS,
     TRAIN_MAX_SECONDS,
     TRAIN_MIN_SECONDS,
     most_paid_seconds,
 )
 from studio.projects import Project
-from studio.settings import STARTING_SETTINGS, TrainSettings
+from studio.settings import STARTING_SETTINGS, TrainSettings, minutes_on
 
 CHARS_PER_TOKEN = 2.5
 TEMPLATE_TOKENS = 45
@@ -194,9 +195,9 @@ def plan(
     )
     assert 0 <= done < total_steps, f"{done} steps done out of {total_steps}"
     train_seconds = around + (total_steps - done) * step_seconds
-    train_limit = round(min(TRAIN_MAX_SECONDS, max(TRAIN_MIN_SECONDS, train_seconds * SAFETY_FACTOR)))
-    if settings.most_minutes:
-        train_limit = min(train_limit, settings.most_minutes * MINUTE)
+    longest = settings.most_minutes * MINUTE or TRAIN_MAX_SECONDS
+    assert longest <= TRAIN_LONGEST_SECONDS, f"a training of {longest} s is longer than the studio allows"
+    train_limit = round(min(longest, max(TRAIN_MIN_SECONDS, train_seconds * SAFETY_FACTOR)))
     left = train_limit - around - ENDING_SECONDS
     ahead = _ahead(settings, total_steps, total_steps - done, left / step_seconds)
     train_seconds = around + ahead * step_seconds
@@ -249,6 +250,12 @@ def _lacks_memory(machine: catalogue.Gpu, needed: float) -> str:
     )
 
 
+def highest(machine: catalogue.Rented, limit: int, download_gb: float) -> float:
+    """What a job can cost at most, at the price of today."""
+    files = DOWNLOAD_ATTEMPTS * catalogue.download_usd(machine.gpu, download_gb)
+    return round(most_paid_seconds(limit) * catalogue.most_usd_per_second(machine) + files, 4)
+
+
 def _job(kind: str, machine: catalogue.Rented, seconds: float, limit: int, download_gb: float) -> dict:
     files = catalogue.download_usd(machine.gpu, download_gb)
     return {
@@ -258,47 +265,62 @@ def _job(kind: str, machine: catalogue.Rented, seconds: float, limit: int, downl
         "expected_usd": round(seconds * catalogue.usd_per_second(machine) + files, 4),
         "max_seconds": limit,
         "download_gb": download_gb,
-        "worst_usd": round(
-            most_paid_seconds(limit) * catalogue.most_usd_per_second(machine) + DOWNLOAD_ATTEMPTS * files, 4
-        ),
+        "worst_usd": highest(machine, limit, download_gb),
     }
+
+
+def automatic(plans: dict[str, dict]) -> str:
+    """The cheapest card that has the memory and the time, among those whose speed real trainings gave. One
+    that does every step comes first. When none can, the usual card's own plan says why."""
+    able = [
+        (plan["reaches_step"] < plan["total_steps"], plan["expected_usd"], card.id)
+        for card, plan in ((card, plans[card.id]) for card in catalogue.CARDS)
+        if (card.tried or plan["measured"]) and plan["fits"] and not plan["lacks_memory"]
+    ]
+    return min(able)[2] if able else catalogue.USUAL_CARD
 
 
 def typical(
     earlier: Past, *, model: str, examples: int, settings: TrainSettings, like: Sequence[dict] = ()
 ) -> list[dict]:
-    """A first idea of one training with each method on each machine, and these other settings.
+    """A first idea of one training with each method on each machine, and these other settings. `automatic`
+    marks the card that the studio would take.
     `like` holds the examples that the use case has, so that this price and the one to approve agree."""
     usual = {"question": "x" * TYPICAL_QUESTION_CHARS, "answer": "x" * TYPICAL_ANSWER_CHARS}
     rows = [like[index % len(like)] if like else usual for index in range(examples)]
-    return [
-        {
-            "gpu": machine.id,
-            "method": method.id,
-            **_first_idea(earlier, model, rows, settings, machine, method),
+    ideas = []
+    for method in catalogue.METHODS:
+        asked = {machine.id: _with(settings, machine, method) for machine in catalogue.GPUS}
+        plans = {
+            gpu: plan(earlier, model=model, settings=chosen, rows=rows, scoring_seconds=0)
+            for gpu, chosen in asked.items()
         }
-        for machine in catalogue.GPUS
-        for method in catalogue.METHODS
-    ]
+        taken = automatic(plans)
+        ideas += [
+            {
+                "gpu": gpu,
+                "method": method.id,
+                "automatic": gpu == taken,
+                **_first_idea(asked[gpu], guess),
+            }
+            for gpu, guess in plans.items()
+        ]
+    return ideas
 
 
-def _first_idea(
-    earlier: Past,
-    model: str,
-    rows: list[dict],
-    asked: TrainSettings,
-    machine: catalogue.Gpu,
-    method: catalogue.Method,
-) -> dict:
-    settings = asked.model_copy(
+def _with(asked: TrainSettings, machine: catalogue.Gpu, method: catalogue.Method) -> TrainSettings:
+    return asked.model_copy(
         update={
             "gpu": machine.id,
             "batch_size": asked.batch_size if asked.gpu == machine.id else machine.batch_size,
+            "most_minutes": minutes_on(machine.id, asked.most_minutes),
             "method": method.id,
             "learning_rate": method.learning_rate,
         }
     )
-    guess = plan(earlier, model=model, settings=settings, rows=rows, scoring_seconds=0)
+
+
+def _first_idea(settings: TrainSettings, guess: dict) -> dict:
     train = guess["jobs"][0]
     names = ("expected_usd", "worst_usd", "measured", "memory_gb", "memory_measured", "lacks_memory", "fits")
     return {

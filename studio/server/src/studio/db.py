@@ -167,6 +167,31 @@ CREATE TABLE IF NOT EXISTS swarm_messages (
     PRIMARY KEY (swarm, thread, turn)
 );
 
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, animal TEXT NOT NULL, character TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_colors (id TEXT PRIMARY KEY, color TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS conversations (
+    id TEXT PRIMARY KEY, subject TEXT NOT NULL, agents TEXT NOT NULL, seed INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'paused', 'stopped', 'ended')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '',
+    wanted TEXT NOT NULL DEFAULT '' CHECK (wanted IN ('', 'pause', 'stop')),
+    writing TEXT NOT NULL DEFAULT 'null', since INTEGER NOT NULL DEFAULT 0, job TEXT,
+    created_at TEXT NOT NULL, ended_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS conversation_messages (
+    conversation TEXT NOT NULL REFERENCES conversations (id), place INTEGER NOT NULL,
+    seat INTEGER NOT NULL, text TEXT NOT NULL, "to" INTEGER, answers INTEGER,
+    ending TEXT NOT NULL CHECK (ending IN ('done', 'looped', 'stopped')),
+    piece TEXT NOT NULL, times INTEGER NOT NULL, chosen TEXT NOT NULL,
+    note TEXT NOT NULL, told TEXT NOT NULL, refused TEXT NOT NULL, seconds REAL NOT NULL,
+    at REAL NOT NULL, PRIMARY KEY (conversation, place)
+);
+
 CREATE TABLE IF NOT EXISTS judge_checks (
     id TEXT PRIMARY KEY, project TEXT NOT NULL, model TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'open', 'stopped', 'used', 'dropped')),
@@ -184,8 +209,19 @@ CREATE TABLE IF NOT EXISTS ledger (
     reserved_usd REAL NOT NULL, spent_usd REAL NOT NULL, note TEXT NOT NULL,
     created_at TEXT NOT NULL, settled_at TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_gpu_job_at_a_time
-    ON ledger (account) WHERE account IN ('modal', 'mac', 'fake') AND state != 'settled';
+DROP INDEX IF EXISTS one_gpu_job_at_a_time;
+CREATE UNIQUE INDEX IF NOT EXISTS one_gpu_job_per_run
+    ON ledger (account, pipeline_id) WHERE account IN ('modal', 'mac', 'fake') AND state != 'settled';
+
+CREATE TABLE IF NOT EXISTS side_by_side (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL, kept TEXT NOT NULL DEFAULT '',
+    verdict TEXT NOT NULL DEFAULT 'null', created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS side_by_side_runs (
+    group_id TEXT NOT NULL REFERENCES side_by_side (id), place INTEGER NOT NULL CHECK (place IN (0, 1, 2)),
+    pipeline_id TEXT NOT NULL UNIQUE REFERENCES pipelines (id), PRIMARY KEY (group_id, place)
+);
 """
 
 

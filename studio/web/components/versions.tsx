@@ -1,18 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Answer, Aside, Axis, Bar, Button, ButtonLink, Cell, Empty, Fold, Loading, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, Refusal, Row, Section, Table } from "@/components/kit";
 import { messageOf, post } from "@/lib/api";
-import { lower, memory, METHOD_NAMES, minutes, modelName, percent, plural, settingValue, spans, usd } from "@/lib/format";
-import type { MeasuredVersion, MethodScore, Settings, Versions as Measured, Versus } from "@/lib/types";
+import { lower, memory, METHOD_NAMES, minutes, modelName, percent, plural, settingValue, signed, spans, usd } from "@/lib/format";
+import type { MeasuredVersion, MethodScore, Setting, Settings, Versions as Measured, Versus } from "@/lib/types";
 import { useStudio } from "@/lib/studio-context";
 import { useLoaded } from "@/lib/use-loaded";
 import { useNarrow } from "@/lib/use-narrow";
-import { helpOf, withLoss } from "@/lib/verdict";
+import { helpOf, lossesOf, withLoss } from "@/lib/verdict";
 
 export const ASIDE = "aside";
-type Tuned = Exclude<keyof Settings, "gpu" | "method">;
+type Tuned = Exclude<Setting, "gpu" | "method">;
 type Tested = Pick<MeasuredVersion, "settings">;
 const SAID: Record<Tuned, (version: Tested) => string> = {
   learning_rate: ({ settings }) => `rate ${settingValue(settings.learning_rate)}`,
@@ -35,8 +35,8 @@ const SCORE = 2;
 /** On a phone the score comes second, so that it shows without scrolling. */
 const scoreSecond = <T,>(narrow: boolean, items: T[]): T[] => (narrow ? [items[0]!, items[SCORE]!, ...items.filter((_, index) => index !== 0 && index !== SCORE)] : items);
 
+const memoryOf = (version: MeasuredVersion) => (version.peak_memory_gb === null ? undefined : `${memory(version.peak_memory_gb)} of memory`);
 const nameOf = (version: MeasuredVersion) => `Version ${version.version}`;
-const signed = (share: number) => `${share > 0 ? "+" : share < 0 ? "−" : ""}${Math.abs(Math.round(share * 100))}`;
 const gapOf = (versus: Versus) => (!versus.certain && Math.round(versus.gain * 100) === 0 ? "Same score" : versus.certain ? `${signed(versus.gain)}, likely ${signed(versus.low)} to ${signed(versus.high)}` : `${signed(versus.gain)}, could be chance`);
 
 /** What sets each version apart: the settings that are not those of most versions. */
@@ -103,11 +103,11 @@ export function Versions({ project, on }: { project: string; on: string }) {
   const narrow = useNarrow();
   const { studio, project: opened } = useStudio();
   const caution = opened?.tests.find((test) => test.id === on)?.caution;
-  const [dataVersion, setDataVersion] = useState("");
+  const [dataVersion, setDataVersion] = useState(useSearchParams().get("data") ?? "");
   const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { data, error: unread } = useLoaded<Measured>(`/projects/${project}/versions?on=${on}${dataVersion && `&data=${dataVersion}`}`);
+  const { data, error: unread } = useLoaded<Measured>(`/projects/${project}/versions?on=${on}${dataVersion && `&data=${encodeURIComponent(dataVersion)}`}`);
   if (unread) return <Notice tone="error">{unread}</Notice>;
   if (!data) return <Loading />;
   const aside = data.on === ASIDE;
@@ -132,6 +132,7 @@ export function Versions({ project, on }: { project: string; on: string }) {
   return (
     <>
       <Answer title={data.methods.length > 0 ? methodTitle(data.methods, versions) : titleOf(versions)}>
+        {lossesOf(versions.map((version) => ({ name: nameOf(version), lost: version.lost })))}
         {aside
           ? `Scores on the ${data.questions} messages kept aside from training, for the versions made from data set ${data.data_version}. They resemble the examples, so they are easier than a test. Choose a method here, then show the tests to that version only.`
           : `Scores on the ${lower(data.name)}, ${data.questions} messages that no version was trained on. Don't choose settings from this test: a version picked on it looks better than it is. ${caution ?? ""}`}
@@ -140,9 +141,9 @@ export function Versions({ project, on }: { project: string; on: string }) {
       {data.methods.length > 0 && <Methods methods={data.methods} />}
       <Section title="" aside={aside && (data.data_versions.length > 1 || unseen) && <Bar>{data.data_versions.length > 1 && <Picker label="Data set" value={String(data.data_version)} onChange={setDataVersion} options={data.data_versions.map((entry) => ({ value: String(entry), label: `Data set ${entry}` }))} />}{unseen && <Button disabled={busy} onClick={() => void score()}>Score version {picked.version} on the tests</Button>}</Bar>}>
         <Table label={`Versions on ${lower(data.name)}`} pick least={LEAST} columns={scoreSecond(narrow, [
-          { label: "Version", width: models ? 224 : 104 }, { label: "Method", width: "24%" },
-          { label: "Score", width: 64, end: true }, { label: <Axis />, name: "95% range, from 0 to 100" }, { label: `Against version ${picked.version}`, width: 176, end: true },
-          { label: "Training", width: 80, end: true }, { label: "Memory", width: 80, end: true }, { label: "Price", width: 72, end: true },
+          { label: "Version", width: models ? 224 : 104 }, { label: "Method", width: models ? 216 : "24%" },
+          { label: "Score", width: 64, end: true }, { label: <Axis />, name: "95% range, from 0 to 100" }, { label: `Against version ${picked.version}`, width: 184, end: true },
+          { label: "Training", width: 80, end: true }, ...(models ? [] : [{ label: "Memory", width: 80, end: true }]), { label: "Price", width: 72, end: true },
         ])}>
           {[...versions].sort((a, b) => b.version - a.version).map((version) => (
             <Row key={version.train_job} selected={version === picked}>{scoreSecond(narrow, [
@@ -151,8 +152,8 @@ export function Versions({ project, on }: { project: string; on: string }) {
               <Cell key="score" end num strong>{percent(version.score)}</Cell>,
               <Cell key="range" onPick={() => setChosen(version.train_job)}><Plot tight own value={version.score} low={version.low} high={version.high} best={top.score} /></Cell>,
               <Cell key="gap" end num tone={version !== picked && version.gaps[picked.train_job]!.certain ? undefined : "quiet"}>{version === picked ? "–" : gapOf(version.gaps[picked.train_job]!)}</Cell>,
-              <Cell key="time" end num>{minutes(version.training_seconds)}</Cell>,
-              <Cell key="memory" end num>{version.peak_memory_gb === null ? "–" : memory(version.peak_memory_gb)}</Cell>,
+              <Cell key="time" end num tip={memoryOf(version)} always>{minutes(version.training_seconds)}</Cell>,
+              ...(models ? [] : [<Cell key="memory" end num>{version.peak_memory_gb === null ? "–" : memory(version.peak_memory_gb)}</Cell>]),
               <Cell key="price" end num>{version.gpu_usd > 0 ? usd(version.gpu_usd) : "Free"}</Cell>,
             ])}</Row>
           ))}

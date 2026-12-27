@@ -4,8 +4,6 @@
   .plain { display: inline-flex; align-items: center; }
   .claude-foot .claude-price { margin-left: auto; padding-right: 6px; color: var(--ink-quiet); white-space: nowrap; }
   .claude-foot .claude-price + .button { margin-left: 0; }
-  .claude-answer { display: grid; justify-items: start; gap: 8px; }
-  .claude-answer .said-by-claude { color: var(--ink); text-wrap: pretty; white-space: pre-line; }
   .claude-reply .refusal { margin: 0; }
   @media (min-width: 801px) { .side .budget { display: block; border-radius: var(--round); } }
   .settings + .reading { margin-top: 16px; }
@@ -45,9 +43,6 @@
   .side { --tile-new: var(--tile-settings); }
   .project > span { min-width: 0; } .project b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .project svg { flex: none; }
   .claude-foot .claude-price + .button { margin-left: 8px; }
-  .doubts li[data-long="true"] { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; padding: 8px 0; }
-  .doubts li[data-long="true"] > :nth-child(1) { order: 1; grid-column: 1 / -1; overflow-wrap: anywhere; font-size: var(--size-small); color: var(--ink-quiet); }
-  .doubts li[data-long="true"] > :nth-child(3) { grid-column: auto; margin-top: 0; }
   .menu-item .side-note { margin-left: 8px; }
   @media (max-width: 800px) {
     .frame[data-panel="open"] { grid-template-columns: minmax(0, 1fr); }
@@ -77,8 +72,24 @@
 @layer components {
   .kinds-key b { font-weight: 400; }
   .loop[data-words="true"] .next b { font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
-  .loop[data-words="true"] .so-far p { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .loop[data-words="true"] .so-far p > i { display: inline-block; width: 2px; height: 16px; margin-left: 2px; vertical-align: -3px; background: var(--ink); }
   .loop[data-words="true"] .pieces { gap: 12px 14px; }
   .loop[data-words="true"] .pieces li > span { white-space: pre; }
+}
+/* The landscape above the table of Answers and Data: on a phone it is lower, so that the first messages show. */
+@layer components {
+  .head:has(> .tabs:not(.steps)):not(:has(.select)) { flex-wrap: wrap; justify-content: flex-end; padding-block: 12px; }
+  .bringing.by-type { margin-bottom: 24px; }
+  @media (max-width: 800px) {
+    .bringing.by-type { margin-bottom: 14px; }
+    .bar > .select + .search { flex: 1; width: auto; min-width: 0; }
+    .bringing.by-type .answers-view { margin-top: 14px; }
+    .bringing.by-type :is(.hills, .labels[data-roomy="false"]) { height: calc(var(--painting) * 96px); }
+  }
+  @media (min-width: 801px) and (max-width: 1100px) {
+    .table.against col:nth-child(2) { width: 22% !important; }
+    .table.against col:is(:nth-child(3), :nth-child(5)) { width: 14% !important; }
+    .table.against col:nth-child(4) { width: 23% !important; }
+    .table.against td { height: auto; padding-block: 7px; }
+    .table.against td, .table.against td * { white-space: normal !important; }
+  }
 }

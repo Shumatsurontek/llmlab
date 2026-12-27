@@ -14,7 +14,7 @@ from studio.trainer import Job
 from studio.trainer.local import LocalTrainer
 
 GPU_PROJECT = Path(__file__).parents[4] / "gpu"
-TOOLS_MISSING = "The training tools are not installed. Close the studio and run studio/start again."
+TOOLS_MISSING = "The training tools are not installed. Run make install, then try again."
 OWN_JOB = "studio_gpu.mac"
 LIST_SECONDS = 5
 QUIET = {"HF_HUB_DISABLE_TELEMETRY": "1", "TOKENIZERS_PARALLELISM": "false", "PYTHONUNBUFFERED": "1"}

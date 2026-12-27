@@ -1,4 +1,4 @@
-import type { Keep, MethodId, Project, Region, Settings } from "./types";
+import type { Keep, MethodId, Plan, Project, Region, Setting, StepStatus } from "./types";
 
 export const usd = (value: number, digits = 2) =>
   value > 0 && value < 0.005 && digits === 2 ? "under $0.01" : `$${value.toFixed(digits)}`;
@@ -6,7 +6,19 @@ export const usd = (value: number, digits = 2) =>
 /** A limit, without cents when it has none. */
 export const limitUsd = (value: number) => usd(value, Number.isInteger(value) ? 0 : 2);
 
+/** What a run can cost, while the price waits for a yes. Afterwards the amounts of that day are old, so only a limit that was approved is told. */
+export function moneyOf({ worst_usd: most, spent_usd: spent, budget_usd: budget }: Pick<Plan, "worst_usd" | "spent_usd" | "budget_usd">, status: StepStatus, simulated: boolean): string {
+  if (most === 0) return "Nothing to pay.";
+  if (status !== "waiting") return status === "done" ? `The limit you approved was ${usd(most)}.` : "";
+  return `It stops by itself before ${usd(most)}. You have spent ${usd(spent)} of ${limitUsd(budget)}${simulated ? ", in simulated dollars" : ""}.`;
+}
+
 export const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+const LIMIT_DECIMALS = [0, 1, 2];
+/** A gap in points, without its sign. One that would read as zero keeps the decimals that show it isn't. */
+export const inPoints = (share: number) => LIMIT_DECIMALS.map((digits) => String(Math.round(Math.abs(share) * 100 * 10 ** digits) / 10 ** digits)).find((said) => said !== "0") ?? "0";
+export const signed = (share: number) => { const said = inPoints(share); return `${said === "0" ? "" : share > 0 ? "+" : "−"}${said}`; };
 
 export const count = (value: number) => value.toLocaleString("en-US");
 
@@ -21,13 +33,16 @@ export function duration(seconds: number): string {
 export const minutes = (seconds: number) =>
   seconds < 60 ? `${Math.round(seconds)} s` : `${Math.max(1, Math.round(seconds / 60))} min`;
 
+/** A time limit: whole hours from two hours on. */
+export const limitOf = (seconds: number) => (seconds >= 7200 && seconds % 3600 === 0 ? `${seconds / 3600} h` : minutes(seconds));
+
 export const day = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export const size = (bytes: number) =>
   bytes < 1_000 ? `${bytes} bytes` : bytes < 1_000_000 ? `${Math.round(bytes / 1e3)} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 
-export const SETTING_LABELS: Record<keyof Settings, string> = {
+export const SETTING_LABELS: Record<Setting, string> = {
   method: "Method",
   epochs: "Passes over the examples",
   learning_rate: "Learning rate",
@@ -61,7 +76,7 @@ export const settingValue = (value: string | number) =>
 /** A setting as a person reads it. Some numbers mean nothing without their name. */
 export const settingOf = (key: string, value: string | number): string =>
   key === "patience" ? (Number(value) === 0 ? "Never" : `After ${plural(Number(value), "check")}`)
-    : key === "most_minutes" ? (Number(value) === 0 ? "The studio's own" : `${value} min`)
+    : key === "most_minutes" ? (Number(value) === 0 ? "The studio's own" : limitOf(Number(value) * 60))
       : key === "region" ? REGION_NAMES[value as Region]
         : key === "memory_gb" ? `${value} GB`
           : settingValue(value);

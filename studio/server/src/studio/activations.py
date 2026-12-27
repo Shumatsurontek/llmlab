@@ -9,12 +9,10 @@ import hashlib
 import json
 import math
 import sqlite3
-import time
 import uuid
-from dataclasses import asdict
 from pathlib import Path
 
-from studio import catalogue, examples, gpu_job, inside, ledger
+from studio import catalogue, examples, inside, local_job
 from studio.asked import PERSON, before
 from studio.config import Paths
 from studio.db import dumps, now
@@ -26,10 +24,9 @@ from studio.limits import (
     ACTIVATIONS_SUGGESTED_CHARS,
     ACTIVATIONS_TYPED,
     ACTIVATIONS_WAITING,
-    BATTERY_CHECK_SECONDS,
 )
 from studio.projects import Project
-from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer
+from studio.trainer import Job, Trainer
 
 SCHEMA = 1
 FOLDER = "activations"
@@ -83,7 +80,7 @@ def _id(message: dict) -> str:
 
 def suggested(paths: Paths, project: Project, version: dict) -> list[dict]:
     """A few messages kept aside from the training, of different types. Never one of the tests."""
-    kept = examples.frozen(paths.run_dir(version["pipeline_id"], version["loop"]), "validation")
+    kept = examples.kept_aside(paths.run_dir(version["pipeline_id"], version["loop"]))
     rows = [row for row in kept if len(row["question"]) <= ACTIVATIONS_SUGGESTED_CHARS]
     if project.form.looks is not None:
         chosen = inside.shown(project.form.looks, rows)
@@ -225,110 +222,79 @@ def _make_job(paths: Paths, project: Project, version: dict, messages: list[dict
     )
 
 
-def _start(connection: sqlite3.Connection, trainer: Trainer, version: dict, job: Job) -> dict | None:
-    """Nothing when another job still holds the Mac. The measure then keeps its place."""
-    place = version["pipeline_id"], version["loop"]
-    try:
-        ledger.reserve_gpu(
-            connection,
-            account=trainer.account(job),
-            job_id=job.id,
-            pipeline_id=place[0],
-            loop=place[1],
-            step=KIND,
-            worst_usd=0.0,
-        )
-    except Refused:
-        return None
-    held = {"job": {**asdict(job), "spec": {}}, "call_id": None}
-    keep = "UPDATE activations SET status = 'running', job = ? WHERE pipeline_id = ? AND loop = ?"
-    connection.execute(keep, (dumps(held), *place))
-    held["call_id"] = trainer.submit(job)
-    connection.execute(keep, (dumps(held), *place))
-    return held
-
-
 def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project, asked) -> None:
     """Runs one measure to its end, or takes back the one that a closed studio left running."""
     pipeline_id, loop, _ = asked
     version, _ = inside._version(connection, paths, project, pipeline_id, loop)
     row = _row(connection, pipeline_id, loop)
     messages = json.loads(row["messages"])
-    if row["status"] == "running":
-        held = json.loads(row["job"]) if row["job"] else None
-    else:
-        needed = estimate(connection, project.id, version["model"], len(messages))["memory_gb"]
-        refusal = _cannot(paths, version) or inside._not_now(trainer, needed)
-        if refusal:
-            return _end(connection, pipeline_id, loop, "stopped", refusal)
-        job = _make_job(paths, project, version, messages)
-        try:
-            held = _start(connection, trainer, version, job)
-        except (OSError, StudioError, ConnectionLost) as error:
-            gpu_job.stop(connection, trainer, job, None)
-            return _end(connection, pipeline_id, loop, "stopped", f"It could not start: {error}")
+    read = _Read(paths, version, messages, typed=bool(row["typed"]))
+    try:
+        if row["status"] == "running":
+            held = local_job.take_back(connection, trainer, row["job"])
+        else:
+            with local_job.preparing():
+                needed = estimate(connection, project.id, version["model"], len(messages))["memory_gb"]
+                if refusal := _cannot(paths, version) or inside._not_now(trainer, needed):
+                    raise local_job.Ended(refusal)
+                job = _make_job(paths, project, version, messages)
+            held = local_job.start(
+                connection,
+                trainer,
+                job,
+                owner=pipeline_id,
+                loop=loop,
+                step=KIND,
+                keep=lambda held: connection.execute(
+                    "UPDATE activations SET status = 'running', job = ? WHERE pipeline_id = ? AND loop = ?",
+                    (dumps(held), pipeline_id, loop),
+                ),
+            )
         if held is None:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            return None
-    if held is None or held["call_id"] is None:
-        if held is not None:
-            gpu_job.stop(connection, trainer, gpu_job.stored(held["job"]), None)
-        return _end(connection, pipeline_id, loop, "stopped", "The studio closed while it was starting.")
-    status, reason = _follow(connection, paths, trainer, version, held, messages, bool(row["typed"]))
-    return _end(connection, pipeline_id, loop, status, reason)
-
-
-def _follow(connection, paths: Paths, trainer: Trainer, version: dict, held: dict, messages, typed: bool):
-    """Saves each message as it comes. Reads the job from its start, so nothing is lost after a restart."""
-    job, call_id = gpu_job.stored(held["job"]), held["call_id"]
-    pipeline_id, loop = version["pipeline_id"], version["loop"]
-    cursor, checked, model, done, elapsed = 0, time.monotonic(), None, 0, 0.0
-    spent = 0.0
-    while True:
-        why = ""
-        if _row(connection, pipeline_id, loop)["stop_requested"]:
-            why = STOPPED
-        elif time.monotonic() - checked > BATTERY_CHECK_SECONDS:
-            checked, why = time.monotonic(), trainer.interruption(job)
-        if why:
-            confirmed = gpu_job.stop(connection, trainer, job, call_id)
-            return "stopped", why if confirmed else f"{why} {gpu_job.not_confirmed(job)}"
-        try:
-            update = trainer.poll(job, call_id, cursor)
-        except ConnectionLost:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            continue
-        cursor = update.cursor
-        for event in update.events:
-            elapsed = event["elapsed"]
-            if event["type"] == "model":
-                model = event
-            elif event["type"] == "message":
-                assert model is not None, "a job names its model before its first message"
-                _keep(paths, version, model, messages[event["index"]], event, typed)
-                done, spent = done + 1, spent + event["seconds"]
-        if update.state not in FINAL_STATES:
-            time.sleep(gpu_job.POLL_SECONDS)
-            continue
-        ledger.settle(connection, job.id, spent_usd=0.0, note=update.state)
-        if update.state == "cancelled":
-            return "stopped", update.reason or STOPPED
-        if update.state == "failed":
-            return "stopped", f"The job failed: {update.error}"
-        if done != len(messages):
-            return "stopped", inside.ENDED
-        cost = {
-            "start_seconds": round(max(0.0, elapsed - spent), 1),
-            "message_seconds": round(spent / done, 1),
-            "memory_gb": update.result["memory_gb"],
-            "seconds": round(elapsed, 1),
-            "messages": done,
-        }
-        connection.execute(
-            "UPDATE activations SET cost = ? WHERE pipeline_id = ? AND loop = ?",
-            (dumps(cost), pipeline_id, loop),
+            return
+        update = local_job.follow(
+            connection,
+            trainer,
+            held,
+            stopped=lambda: _row(connection, pipeline_id, loop)["stop_requested"],
+            read=read,
         )
-        return "done", ""
+        if read.done != len(messages):
+            raise local_job.Ended(inside.ENDED)
+    except local_job.Ended as error:
+        return _end(connection, pipeline_id, loop, "stopped", str(error))
+    connection.execute(
+        "UPDATE activations SET cost = ? WHERE pipeline_id = ? AND loop = ?",
+        (dumps(read.cost(update.result["memory_gb"])), pipeline_id, loop),
+    )
+    _end(connection, pipeline_id, loop, "done", "")
+
+
+class _Read:
+    """Saves each message as it comes."""
+
+    def __init__(self, paths: Paths, version: dict, messages: list[dict], *, typed: bool) -> None:
+        self.paths, self.version, self.messages, self.typed = paths, version, messages, typed
+        self.model, self.done, self.elapsed, self.spent = None, 0, 0.0, 0.0
+
+    def __call__(self, events: list[dict]) -> None:
+        for event in events:
+            self.elapsed = event["elapsed"]
+            if event["type"] == "model":
+                self.model = event
+            elif event["type"] == "message":
+                assert self.model is not None, "a job names its model before its first message"
+                _keep(self.paths, self.version, self.model, self.messages[event["index"]], event, self.typed)
+                self.done, self.spent = self.done + 1, self.spent + event["seconds"]
+
+    def cost(self, memory_gb: float) -> dict:
+        return {
+            "start_seconds": round(max(0.0, self.elapsed - self.spent), 1),
+            "message_seconds": round(self.spent / self.done, 1),
+            "memory_gb": memory_gb,
+            "seconds": round(self.elapsed, 1),
+            "messages": self.done,
+        }
 
 
 def parts(entry: dict) -> dict[str, list[int]]:

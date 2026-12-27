@@ -20,7 +20,7 @@ from studio.checks import normalise
 from studio.config import Paths
 from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
-from studio.forms import number, tool_call
+from studio.forms import number, tool_call, tool_calls
 from studio.judging import rules as judging
 from studio.limits import JUDGE_ANSWER_TOKENS, LONG_TOKENS, SHORT_TOKENS
 from studio.projects import EXACT, PROJECT_ID, RULED, load_project
@@ -34,9 +34,12 @@ FORMS = {
     NUMBERS: "A number at the end",
     TEXT: "Free text",
 }
+SEVERAL = "One or more tool calls"
 MOST_TOOLS = 40
+SEVERAL_CALLS = "Some answers call several tools, and the messages don't say which tools exist."
 KINDS_NAMED = 6
 MOST_LABELS = 50
+LEAST_KEPT = 0.5
 EACH_SCORED_LABEL_AT_LEAST = 5
 OTHER_LABELS = "Other labels"
 STEPS = ((2, "1 or 2 steps"), (4, "3 or 4 steps"), (math.inf, "5 steps or more"))
@@ -55,8 +58,13 @@ ANSWER_MARGIN = 1.3
 MOST_ANSWER_TOKENS = 512
 SHORT_PROMPT_TOKENS = 110
 TOOL_NAME = re.compile(r"^[A-Za-z][\w.:-]{0,79}$")
+NUMBER_OF_CALLS = ((1, "1 call"), (2, "2 calls"), (math.inf, "3 calls or more"))
 TEST_ID, TEST_FILE = "traces", "tests/traces.jsonl"
 CALL_LINE = 'Answer with one tool call in JSON, and write nothing else: {"tool": name, "arguments": {}}'
+CALLS_LINE = (
+    "Answer with the calls to make, as a JSON list, and write nothing else: "
+    '[{"tool": name, "arguments": {}}]. The tools are in the message.'
+)
 LABEL_LINE = "Answer with one of these labels, and write nothing else:"
 SHORT_LABEL_LINE = "Answer with the right label, and write nothing else."
 NUMBER_LINE = "Answer with the number, and write nothing else."
@@ -82,6 +90,7 @@ class Shape:
     problem: str
     named: tuple[str, ...] = ()
     marker: str = ""
+    tools_in_message: bool = False
     means: dict[str, str] = field(default_factory=dict)
 
 
@@ -96,8 +105,16 @@ def _call(answer: str) -> dict | None:
     )
 
 
+def calls_in(answer: str) -> list[dict]:
+    """The calls of an answer that makes one, or several in a list. Empty when it is anything else."""
+    call = _call(answer)
+    if call is not None:
+        return [call]
+    return tool_calls.read(answer)[0] or []
+
+
 def is_call(answer: str) -> bool:
-    return _call(answer) is not None
+    return bool(calls_in(answer))
 
 
 def _tidy(answer: str) -> str:
@@ -107,6 +124,13 @@ def _tidy(answer: str) -> str:
         return answer
     kept = {name: value for name, value in call["arguments"].items() if value is not None}
     return json.dumps({"tool": call["tool"], "arguments": kept}, ensure_ascii=False)
+
+
+def in_form(shape: Shape, answer: str) -> str:
+    """The answer as this use case writes it. Tools that come with the message are always called in a list."""
+    if not shape.tools_in_message:
+        return _tidy(answer)
+    return json.dumps(calls_in(answer), ensure_ascii=False)
 
 
 def _tools(calls: list[dict]) -> tuple[dict[str, dict[str, str]], str]:
@@ -151,19 +175,30 @@ def usual_values(calls: list[dict]) -> dict[str, dict[str, tuple[str, ...]]]:
 
 
 def with_usual_values(shape: Shape, answers: list[str]) -> Shape:
-    if shape.kind != CALLS:
+    if shape.kind != CALLS or shape.tools_in_message or shape.problem:
         return shape
     return replace(shape, values=usual_values([_call(_tidy(answer)) for answer in answers]))
 
 
-def shape_of(answers: list[str]) -> Shape:
-    calls = [call for answer in answers if (call := _call(_tidy(answer))) is not None]
-    if answers and len(calls) == len(answers):
-        tools, problem = _tools(calls)
+def _message_brings_tools(asked: list[tuple[list[dict], str]]) -> bool:
+    """True when each message names every tool to call, so that no list of tools has to be learned."""
+    return all(call["tool"] and call["tool"] in message for calls, message in asked for call in calls)
+
+
+def shape_of(answers: list[str], messages: list[str] | None = None) -> Shape:
+    """`messages` holds what was said before each answer, where the tools to call may be written."""
+    assert messages is None or len(messages) == len(answers), "each answer has its message"
+    calls = [calls_in(_tidy(answer)) for answer in answers]
+    calling = sum(map(bool, calls))
+    if answers and calling == len(answers):
+        several = sum(len(made) > 1 for made in calls)
+        tools, problem = _tools([made[0] for made in calls]) if not several else ({}, SEVERAL_CALLS)
+        if problem and messages and _message_brings_tools(list(zip(calls, messages, strict=True))):
+            return Shape(kind=CALLS, tools={}, values={}, labels=(), problem="", tools_in_message=True)
         return Shape(kind=CALLS, tools=tools, values={}, labels=(), problem=problem)
-    if calls:
+    if calling:
         problem = (
-            f"{len(calls)} of these {len(answers)} answers are tool calls and the others are text. "
+            f"{calling} of these {len(answers)} answers are tool calls and the others are text. "
             "Choose which kind to learn."
         )
         return Shape(kind=TEXT, tools={}, values={}, labels=(), problem=problem)
@@ -187,12 +222,29 @@ def shape_of(answers: list[str]) -> Shape:
     return Shape(kind=TEXT, tools={}, values={}, labels=(), problem="")
 
 
+def one_answer(answers: list[str]) -> str:
+    """Why nothing can be learned when each answer says the same thing. Empty when they differ."""
+    if len(answers) < 2 or len({normalise(answer) for answer in answers}) > 1:
+        return ""
+    said = " ".join(answers[0].split())
+    said = said if len(said) <= MOST_LABEL_CHARS else f"{said[:MOST_LABEL_CHARS].rsplit(' ', 1)[0]}…"
+    return f'Every answer is "{said}". There is nothing to learn.'
+
+
+def most_common_labels(held: dict[str, int]) -> list[str]:
+    """The labels that the studio keeps when there are too many. None when they would leave out most rows."""
+    ordered = sorted(held, key=lambda name: (-held[name], name))[:MOST_LABELS]
+    return ordered if sum(held[name] for name in ordered) >= LEAST_KEPT * sum(held.values()) else []
+
+
 def suggested_goal(shape: Shape) -> str:
     """A first sentence for the goal. The person changes it before anything is created."""
     kinds = list(shape.tools) or list(shape.labels)
     named = ", ".join(kinds[:KINDS_NAMED]) + (
         f" and {len(kinds) - KINDS_NAMED} more" if len(kinds) > KINDS_NAMED else ""
     )
+    if shape.tools_in_message:
+        return "Choose the right tools among those in the message, and fill in their values."
     if shape.kind == CALLS:
         tools = "tool" if len(kinds) == 1 else "tools"
         return f"Choose the right tool and fill in its values, among {len(kinds)} {tools}: {named}."
@@ -211,6 +263,8 @@ def short_prompt(shape: Shape) -> str:
     """What the trained model gets each time. A long list of tools is left out: the examples teach it."""
     if shape.kind == TEXT:
         return TEXT_LINE
+    if shape.tools_in_message:
+        return CALLS_LINE
     if shape.kind == NUMBERS:
         return SUM_LINE.format(shape.marker) if shape.marker else NUMBER_LINE
     listed, short = (
@@ -232,7 +286,7 @@ def _told(shape: Shape, name: str) -> str:
 
 def long_prompt(shape: Shape, goal: str) -> str:
     """What the original gets: everything that can be said without an example."""
-    if shape.kind in (NUMBERS, TEXT):
+    if shape.kind in (NUMBERS, TEXT) or shape.tools_in_message:
         return f"{goal}\n{short_prompt(shape)}"
     if shape.kind == LABELS:
         return f"{goal}\n{LABEL_LINE}\n" + "\n".join(f"- {_told(shape, label)}" for label in shape.labels)
@@ -248,6 +302,8 @@ def long_prompt(shape: Shape, goal: str) -> str:
 
 
 def _grammar(shape: Shape) -> str:
+    if shape.tools_in_message:
+        return tool_calls.GRAMMAR
     if shape.kind == CALLS:
         return tool_call.grammar(shape.tools)
     if shape.kind == TEXT:
@@ -259,6 +315,8 @@ def _grammar(shape: Shape) -> str:
 
 def kind_of_answer(shape: Shape, answer: str) -> str:
     """What the scores are detailed by. A long list of labels would leave one or two questions to each."""
+    if shape.tools_in_message:
+        return next(name for most, name in NUMBER_OF_CALLS if len(calls_in(answer)) <= most)
     if shape.kind == CALLS:
         return _call(answer)["tool"]
     if shape.kind == TEXT:
@@ -363,7 +421,7 @@ def _shown_as(shape: Shape, answer: str) -> str:
 
 def _of_kind(kind: str | None) -> Callable[[str], bool]:
     """Which answers to learn, when the conversations mix tool calls and text."""
-    return lambda answer: kind is None or (_call(answer) is not None) == (kind == CALLS)
+    return lambda answer: kind is None or is_call(answer) == (kind == CALLS)
 
 
 def _often_enough(shape: Shape, test: list[share.Item]) -> tuple[str, ...]:
@@ -372,44 +430,106 @@ def _often_enough(shape: Shape, test: list[share.Item]) -> tuple[str, ...]:
     return tuple(label for label in shape.labels if asked[normalise(label)] >= EACH_SCORED_LABEL_AT_LEAST)
 
 
+def _asked(item: share.Item) -> str:
+    return "\n".join([*(turn["content"] for turn in item.history), item.question])
+
+
+def _with_common_labels(
+    split: Callable[[Callable[[str], bool]], share.Shares], wanted: Callable[[str], bool], first: share.Shares
+) -> share.Shares:
+    """The same split with the most common labels only, in what is learned and in the test."""
+    held = Counter(normalise(item.answer) for item in (*first.learn, *first.aside, *first.test))
+    kept = set(most_common_labels(held))
+    if not kept:
+        return first
+    shares = split(lambda answer: wanted(answer) and normalise(answer) in kept)
+    others = shares.left_out["not_fitting"] - first.left_out["not_fitting"]
+    left_out = {**shares.left_out, "not_fitting": first.left_out["not_fitting"], "other_labels": others}
+    return replace(shares, left_out=left_out)
+
+
 def prepared(
-    paths: Paths, drop_id: str, *, rated: str, answers: str, test: int, kind: str | None, system: str
+    paths: Paths,
+    drop_id: str,
+    *,
+    rated: str,
+    answers: str,
+    test: int,
+    kind: str | None,
+    system: str,
+    even: bool = False,
 ) -> tuple[share.Shares, Shape]:
-    shares = drops.shares(
-        paths, drop_id, rated=rated, answers=answers, test=test, system=system, learnt=_of_kind(kind)
-    )
-    shape = shape_of([item.answer for item in (*shares.learn, *shares.aside, *shares.test)])
+    def split(learnt: Callable[[str], bool]) -> share.Shares:
+        return drops.shares(
+            paths, drop_id, rated=rated, answers=answers, test=test, system=system, learnt=learnt
+        )
+
+    def read(shares: share.Shares) -> Shape:
+        everything = [*shares.learn, *shares.aside, *shares.test]
+        return shape_of([item.answer for item in everything], [_asked(item) for item in everything])
+
+    shares = split(_of_kind(kind))
+    shape = read(shares)
+    if shape.kind == MANY_LABELS:
+        shares = _with_common_labels(split, _of_kind(kind), shares)
+        shape = read(shares)
+    if shape.kind == LABELS and even:
+        shares = share.evened(shares)
     if shape.kind == LABELS:
         return shares, replace(shape, named=_often_enough(shape, shares.test))
     return shares, with_usual_values(shape, [item.answer for item in (*shares.learn, *shares.aside)])
 
 
+def _refused(shares: share.Shares, shape: Shape) -> str:
+    every = [item.answer for item in (*shares.learn, *shares.aside, *shares.test)]
+    return one_answer(every) or share.refusal(shares) or shape.problem
+
+
+def _by_label(shares: share.Shares) -> list[dict]:
+    """How many examples of each label the model learns from, the most common first."""
+    names, held = {}, Counter()
+    for item in shares.learn:
+        label = normalise(item.answer)
+        names.setdefault(label, item.answer.strip())
+        held[label] += 1
+    return [{"name": names[label], "count": count} for label, count in held.most_common()]
+
+
 def plan(
-    paths: Paths, drop_id: str, *, rated: str, answers: str, test: int, kind: str | None, system: str
+    paths: Paths,
+    drop_id: str,
+    *,
+    rated: str,
+    answers: str,
+    test: int,
+    kind: str | None,
+    system: str,
+    even: bool = False,
 ) -> dict:
     """What these choices would make, before anything is written."""
-    asked = {"rated": rated, "answers": answers, "test": test, "kind": kind}
+    asked = {"rated": rated, "answers": answers, "test": test, "kind": kind, "even": even}
     shares, shape = prepared(paths, drop_id, **asked, system=system)
     suggested = "" if shape.problem or not shares.test else short_prompt(shape)
     if suggested and not system:
         shares, shape = prepared(paths, drop_id, **asked, system=suggested)
-    calls = sum(_call(item.answer) is not None for item in (*shares.learn, *shares.aside, *shares.test))
+    calls = sum(is_call(item.answer) for item in (*shares.learn, *shares.aside, *shares.test))
     return {
         "answers": {"learn": len(shares.learn), "aside": len(shares.aside), "test": len(shares.test)},
         "conversations": shares.conversations,
         "left_out": {name: count for name, count in shares.left_out.items() if count},
+        "learns": _by_label(shares) if shape.kind == LABELS else [],
         "newest": shares.newest,
         "published": shares.published,
         "people_known": shares.people_known,
         "form": shape.kind,
-        "form_name": FORMS[shape.kind],
+        "form_name": SEVERAL if shape.tools_in_message else FORMS[shape.kind],
         "mixed": bool(calls) and shape.kind == TEXT,
         "kinds": list(shape.tools) or list(shape.labels),
         "marker": shape.marker,
         "labels_without_a_score": len(shape.labels) - len(shape.named) if shape.kind == LABELS else 0,
         "training_prompt": system or suggested,
         "goal": "" if shape.problem else suggested_goal(shape),
-        "refusal": share.refusal(shares) or shape.problem,
+        "refusal": _refused(shares, shape),
     }
 
 
@@ -425,6 +545,7 @@ def create(
     answers: str,
     test: int,
     kind: str | None,
+    even: bool = False,
 ) -> dict:
     """Writes the folder of the use case, then its examples. They wait for approval like any other."""
     name, goal, system = name.strip(), goal.strip(), training_prompt.strip()
@@ -436,9 +557,9 @@ def create(
     if held["project"]:
         raise Refused("These conversations already made a use case")
     shares, shape = prepared(
-        paths, drop_id, rated=rated, answers=answers, test=test, kind=kind, system=system
+        paths, drop_id, rated=rated, answers=answers, test=test, kind=kind, system=system, even=even
     )
-    refused = share.refusal(shares) or shape.problem
+    refused = _refused(shares, shape)
     if refused:
         raise Refused(refused)
     learned = [*shares.learn, *shares.aside]
@@ -450,11 +571,11 @@ def create(
         rows = [
             {
                 "question": item.question,
-                "answer": _tidy(item.answer),
+                "answer": in_form(shape, item.answer),
                 **before(vars(item)),
                 "conversation": item.conversation,
                 "language": "",
-                "topic": kind_of_answer(shape, _tidy(item.answer)),
+                "topic": kind_of_answer(shape, in_form(shape, item.answer)),
             }
             for item in learned
         ]
@@ -487,7 +608,11 @@ def _score(shape: Shape, source: str) -> tuple[dict[str, str], str]:
             "right_tool": "Right tool",
             "right_values": "Right values",
         }, (
-            f"An answer scores when it is valid JSON with the right tool and every value right, as in "
+            f"An answer scores when it makes the same calls as in {source}, with every value right, in any "
+            f"order. {code} Right content counts the right tools and values in any form, when the answer is "
+            "finished."
+            if shape.tools_in_message
+            else f"An answer scores when it is valid JSON with the right tool and every value right, as in "
             f"{source}. {code} Right content counts the right tool and values in any form, when the answer "
             "is finished."
         )
@@ -508,6 +633,8 @@ def _score(shape: Shape, source: str) -> tuple[dict[str, str], str]:
 
 
 def _form(shape: Shape) -> dict:
+    if shape.tools_in_message:
+        return {"name": "tool_calls"}
     if shape.kind == CALLS:
         return {"name": "tool_call", "tools": shape.tools, "same_call_is_a_copy": False}
     if shape.kind == NUMBERS:
@@ -552,16 +679,16 @@ def _write(
             "languages": [],
             "instructions": goal,
             "themes": [],
-            "topics": _shares_of([kind_of_answer(shape, _tidy(item.answer)) for item in learned]),
+            "topics": _shares_of([kind_of_answer(shape, in_form(shape, item.answer)) for item in learned]),
         },
         question_chars=max(len(item.question) for item in everything),
         tokens=LONG_TOKENS if any(item.tokens >= SHORT_TOKENS for item in everything) else SHORT_TOKENS,
         system=system,
         prompt=long_prompt(shape, goal),
-        shown=shown_from(shape, [_tidied(item) for item in learned]),
-        learnt=[_tidy(item.answer) for item in learned],
+        shown=shown_from(shape, [replace(item, answer=in_form(shape, item.answer)) for item in learned]),
+        learnt=[in_form(shape, item.answer) for item in learned],
         test=[
-            {"prompt": item.question, **before(vars(item)), "reference": _tidy(item.answer)}
+            {"prompt": item.question, **before(vars(item)), "reference": in_form(shape, item.answer)}
             for item in shares.test
         ],
         source="the dataset" if origin else "your traces",
@@ -651,7 +778,3 @@ def save(
         _document(tables) + "\n[[tests]]\n" + "\n".join(f"{k} = {_toml(v)}" for k, v in entry.items()) + "\n"
     )
     (folder / "project.toml").write_text(text, encoding="utf-8")
-
-
-def _tidied(item: share.Item) -> share.Item:
-    return replace(item, answer=_tidy(item.answer))

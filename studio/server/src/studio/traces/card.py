@@ -21,6 +21,8 @@ NOT_USED = {
     "same_person": "from the same people as the test",
     "close_to_test": "too close to the test",
     "not_fitting": "with no answer of this kind that is short enough",
+    "other_labels": "with a label that isn't among the most common",
+    "evened": "left out to even the labels",
     "too_many": "over the number of examples that a use case holds",
 }
 DETAILS_SHOWN = 6

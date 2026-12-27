@@ -11,6 +11,7 @@ import { Panel, usePanel } from "@/components/saphira";
 import { LiveThumb, Thumb } from "@/components/painting";
 import { Tips } from "@/components/tips";
 import { limitUsd, lower, percent, usd } from "@/lib/format";
+import { versionOf } from "@/lib/now";
 import { PREVIEW_BUILD } from "@/lib/preview";
 import { useBenchmark, useGame, useStudio } from "@/lib/studio-context";
 import type { PipelineSummary, Scoring, Studio } from "@/lib/types";
@@ -23,11 +24,13 @@ const PLACES: Place[] = [
   { href: "/", name: "Home", glyph: "home" }, { href: "/saphira/", name: "Saphira", glyph: "saphira" }, { href: "/data/", name: "Data", glyph: "data" }, { href: "/training/", name: TRAINING, glyph: "training" },
   { href: "/evaluate/", name: "Answers", glyph: "answers" }, { href: "/benchmark/", name: "Benchmark", glyph: "benchmark" }, { href: "/models/", name: "Models", glyph: "models" },
 ];
+/** The agents come from every use case, so they stand apart from the pages of one. */
+const AGENTS = "/agents/";
 /** What a game has: no judge, no answers in words, and no question to Saphira yet. */
 const GAME_PLACES = ["Home", "Data", TRAINING, "Benchmark", "Models"];
 const GAME_PATHS = ["/data", "/training", "/new", "/evaluate", "/judge", "/benchmark", "/models", "/saphira"];
 const MOST_VERSIONS = 5;
-const DRAFTS = ["/start", "/dataset", "/traces"];
+const DRAFTS = ["/start", "/dataset", "/taken", "/traces"];
 const STATES: Record<Scoring, string> = { scoring: "Scoring", "scored aside": "–", "not scored": "–", scored: "–" };
 
 /** An empty studio opens on the ways to begin, so its home belongs to no use case. */
@@ -67,17 +70,18 @@ function Versions({ studio, live }: { studio: Studio; live: PipelineSummary | un
   const { data } = useBenchmark();
   if (!data) return null;
   const trained = data.lines.filter((line) => line.kind === "trained").sort((a, b) => b.version! - a.version!);
-  const training = live?.at === "train" && live.status === "running" ? live : undefined;
-  if (trained.length === 0 && !training) return null;
+  const now = live?.at === "train" && live.status === "running" ? live : undefined;
+  const together = now?.group ? studio.pipelines.filter((run) => run.group === now.group && run.at === "train" && run.status === "running") : [];
+  const training = (together.length > 0 ? together : now ? [now] : []).map((run) => ({ run, version: versionOf(data, run) })).sort((a, b) => b.version - a.version);
+  if (trained.length === 0 && training.length === 0) return null;
   const tested = trained.filter((line) => line.state !== "scored aside");
   const shown = (tested.length > 0 ? tested : trained).slice(0, MOST_VERSIONS);
   const test = data.tests.find((entry) => entry.id === data.main_test)!;
-  const next = (trained[0]?.version ?? 0) + 1;
   return (
     <>
       <h2 className="side-title">Versions, {lower(test.name)}</h2>
       <nav aria-label="Versions">
-        {training && <Link className="place" data-version={next} href={`/run/?id=${training.id}`}><LiveThumb pipeline={training.id} loop={training.loop} version={next} beat={studio} />Version {next}<span className="num">Training</span></Link>}
+        {training.map(({ run, version }) => <Link key={run.id} className="place" data-version={version} href={`/run/?id=${run.id}`}><LiveThumb pipeline={run.id} loop={run.loop} version={version} beat={studio} />Version {version}<span className="num">Training</span></Link>)}
         {shown.map((line) => {
           const score = scoreOf(line, data.main_test, data.main_metric);
           return <Link key={line.train_job} className="place" data-version={line.version} href={`/models/?version=${line.version}`}><Thumb version={line} />{line.label}<span className="num">{score === undefined ? STATES[line.state ?? "not scored"] : percent(score)}</span></Link>;
@@ -135,6 +139,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+        {!drafting && <nav className="shared" aria-label="Every use case"><Link href={AGENTS} className="place" aria-current={here.startsWith(AGENTS) ? "page" : undefined}><Tile name="agents" />Agents</Link></nav>}
         {studio && !off && !drafting && (game ? <GameVersions /> : <Versions studio={studio} live={live} />)}
         <div className="side-end">
           {!drafting && <Link href="/start/" className="place"><Tile name="new" />New use case</Link>}

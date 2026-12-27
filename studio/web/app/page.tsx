@@ -4,27 +4,28 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Composer, Ideas } from "@/components/saphira";
 import { highestOf, leadOf, promptOf } from "@/components/benchmark";
-import { Big, Buttons, Columns, type Done, Painted, Race, Samples, Way, Work } from "@/components/home";
+import { Big, Buttons, Columns, type Done, Painted, Race, Way, Work } from "@/components/home";
 import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
 import { Examples, Starts } from "@/components/starts";
 import { beforeTraining, count, duration, firstSentence, lower, minutes, modelName, perAnswer, percent, size, usd } from "@/lib/format";
-import { nowOf, openRun, versionOf } from "@/lib/now";
+import { nowOf, versionOf } from "@/lib/now";
+import { besideOf, firstRun } from "@/lib/runs";
+import { inSmallWords } from "@/lib/side";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
-import type { Benchmark, BenchmarkLine, Example, Pipeline, PipelineSummary, Plan, Project, Proposal, Step, StepName, Studio } from "@/lib/types";
+import type { Benchmark, BenchmarkLine, Pipeline, PipelineSummary, Plan, Project, Proposal, Step, StepName, Studio } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 import { scoreOf, shortGap } from "@/lib/verdict";
 
-const SAMPLES = 4;
-const SHORT_MESSAGE = 62;
 const ASKED_FOR = 150;
-const DIGITS = /\d/;
 
 const sizeOf = (studio: Studio, model: string) => Number.parseFloat(studio.models.find((entry) => entry.id === model)?.parameters ?? "0");
 
 function headingOf(run: PipelineSummary, studio: Studio, data: Benchmark, latest: BenchmarkLine | undefined): string {
   if (run.status !== "running" && run.status !== "waiting") return "The last run";
+  const beside = besideOf(studio.pipelines, run).length;
+  if (beside > 1) return `Version ${versionOf(data, run)}, one of ${inSmallWords(beside)} side by side`;
   if (!latest || latest.model === run.model) return latest?.pipeline_id === run.id && latest.loop === run.loop ? `The run of version ${latest.version}` : `Next, version ${versionOf(data, run)}`;
   const [before, after] = [sizeOf(studio, latest.model), sizeOf(studio, run.model)];
   return `Next, ${after < before ? "a smaller" : after > before ? "a larger" : "another"} model: ${modelName(studio.models, run.model)}`;
@@ -32,6 +33,7 @@ function headingOf(run: PipelineSummary, studio: Studio, data: Benchmark, latest
 
 /** What the run has done so far, from its own steps, then what it does or waits for now. */
 function workOf(run: Pipeline, studio: Studio, progress: string): Done[] {
+  const beside = studio.pipelines.some((entry) => entry.id === run.id && entry.group !== null);
   const own = run.steps.filter((step) => step.loop === run.loop);
   const costs = (step: Step) => [duration(step.seconds), step.cost && step.cost.claude_usd > 0 ? usd(step.cost.claude_usd) : "", step.cost && step.cost.gpu_usd > 0 ? usd(step.cost.gpu_usd) : ""].filter(Boolean).join(", ");
   const who = run.writer === "claude" ? "Claude" : "The simulation";
@@ -43,7 +45,7 @@ function workOf(run: Pipeline, studio: Studio, progress: string): Done[] {
     write: { done: (step) => `${who} wrote ${count(Number(step.outputs.received ?? 0))} examples`, now: (step) => `${who} ${step.status === "running" ? "is writing" : "writes"} ${count(Number(step.inputs.examples ?? 0))} examples` },
     check: { done: (step) => `Checked them against the ${count(Number(step.inputs.test_questions ?? 0))} test messages`, now: () => "Checking the examples" },
     approve: { done: () => (data?.approved_now ? <>{data.approved_by_person ? "You approved" : "Checked automatically, kept"} {count(data.approved_now)}.{left}</> : `Uses the ${count(data?.train ?? 0)} examples you have`), now: () => "New examples to read" },
-    price: { done: () => (plan?.worst_usd ? `You approved up to ${usd(plan.worst_usd)}` : "You started it, free"), now: () => `Ready to train on ${count(data?.train ?? 0)} examples, on ${place}` },
+    price: { done: () => (plan?.worst_usd ? `You approved up to ${usd(plan.worst_usd)}${beside ? " for it" : ""}` : "You started it, free"), now: () => `Ready to train on ${count(data?.train ?? 0)} examples, on ${place}` },
     train: { done: (step) => `Trained, step ${count(Number(step.outputs.kept_step ?? 0))} is kept`, now: () => `Training${progress}` },
     export: { done: (step) => `Saved as one file of ${size(Number(step.outputs.bytes ?? 0))}`, now: () => "Saving it as one file" },
     score: { done: () => "Scored its answers", now: () => "Scoring its answers, on this Mac" },
@@ -57,13 +59,6 @@ function workOf(run: Pipeline, studio: Studio, progress: string): Done[] {
     const waits = step.name === "price" && plan?.expected_seconds ? `about ${minutes(plan.expected_seconds)}, ${plan.worst_usd ? `up to ${usd(plan.worst_usd)}` : "free"}` : "";
     return [{ icon: step.status === "waiting" ? "eye" : step.status === "running" ? "dots" : "cross", text: now(step), cost: waits, now: true }];
   });
-}
-
-/** Four short examples of different types, words first: they say more than numbers. */
-function samplesOf(examples: Example[], batch: string): Example[] {
-  const found = new Map<string, Example>();
-  for (const entry of examples) if (entry.batch_id === batch && entry.problems.length === 0 && entry.status !== "rejected" && entry.question.length < SHORT_MESSAGE && !found.has(entry.topic)) found.set(entry.topic, entry);
-  return [...found.values()].sort((a, b) => Number(DIGITS.test(a.answer)) - Number(DIGITS.test(b.answer))).slice(0, SAMPLES);
 }
 
 function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
@@ -80,7 +75,7 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
       <h2>{line.label}, {newer ? "the latest tested" : "the latest"}</h2>
       <Big value={percent(scoreOf(line, test.id, data.main_metric)!)}>on the {lower(test.name)}, {test.questions} messages</Big>
       <Race racers={[racer(line, line.label, true), ...(best ? [racer(best, "Best prompt, same model", false)] : [])]} />
-      {verdict && best && <Note>{shortGap(verdict.versus, line.lost, line.tests[test.id]!.seconds, best.tests[test.id]!.seconds, promptOf(data, line.model))} {highestOf(data, test.id, line)} {line.flattered ? "This score may be flattered." : firstSentence(test.caution)[0]}</Note>}
+      {verdict && best && <Note>{shortGap(verdict.versus, line.lost, promptOf(data, line.model))} {highestOf(data, test.id, line)} {line.flattered ? "This score may be flattered." : firstSentence(test.caution)[0]}</Note>}
       <Buttons><ButtonLink href={`/models/?version=${line.version}`}>Talk to it</ButtonLink><ButtonLink href="/benchmark/">See the benchmark</ButtonLink></Buttons>
     </section>
   );
@@ -89,11 +84,10 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
 function Home({ studio, project, data }: { studio: Studio; project: Project; data: Benchmark }) {
   const router = useRouter();
   const { lead } = leadOf(data, data.main_test);
-  const run = openRun(studio) ?? studio.pipelines[0];
+  const run = firstRun(studio.pipelines);
   const detail = useLoaded<Pipeline>(run ? `/pipelines/${run.id}` : "");
   const again = detail.reload;
   useEffect(() => void again(), [studio, again]);
-  const pool = useLoaded<{ examples: Example[] }>(run ? `/projects/${run.project}/examples?writer=${run.writer}` : "");
   const training = run?.at === "train" && run.status === "running" ? run : undefined;
   const last = useCurve(training?.id, training?.loop, studio)?.steps.at(-1);
 
@@ -111,7 +105,7 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
     ...(weak && project.writable ? [`Plan ${ASKED_FOR} examples on ${weak}`] : []),
   ];
   if (run && !detail.data && !detail.error) return <Page title="Home"><Loading /></Page>;
-  const samples = run ? samplesOf(pool.data?.examples ?? [], `${run.id}-${run.loop}`) : [];
+  const working = run && (run.status !== "done" || !lead);
   return (
     <>
       {lead && <Painted version={lead} />}
@@ -121,19 +115,18 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
         <Ideas questions={ideas} />
       </Way>
       <Columns plain={!lead}>
-        <section>
-          {run && pipeline && <Work title={headingOf(run, studio, data, lead)} items={workOf(pipeline, studio, last ? `, step ${count(last.step)} of ${count(last.total)}` : "")} />}
+        {(working || !run) && <section>
+          {working && pipeline && <Work title={headingOf(run, studio, data, lead)} items={workOf(pipeline, studio, last ? `, step ${count(last.step)} of ${count(last.total)}` : "")} />}
           {!run && <Note>{beforeTraining(project)}</Note>}
-          {samples.length > 0 && <Samples title={samples.length === SAMPLES ? "Four of the new examples" : "Some of the new examples"} lines={samples.map((entry) => ({ id: entry.id, answer: entry.answer, question: entry.question, kind: project.topics[entry.topic] ?? entry.topic }))} />}
-        </section>
+        </section>}
         {lead && <Latest data={data} line={lead} />}
       </Columns>
     </>
   );
 }
 
-/** Nothing made here yet: the three ways to begin, then the examples that come with the studio. */
-const First = () => <div className="talk"><Messages /><Starts sentence=""><Examples /></Starts></div>;
+/** Nothing made here yet: the ways to begin, then the examples that come with the studio. */
+const First = () => <><Messages /><Starts><Examples /></Starts></>;
 
 export default function HomePage() {
   const { studio, project, empty, error, reload } = useStudio();

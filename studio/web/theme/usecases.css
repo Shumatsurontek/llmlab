@@ -14,34 +14,6 @@
   .hello .search .button { height: 40px; padding: 0 18px; }
   .hello .ideas { margin-top: 16px; }
 
-  .hub { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 48px; margin-top: 12px; align-items: start; }
-  .hits { display: grid; gap: 1px; margin-left: -12px; }
-  .hits .note { padding: 0 12px; }
-  .hit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; padding: 8px 12px; border-radius: 10px; text-align: left; transition: background-color var(--move) var(--ease); }
-  .hit:hover { background: var(--surface-quiet); }
-  .hit[aria-pressed="true"] { background: var(--surface-active); }
-  .hit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hit[aria-pressed="true"] .hit-name { font-weight: 500; }
-  .hit-note > :first-child { overflow: hidden; text-overflow: ellipsis; }
-  .hit-note { display: flex; justify-content: space-between; gap: 12px; font-size: var(--size-small); line-height: var(--lead-small); color: var(--ink-quiet); white-space: nowrap; }
-  .hit-note .care { color: var(--turn); }
-  .hit[data-wait="true"]:hover { background: none; }
-  .hit[data-wait="true"] i { height: 12px; margin: 3px 0; border-radius: 4px; background: var(--track); }
-  .hit[data-wait="true"] i + i { width: 60%; height: 8px; }
-  .chosen { min-width: 0; padding-top: 4px; }
-  .chosen .text-block { margin: 16px 0 20px; }
-  .columns { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); align-items: center; gap: 12px 24px; margin: 18px 0 8px; }
-  .column { display: flex; align-items: center; gap: 10px; color: var(--ink-quiet); }
-  .column > span:first-child { flex: none; width: 68px; }
-  .column .select { flex: 1; min-width: 0; }
-  .column select { width: 100%; min-width: 0; }
-  .columns > .link { justify-self: end; grid-column-end: -1; }
-  .chosen .rows .link { white-space: nowrap; }
-  .chosen .rows { margin-top: 10px; border-top: 0; --rows: 88px minmax(0, 1fr); }
-  .chosen .buttons { align-items: center; }
-  .chosen .buttons.end { margin-top: 18px; }
-  .bringing { margin-top: 18px; }
-  .bringing .buttons { margin-top: 14px; }
 
   .try td { height: 40px; white-space: normal; }
   .try .field { width: 124px; height: 28px; }
@@ -96,12 +68,8 @@
   .trade-rows[data-guess="true"]::after { content: ""; position: absolute; top: 2px; bottom: 18px; left: calc(94px + (100% - 140px) * var(--guess)); border-left: 1px dashed var(--line-strong); }
   .guess { position: absolute; bottom: 0; left: calc(94px + (100% - 140px) * var(--guess)); transform: translateX(-50%); white-space: nowrap; }
 
-  @media (max-width: 1279px) { .hub { grid-template-columns: 260px minmax(0, 1fr); gap: 32px; } }
-  @media (max-width: 960px) { .hub { grid-template-columns: minmax(0, 1fr); gap: 24px; } .hits { max-height: 236px; overflow-y: auto; margin-left: 0; } }
   @media (max-width: 800px) {
     .head:has(.search) { flex-wrap: wrap; } .head .search { order: 3; width: 100%; margin: 0 0 8px; }
-    .column { flex: 1 1 100%; } .column > span:first-child { flex: none; width: 88px; } .column .select, .column select { width: 100%; }
-    .chosen .table col:last-child { width: 40% !important; } 
     .trade { grid-template-columns: minmax(0, 1fr); gap: 16px; }
     .apart thead, .reasons thead { display: none; } .apart, .apart tbody, .apart tr, .apart td, .reasons, .reasons tbody, .reasons tr, .reasons td, .reasons tbody th { display: block; width: 100%; height: auto; padding: 0; border: 0; }
     .apart colgroup, .reasons colgroup { display: none; }

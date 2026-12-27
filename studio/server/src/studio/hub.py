@@ -15,8 +15,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -44,7 +45,8 @@ PAGE_ADDRESS = re.compile(r"^(?:https?://)?(?:www\.)?(?:huggingface\.co|hf\.co)/
 FOUND = 12
 ENOUGH = 5
 AT_ONCE = 5
-BUSY = (429, 500, 502, 503, 504)
+TOO_MANY = 429
+BUSY = (TOO_MANY, 500, 502, 503, 504)
 WAIT_SECONDS = 1.5
 TEST_NAMES = ("test", "validation", "valid", "dev", "eval")
 SIZES = {
@@ -103,11 +105,17 @@ LONG_CODES = {
 OTHER_SENSES = {"audio", "image", "video", "3d"}
 NOT_THERE = "No dataset at this address, or it is private"
 SAMPLES_HELD = 6
+MOST_DRAWN = 3 * HUB_ROWS
+progress: ContextVar[Callable[[int, int], None] | None] = ContextVar("progress", default=None)
 FILES_HELD = 2
 
 
 class _Absent(StudioError):
     """The address answers that there is nothing there."""
+
+
+class Unreachable(StudioError):
+    """The connection is off, or Hugging Face is."""
 
 
 def _open(address: str, headers: dict[str, str]):
@@ -118,13 +126,15 @@ def _open(address: str, headers: dict[str, str]):
         except urllib.error.HTTPError as error:
             if error.code in (401, 403, 404, 422, 501):
                 raise _Absent(f"Hugging Face answered {error.code}") from error
+            if error.code == TOO_MANY and attempt == HUB_ATTEMPTS:
+                raise Unreachable("Hugging Face asks to wait. Try again in a few minutes.") from error
             if error.code not in BUSY or attempt == HUB_ATTEMPTS:
                 raise StudioError(
                     f"Hugging Face answered with an error ({error.code}). Try again."
                 ) from error
         except (urllib.error.URLError, TimeoutError) as error:
             if attempt == HUB_ATTEMPTS:
-                raise StudioError("Hugging Face can't be reached. Check the connection.") from error
+                raise Unreachable("Hugging Face can't be reached. Check the connection.") from error
         time.sleep(WAIT_SECONDS * attempt)
     raise AssertionError("the last attempt returns or raises")
 
@@ -215,9 +225,10 @@ def search(text: str) -> dict:
     text = text.strip()
     if _is_address(text):
         found = [_card(_entry(_known(text)))]
-        return {"found": found, "hidden": 0, "by_address": True, "searched": [], "language": ""}
-    typed = {entry["id"]: entry for entry in _named(text, "")}
+        return {"found": found, "hidden": 0, "by_address": True, "searched": [], "language": "", "goal": ""}
     wanted, more, searched = hub_words.read(text, LANGUAGES), {}, []
+    only_a_goal = wanted.goal and not wanted.terms
+    typed = {} if only_a_goal else {entry["id"]: entry for entry in _named(text, "")}
     written = [entry for entry in typed.values() if not _with_sound(entry)]
     if wanted.terms and (wanted.language or len(written) < ENOUGH):
         more, searched = _gather(wanted.terms, wanted.language)
@@ -234,6 +245,7 @@ def search(text: str) -> dict:
         "by_address": False,
         "searched": said,
         "language": LANGUAGES[wanted.language] if wanted.language and others else "",
+        "goal": wanted.goal,
     }
 
 
@@ -251,7 +263,7 @@ def about(dataset: str) -> dict:
     if card["gated"]:
         problem = (
             "The studio has no Hugging Face account, so it can't open it. Accept the terms on its page, "
-            "download the files, then drop them in Traces."
+            "download the files, then drop them on the first page."
         )
         return {**card, "problem": problem}
     try:
@@ -289,11 +301,17 @@ def test_splits(splits: list[dict], learned: str) -> list[str]:
 
 
 def columns_of(dataset: str, config: str, split: str) -> list[Column]:
+    return columns_and_row(dataset, config, split)[0]
+
+
+def columns_and_row(dataset: str, config: str, split: str) -> tuple[list[Column], dict]:
+    """The columns, and what the first row holds in each of them."""
     try:
         found = _json(f"{VIEWER}/first-rows", dataset=_known(dataset), config=config, split=split)
     except _Absent as error:
         raise StudioError("Hugging Face can't show the columns of this part") from error
-    return [columns.described(entry["name"], entry["type"]) for entry in found["features"]]
+    rows = found.get("rows") or [{"row": {}}]
+    return [columns.described(entry["name"], entry["type"]) for entry in found["features"]], rows[0]["row"]
 
 
 class _Remote(io.RawIOBase):
@@ -377,7 +395,13 @@ def _groups(files: list[dict], rng: random.Random, budget: list[int]) -> Iterato
     if not small:
         rng.shuffle(every)
         every = every[:HUB_PARTS]
-    yield from every
+    told = progress.get()
+    for done, entry in enumerate(every):
+        if told is not None:
+            told(done, len(every))
+        yield entry
+    if told is not None:
+        told(len(every), len(every))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -393,7 +417,7 @@ def sample(
     dataset: str, config: str, split: str, wanted: tuple[str, ...], rows: int, revision: str
 ) -> Sample:
     """A fixed draw of rows: asked twice, it gives the same ones. A new `revision` is read again."""
-    assert 1 <= rows <= HUB_ROWS, f"{rows} rows is out of the limits"
+    assert 1 <= rows <= MOST_DRAWN, f"{rows} rows is out of the limits"
     name = _known(dataset)
     rng, budget = random.Random(f"{name} {config} {split}"), [HUB_SAMPLE_BYTES]
     files, found = _files(name, config, split), []

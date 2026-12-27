@@ -142,17 +142,11 @@ def test_it_can_be_stopped_while_it_waits_and_while_it_runs(held):
     assert ledger.committed(held.connection, "fake")[1] == 0, "nothing holds the Mac any more"
 
 
-def test_a_measure_left_by_a_closed_studio_is_taken_back(held, monkeypatch):
+def test_a_measure_left_by_a_closed_studio_is_taken_back(held, closes):
     desk = Desk(held)
     desk.ask()
-
-    def closes(*_):
-        raise KeyboardInterrupt
-
-    with monkeypatch.context() as patched:
-        patched.setattr(prompt_check, "_follow", closes)
-        with pytest.raises(KeyboardInterrupt):
-            desk.work()
+    with closes():
+        desk.work()
     assert desk.view()["status"] == "running"
     assert desk.work()["status"] == "done"
 

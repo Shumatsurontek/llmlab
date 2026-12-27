@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Places } from "@/components/kit";
 
-/** Three things to do with a version: talk to it, let it talk with others, and see what the training changed in its blocks. */
-export function ModelPlaces({ open, version }: { open: "try" | "swarm" | "inside"; version?: number }) {
+/** Two things to do with a version: talk to it, and see what the training changed in its blocks. */
+export function ModelPlaces({ open, version }: { open: "try" | "inside"; version?: number }) {
   const same = version ? `?version=${version}` : "";
-  return <Places label="Models" value={open} options={[{ value: "try", label: "Try it", href: `/models/${same}` }, { value: "swarm", label: "Swarm", href: `/models/swarm/${same}` }, { value: "inside", label: "Inside the model", href: `/models/inside/${same}` }]} />;
+  return <Places label="Models" value={open} options={[{ value: "try", label: "Try it", href: `/models/${same}` }, { value: "inside", label: "Inside the model", href: `/models/inside/${same}` }]} />;
 }
 
 /** Two ways to look inside: which blocks matter for the answers, and what goes through them. */

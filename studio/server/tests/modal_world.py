@@ -7,6 +7,7 @@ import itertools
 import sys
 import tempfile
 import threading
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,10 +15,10 @@ from types import ModuleType, SimpleNamespace
 
 import modal.exception as errors
 from studio.trainer import Job
-from studio.trainer.modal_gpu import ModalTrainer
+from studio.trainer.modal_gpu import SHARED_APP, ModalTrainer
 from studio_gpu import guard, modal_job
 
-from studio import catalogue, db, gpu_job, ledger
+from studio import catalogue, db, engine, gpu_job, ledger, together
 
 START = 1_800_000_000.0
 HOUR = 3600.0
@@ -41,13 +42,14 @@ class Clock:
         self._order, self._changed, self._own = itertools.count(), threading.Condition(), threading.local()
         self._waiting: list[SimpleNamespace] = []
         self._running, self._over = 0, False
+        self.between = lambda: None
 
     @property
     def actor(self) -> SimpleNamespace:
         return self._own.actor
 
-    def spawn(self, run, *, host: str, call: str = "") -> SimpleNamespace:
-        actor = SimpleNamespace(host=host, call=call, dead=False, done=False, value=None, error=None)
+    def spawn(self, run, *, host: str, call: str = "", job: str = "") -> SimpleNamespace:
+        actor = SimpleNamespace(host=host, call=call, job=job, dead=False, done=False, value=None, error=None)
 
         def body() -> None:
             self._own.actor = actor
@@ -90,6 +92,7 @@ class Clock:
             for _ in range(MAX_TURNS):
                 while self._running:
                     self._changed.wait()
+                self.between()
                 if not self._waiting:
                     return
                 ready = [turn for turn in self._waiting if turn.actor.dead or turn.until()]
@@ -149,7 +152,6 @@ class Scene:
     opens_at: tuple[float, ...] = ()
     sleeps: tuple[tuple[float, float], ...] = ()
     clock_off_by: float = 0
-    next_job_at: float = FOREVER
     horizon: float = 48 * HOUR
 
 
@@ -163,7 +165,6 @@ class Outcome:
     finished: int
     sent: int
     left_running: int
-    app_stopped: bool
     outlived: int
     emitted: list
     store: dict
@@ -193,17 +194,22 @@ class World:
 
     exception = errors
 
-    def __init__(self, scene: Scene) -> None:
-        self.scene, self.clock = scene, Clock(scene.horizon)
+    def __init__(self, scene: Scene, *, jobs: dict[str, Scene] | None = None) -> None:
+        """`jobs` gives each run its own machines and faults, by the first part of its job's name."""
+        self.scene, self.clock, self.jobs = scene, Clock(scene.horizon), jobs or {}
         self.kept: dict = {}
         self.calls: dict[str, SimpleNamespace] = {}
-        self.paid = {"train": 0.0, "guard": 0.0}
-        self.up = {"train": 0, "guard": 0}
-        self.finished = 0
-        self.progress = 0.0
+        self.paid: Counter = Counter()
+        self.up: Counter = Counter()
+        self.finished: Counter = Counter()
+        self.progress: Counter = Counter()
         self.emitted: list = []
         self.studio: SimpleNamespace | None = None
-        self.app_stopped = False
+        self.stopped: set[str] = set()
+        self.deployed: set[str] = set()
+        self.Environment = SimpleNamespace(
+            from_context=lambda: SimpleNamespace(apps=SimpleNamespace(list=lambda: self._listed()))
+        )
         self.Dict = SimpleNamespace(from_name=lambda *_, **__: Kept(self))
         self.Volume = SimpleNamespace(
             from_name=lambda *_, **__: SimpleNamespace(commit=lambda: None, remove_file=lambda *_, **__: None)
@@ -215,6 +221,9 @@ class World:
     @property
     def at(self) -> float:
         return self.clock.now - START
+
+    def of(self, job: str) -> Scene:
+        return self.jobs.get(job.split("-")[0], self.scene)
 
     def current_function_call_id(self) -> str:
         return self.clock.actor.call
@@ -229,35 +238,50 @@ class World:
         self._fail(what)
 
     def _fail(self, what: str) -> None:
-        error = self.scene.faults(self.clock.actor.host, what, self.at)
+        error = self.of(self.clock.actor.job).faults(self.clock.actor.host, what, self.at)
         if error is not None:
             raise error
 
     def _app(self, name: str):
         def stop() -> None:
             self.reach("stop app")
-            self.app_stopped = True
+            self.stopped.add(name)
             for call in self.calls.values():
-                if not call.over:
+                if call.app == name and not call.over:
                     call.cancelled = call.over = True
 
         self.reach("look up app")
-        if self.app_stopped:
+        if name in self.stopped:
             raise errors.NotFoundError("no such app")
         return SimpleNamespace(stop=stop)
+
+    def _listed(self) -> list:
+        """Those that `modal run` opens have no name."""
+        self.reach("list apps")
+        return [SimpleNamespace(name=app) for app in (None, *sorted(self.deployed - self.stopped))]
+
+    def deploy(self, app: str) -> None:
+        self.reach("deploy")
+        self.deployed.add(app)
 
     def _function(self, app: str, name: str):
         def stats():
             self.reach("stats")
-            waiting = sum(call.name == name and not call.over for call in self.calls.values())
-            return SimpleNamespace(num_total_runners=self.up[name], backlog=max(0, waiting - self.up[name]))
+            if app in self.stopped:
+                raise errors.NotFoundError("no such app")
+            own = (call.app == app and call.name == name for call in self.calls.values() if not call.over)
+            up = self.up[app, name]
+            return SimpleNamespace(num_total_runners=up, backlog=max(0, sum(own) - up))
 
-        return SimpleNamespace(spawn=lambda sent: self._spawn(name, sent), get_current_stats=stats)
+        return SimpleNamespace(spawn=lambda sent: self._spawn(app, name, sent), get_current_stats=stats)
 
-    def _spawn(self, name: str, sent: dict):
+    def _spawn(self, app: str, name: str, sent: dict):
         self.reach(f"send {name}")
+        if app in self.stopped:
+            raise errors.NotFoundError("no such app")
         call = SimpleNamespace(
             id=f"fc-{name}-{len(self.calls)}",
+            app=app,
             name=name,
             sent=sent,
             over=False,
@@ -276,16 +300,17 @@ class World:
 
     def _host(self, call: SimpleNamespace) -> None:
         """Modal's own part: waits for a machine, starts it, and starts it again as often as it is lost."""
-        plan, wait = self.scene.training if call.name == "train" else self.scene.guard, self.clock.wait
+        scene, wait = self.of(call.sent["id"]), self.clock.wait
+        plan = scene.training if call.name == "train" else scene.guard
         wait(plan.queue, lambda: call.over)
         while not call.over:
             since = self.clock.now
-            self.up[call.name] += 1
+            self.up[call.app, call.name] += 1
             wait(plan.startup, lambda: call.over)
             if not call.over and not plan.crashes:
                 self._machine(call, plan)
-            self.paid[call.name] += self.clock.now - since
-            self.up[call.name] -= 1
+            self.paid[call.sent["id"], call.name] += self.clock.now - since
+            self.up[call.app, call.name] -= 1
             if not call.over:
                 wait(plan.again_after, lambda: call.over)
         call.ended_at = self.clock.now
@@ -294,11 +319,11 @@ class World:
         run = modal_job.run if call.name == "train" else guard.run
         if call.name == "train" and plan.ends_with is not None:
             run = self._breaks
-        code = self.clock.spawn(lambda: run(call.sent), host="modal", call=call.id)
+        code = self.clock.spawn(lambda: run(call.sent), host="modal", call=call.id, job=call.sent["id"])
         since = self.clock.now
         moved = min((START + at for at in plan.moved_at if START + at > since), default=FOREVER)
         dies = since + getattr(plan, "dies_after", FOREVER)
-        limit = since + (JOB.max_seconds if call.name == "train" else FOREVER)
+        limit = since + (call.sent["max_seconds"] if call.name == "train" else FOREVER)
         cut = min(moved, dies, limit)
         self.clock.wait(cut - since, lambda: code.done or call.over)
         if code.done and not call.over:
@@ -311,17 +336,19 @@ class World:
             code.dead = True
 
     def _breaks(self, sent: dict) -> None:
-        raise self.scene.training.ends_with
+        raise self.of(sent["id"]).training.ends_with
 
     def train(self, spec: dict, out, report) -> dict:
-        while self.progress < self.scene.training.work:
-            piece = min(TRAINING_PIECE_SECONDS, self.scene.training.work - self.progress)
+        job = self.clock.actor.job
+        plan = self.of(job).training
+        while self.progress[job] < plan.work:
+            piece = min(TRAINING_PIECE_SECONDS, plan.work - self.progress[job])
             self.clock.wait(piece)
-            self.progress += piece
-        if self.scene.training.raises is not None:
-            raise self.scene.training.raises
-        self.finished += 1
-        return {"steps": 1}
+            self.progress[job] += piece
+        if plan.raises is not None:
+            raise plan.raises
+        self.finished[job] += 1
+        return {"steps": 1, "files": []}
 
 
 class Kept:
@@ -393,7 +420,7 @@ class MovedTrainer(ModalTrainer):
         return "modal"
 
     def definition(self, job: Job):
-        return SimpleNamespace(deploy=lambda **_: None), None
+        return SimpleNamespace(deploy=lambda **_: sys.modules["modal"].deploy(job.app or SHARED_APP)), None
 
 
 def _install(world: World, monkeypatch, folder) -> None:
@@ -416,14 +443,14 @@ def _install(world: World, monkeypatch, folder) -> None:
 
     def timer(seconds: float, run):
         made = SimpleNamespace(off=False)
-        call = clock.actor.call
+        call, job = clock.actor.call, clock.actor.job
 
         def body() -> None:
             clock.wait(seconds)
             if not made.off:
                 run()
 
-        made.start = lambda: clock.spawn(body, host="modal", call=call)
+        made.start = lambda: clock.spawn(body, host="modal", call=call, job=job)
         made.cancel = lambda: setattr(made, "off", True)
         return made
 
@@ -473,7 +500,8 @@ def _step(database) -> None:
 def play(scene: Scene, monkeypatch, folder, *, after=None) -> Outcome:
     """Runs the scene to its end, then calls `after(world, connection, trainer)` on this Mac."""
     folder = Path(tempfile.mkdtemp(dir=folder))
-    world, trainer, database = World(scene), MovedTrainer(), folder / "studio.db"
+    world, database = World(scene), folder / "studio.db"
+    trainer = MovedTrainer(database)
     _install(world, monkeypatch, folder)
     _step(database)
     end = SimpleNamespace(ended="", error="", result=None, at=FOREVER)
@@ -511,13 +539,7 @@ def play(scene: Scene, monkeypatch, folder, *, after=None) -> Outcome:
 
     clock = world.clock
 
-    def next_job() -> None:
-        clock.wait(scene.next_job_at)
-        world.kept[guard.CURRENT_KEY] = "the next job"
-
     clock.spawn(director, host="platform")
-    if scene.next_job_at < FOREVER:
-        clock.spawn(next_job, host="platform")
     clock.run()
     with db.session(database) as connection:
         rows = connection.execute("SELECT state, spent_usd, note FROM ledger").fetchall()
@@ -527,12 +549,224 @@ def play(scene: Scene, monkeypatch, folder, *, after=None) -> Outcome:
         error=end.error,
         result=end.result,
         entry=dict(rows[0]) if rows else {},
-        paid_seconds=world.paid["train"],
-        finished=world.finished,
+        paid_seconds=world.paid[JOB.id, "train"],
+        finished=world.finished[JOB.id],
         sent=len(trainings),
-        app_stopped=world.app_stopped,
         left_running=sum(not call.over for call in trainings),
         outlived=sum((call.ended_at or FOREVER) > end.at + 1 for call in trainings),
         emitted=world.emitted,
         store=world.kept,
     )
+
+
+STUDIO_WAITS = 60
+OPENED_FOR = 10 * HOUR
+
+
+@dataclass(kw_only=True)
+class Together:
+    """Several runs at once, each with its own machines, faults and moment to be stopped. `dies_at_call` ends
+    the studio at that call to Modal, counted over all its threads, and `dies_once_held` right after the sum
+    is set aside. `stops_all_at` presses the button that stops them all."""
+
+    jobs: tuple[Scene, ...]
+    dies_at: float = FOREVER
+    dies_at_call: int = 0
+    dies_once_held: bool = False
+    opens_at: tuple[float, ...] = ()
+    sleeps: tuple[tuple[float, float], ...] = ()
+    stops_all_at: float = FOREVER
+    horizon: float = 24 * HOUR
+
+
+@dataclass(kw_only=True)
+class Ended:
+    """What became of one run."""
+
+    status: str
+    training: str
+    error: str
+    ledger: list[dict]
+    approved_usd: float
+    paid_seconds: float
+    sent: int
+    finished: int
+    left_running: int
+
+    @property
+    def cost(self) -> float:
+        return self.paid_seconds * catalogue.most_usd_per_second(JOB)
+
+    @property
+    def least_cost(self) -> float:
+        return self.paid_seconds * catalogue.gpu(JOB.gpu).usd_per_second
+
+
+class ManyWorld(World):
+    def __init__(self, scene: Together, ids: list[str]) -> None:
+        super().__init__(
+            Scene(horizon=scene.horizon, sleeps=scene.sleeps), jobs=dict(zip(ids, scene.jobs, strict=True))
+        )
+        self.together, self.mac_calls, self.mac = scene, 0, []
+
+    def on_mac(self, run, job: str = "") -> SimpleNamespace:
+        self.mac.append(self.clock.spawn(run, host="mac", job=job))
+        return self.mac[-1]
+
+    def close_studio(self) -> None:
+        for actor in self.mac:
+            actor.dead = True
+
+    def reach(self, what: str) -> None:
+        if self.clock.actor.host == "mac" and not self.clock.actor.dead:
+            self.mac_calls += 1
+            if self.mac_calls == self.together.dies_at_call:
+                self.close_studio()
+                raise Killed
+        self.studio = self.clock.actor
+        super().reach(what)
+
+
+class ClockLock:
+    """`threading.Lock` on the virtual clock."""
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock, self._owner = clock, None
+
+    def __enter__(self) -> None:
+        self._clock.wait(FOREVER, lambda: self._owner is None or self._owner.done)
+        self._owner = self._clock.actor
+
+    def __exit__(self, *_) -> None:
+        self._owner = None
+
+
+def holds(page: dict) -> None:
+    """What is true of the page of a comparison, whatever happened."""
+    for run in page["runs"]:
+        working = run["status"] in together.ALIVE
+        assert not run["training"] or (working and run["at"] == "train"), run
+        assert run["seconds_left"] is None or run["training"], "time is left only to a machine"
+        assert run["most_usd"] >= run["usd"] >= 0, run
+        assert run["training"] or run["most_usd"] == run["usd"], "no machine, so nothing more can be spent"
+        assert bool(run["error"]) == (run["status"] in ("failed", "stopped")), run
+        assert ("scores" in run) == (page["verdict"] is not None), "a score showed before the verdict"
+    working = [run for run in page["runs"] if run["status"] in together.ALIVE]
+    assert page["kept"] or (page["verdict"] is None) == bool(working), "decided once none is at work"
+
+
+def play_together(scene: Together, monkeypatch, paths, trainer_of=MovedTrainer) -> dict[str, Ended]:
+    """`paths` holds a studio whose comparison is approved and not started. The engine that sends and follows
+    the trainings is the real one, with its threads on the virtual clock."""
+    with db.session(paths.database) as connection:
+        ids = [
+            row["pipeline_id"]
+            for row in connection.execute("SELECT pipeline_id FROM side_by_side_runs ORDER BY place")
+        ]
+        group = together.group_of(connection, ids[0])
+    world = ManyWorld(scene, ids)
+    clock = world.clock
+    _install(world, monkeypatch, paths.home)
+
+    class Thread:
+        def __init__(self, *, target, args, daemon: bool) -> None:
+            assert daemon, "a thread that the studio waits for would keep it open"
+            self._run, self._job = lambda: target(*args), args[0]
+
+        def start(self) -> None:
+            self._actor = world.on_mac(self._run, self._job)
+
+        def join(self) -> None:
+            clock.wait(FOREVER, lambda: self._actor.done)
+
+    trainer = trainer_of(paths.database)
+    monkeypatch.setattr("studio.engine.threading", SimpleNamespace(Thread=Thread))
+    for lock in ("DEPLOYING", "SENDING"):
+        monkeypatch.setattr(f"studio.trainer.modal_gpu.{lock}", ClockLock(clock))
+    hold = ledger.hold
+
+    def held(*args, **kwargs) -> None:
+        hold(*args, **kwargs)
+        if scene.dies_once_held and not getattr(world, "died", False):
+            world.died = True
+            world.close_studio()
+            raise Killed
+
+    monkeypatch.setattr("studio.ledger.hold", held)
+
+    def studio() -> None:
+        with db.session(paths.database) as connection:
+            until = clock.now + OPENED_FOR
+            while clock.now < until:
+                ready = next(filter(None, (together.ready_to_train(connection, one) for one in ids)), [])
+                if ready:
+                    engine._train_together(connection, paths, trainer, ready)
+                    continue
+                gpu_job.clear_unconfirmed(connection, trainer)
+                clock.wait(STUDIO_WAITS)
+
+    def pressed(at: float, run) -> None:
+        def body() -> None:
+            clock.wait(at)
+            with db.session(paths.database) as connection:
+                run(connection)
+
+        world.on_mac(body)
+
+    def director() -> None:
+        world.on_mac(studio)
+        for one, job in zip(ids, scene.jobs, strict=True):
+            if job.stops_at < FOREVER:
+                pressed(job.stops_at, lambda connection, one=one: engine.stop(connection, trainer, one))
+        if scene.stops_all_at < FOREVER:
+            pressed(scene.stops_all_at, lambda connection: engine.stop_together(connection, trainer, group))
+        if scene.dies_at < FOREVER:
+            clock.wait(scene.dies_at)
+            world.close_studio()
+        for at in scene.opens_at:
+            clock.wait(max(0.0, at - world.at))
+            if world.mac[0].dead and all(actor.dead or actor.done for actor in world.mac):
+                world.on_mac(studio)
+
+    clock.spawn(director, host="platform")
+    with db.session(paths.database) as reader:
+        written = None
+
+        def someone_reads_the_page() -> None:
+            nonlocal written
+            version = reader.execute("PRAGMA data_version").fetchone()[0]
+            if version != written:
+                written = version
+                holds(together.page(reader, paths, group))
+
+        clock.between = someone_reads_the_page
+        clock.run()
+    found = {}
+    with db.session(paths.database) as connection:
+        for one in ids:
+            trainings = [
+                call
+                for call in world.calls.values()
+                if call.name == "train" and call.sent["id"].startswith(f"{one}-")
+            ]
+            step = next(s for s in engine.steps_of(connection, one) if s["name"] == "train")
+            price = next(s for s in engine.steps_of(connection, one) if s["name"] == "price")
+            rows = connection.execute(
+                "SELECT * FROM ledger WHERE pipeline_id = ? AND account = 'modal'", (one,)
+            ).fetchall()
+            found[one] = Ended(
+                status=engine.get(connection, one)["status"],
+                training=step["status"],
+                error=step["error"],
+                ledger=[dict(row) for row in rows],
+                approved_usd=price["outputs"]["approved_usd"],
+                paid_seconds=sum(
+                    v
+                    for (job, name), v in world.paid.items()
+                    if name == "train" and job.startswith(f"{one}-")
+                ),
+                sent=len(trainings),
+                finished=sum(v for job, v in world.finished.items() if job.startswith(f"{one}-")),
+                left_running=sum(not call.over for call in trainings),
+            )
+    return found

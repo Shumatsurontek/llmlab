@@ -9,13 +9,13 @@ import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs } from "@/components/steps/events";
 import { get, messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
-import { count, duration, percent, plural } from "@/lib/format";
+import { count, duration, percent, plural, signed } from "@/lib/format";
 import type { Benchmark, CheckAnswers, CheckRow, CheckTable, Metrics, Variant } from "@/lib/types";
+import { asideHref } from "@/lib/setups";
 import { useLoaded } from "@/lib/use-loaded";
 import { unfinished } from "@/lib/verdict";
 
 const ofRange = (share: number) => percent(share).replace("%", "");
-const signed = (share: number) => { const points = Math.round(share * 100); return `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points)}`; };
 type Scores = { tests: Record<string, Record<Variant, string>>; validation: { metrics: Metrics; answers: unknown[] } };
 const POLL_MS = 2000;
 const PAGE = 20;
@@ -161,7 +161,7 @@ export function ScoreStep({ step, run }: StepProps) {
       {scores && data && line && (
         <>
           <Checks path={`/pipelines/${run.pipeline!.id}/loops/${step.loop}/checks`} title={onTests ? undefined : `${line.label} gets ${percent(scores.validation.metrics[data.main_metric] ?? 0)} on the messages kept aside`} />
-          {!onTests && <Note>This version has not seen the tests. <OutLink href="/benchmark/?view=versions&on=aside">Compare it with the others</OutLink></Note>}
+          {!onTests && <Note>This version has not seen the tests. <OutLink href={asideHref(line.data_version)}>Compare it with the others</OutLink></Note>}
           <Fold title="How it was scored">
           <Note>{scoredBy(data.judge)}, in {duration(step.seconds)}. {data.rule}</Note>
           <Note>On the {scores.validation.answers.length} messages kept aside: {percent(scores.validation.metrics[data.main_metric] ?? 0)}{line.aside && `, likely ${ofRange(line.aside.low)} to ${percent(line.aside.high)}`}. They come from the same batch as the training examples, so they are easier than a test. {onTests && <>{stays ? "These answers stay on this Mac: Claude gets counts and averages only." : "Claude reads those answers, never the tests."} <OutLink href="/benchmark/">See the benchmark</OutLink></>}</Note>

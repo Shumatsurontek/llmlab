@@ -34,6 +34,7 @@ def find(
     new: list[str],
     *,
     folder: Path,
+    mark: str,
     send: Callable[..., None],
     progress: Callable[[int], None],
     should_stop: Callable[[], bool],
@@ -56,6 +57,7 @@ def find(
         measure.require_judge(project.judge),
         life_seconds=COPY_CHECK_MAX_SECONDS,
         log=folder / "copy-check.txt",
+        mark=mark,
     )
 
     def read(message: str) -> str:
