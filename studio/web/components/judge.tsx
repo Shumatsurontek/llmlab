@@ -238,4 +238,4 @@ export function Judge({ judging }: { judging: Judging }) {
   if (stage === "check") return <Check desk={desk} judging={judging} pause={() => setWriting(true)} />;
   return <Result desk={desk} judging={judging} change={() => setWriting(true)} />;
 }
-export const ByCode = () => <Answer title="Code scores this use case">It compares each answer with the right one, so there is no judge to check. <TextButton onClick={() => window.history.back()}>Go back</TextButton></Answer>;
+export const NoRules = ({ judged }: { judged: boolean }) => <Answer title={judged ? "This use case has no rules to write" : "Code scores this use case"}>{judged ? "A model reads the meaning of each answer, and code checks its form. Your own rules are for free answers." : "It compares each answer with the right one, so there is no judge to check."} <TextButton onClick={() => window.history.back()}>Go back</TextButton></Answer>;

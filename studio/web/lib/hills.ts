@@ -7,8 +7,12 @@ const HILL_WIDE = 0.86;
 const HILL_MOST = 190;
 const RIDGE_UNDER = 14;
 const SUN_SEED = 11;
-/** `blue` says which hills are blue, the others being green. Without it they take turns, from the tallest. */
-export type Landscape = { values: number[]; blue?: boolean[]; width: number; height: number; look: Look; scale: number; seed: number; ratio: number };
+const EACH_SEED = 31;
+const LEAST_HILL = 7;
+const DASH = 5;
+/** `blue` says which hills are blue, the others being green. Without it they take turns, from the tallest.
+ * `whole` is given when each value is a part of something: its bare shape stands behind the painted hill, and gives the scale. */
+export type Landscape = { values: number[]; whole?: number[]; blue?: boolean[]; width: number; height: number; look: Look; scale: number; seed: number; ratio: number };
 
 /** Where the top of a hill is, in pixels from the top. Its height above the ground is the real share. */
 export const peakOf = (value: number, most: number, height: number) => height * HILL_GROUND - (value / most) * height * HILL_ROOM;
@@ -49,12 +53,12 @@ function brush(c: CanvasRenderingContext2D, rand: () => number, look: Look) {
 }
 
 /** One hill for each count, as tall as the count, with the smaller ones in front. */
-export function paintHills({ values, blue, width, height, look, scale, seed, ratio }: Landscape): HTMLCanvasElement {
+export function paintHills({ values, whole, blue, width, height, look, scale, seed, ratio }: Landscape): HTMLCanvasElement {
   const ink = PALETTES[look];
-  const rand = random(seed);
+  let rand = random(seed);
   const { canvas, c } = sheet(width, height, ratio);
-  const stroke = brush(c, rand, look);
-  const most = Math.max(1, ...values);
+  let stroke = brush(c, rand, look);
+  const most = Math.max(1, ...(whole ?? values));
   const slot = width / values.length;
   const base = height * HILL_GROUND;
   const from = (list: string[]) => list[Math.floor(rand() * list.length)]!;
@@ -67,15 +71,31 @@ export function paintHills({ values, blue, width, height, look, scale, seed, rat
     const tone = Math.max(0, Math.min(5, Math.floor((light - 0.22) * 9.5 + (rand() - 0.5) * 1.5)));
     stroke(x, y, (noise(x / 210, y / 120) - 0.5) * 1.1 - 0.12, (12 + rand() * 18) * scale, (4 + rand() * 4) * scale, ink.sky[tone]!);
   }
-  const ridge = isRidge(values.length, width, scale);
+  const ridge = !whole && isRidge(values.length, width, scale);
   const along = (x: number) => {
     const at = Math.min(values.length - 1, Math.max(0, x / slot - 0.5));
     const [here, next] = [values[Math.floor(at)]!, values[Math.min(values.length - 1, Math.floor(at) + 1)]!];
     return peakOf(here + (next - here) * (at % 1), most, height);
   };
   const order = ridge ? [values.indexOf(Math.max(...values))] : values.map((_, place) => place).filter((place) => values[place]! > 0).sort((a, b) => values[b]! - values[a]!);
+  const lift = (value: number) => Math.max(whole ? LEAST_HILL : 0, base - peakOf(value, most, height));
+  whole?.forEach((value, place) => {
+    if (value === values[place]) return;
+    const [middle, half, high] = [(place + 0.5) * slot, Math.min(slot * HILL_WIDE, HILL_MOST * scale), lift(value)];
+    c.globalAlpha = 1;
+    c.beginPath();
+    for (let x = Math.max(0, middle - half); x <= Math.min(width, middle + half); x += 1) c.lineTo(x, base - high * Math.cos((Math.min(1, Math.abs(x - middle) / half) * Math.PI) / 2) ** 1.7);
+    c.fillStyle = ink.bare.fill;
+    c.fill();
+    c.strokeStyle = ink.bare.line;
+    c.lineWidth = 1.5;
+    c.setLineDash([DASH, DASH]);
+    c.stroke();
+    c.setLineDash([]);
+  });
   order.forEach((place, rank) => {
-    const [middle, half, high] = [(place + 0.5) * slot, Math.min(slot * HILL_WIDE, HILL_MOST * scale), base - peakOf(values[place]!, most, height)];
+    if (whole) { rand = random(seed + EACH_SEED * (place + 1)); stroke = brush(c, rand, look); }
+    const [middle, half, high] = [(place + 0.5) * slot, Math.min(slot * HILL_WIDE, HILL_MOST * scale), lift(values[place]!)];
     const top = ridge ? along : (x: number) => { const t = Math.abs(x - middle) / half; return t >= 1 ? base : base - high * Math.cos((t * Math.PI) / 2) ** 1.7; };
     const far = !ridge && (blue ? blue[place]! : rank % 2 === 0);
     const [left, right] = ridge ? [0, width] : [Math.max(0, middle - half), Math.min(width, middle + half)];
@@ -97,6 +117,7 @@ export function paintHills({ values, blue, width, height, look, scale, seed, rat
       stroke(x, y, slope * (1 - deep * 0.5) + (rand() - 0.5) * 0.4, (7 + rand() * 11) * scale, (2.6 + rand() * 3) * scale, colour);
     }
   });
+  if (whole) { rand = random(seed + 1); stroke = brush(c, rand, look); }
   c.globalAlpha = 1;
   c.fillStyle = ink.near[3]!;
   c.fillRect(0, base, width, height - base);

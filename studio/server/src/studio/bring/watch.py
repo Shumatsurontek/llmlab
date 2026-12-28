@@ -37,20 +37,29 @@ def part_of(part: int, whole: int, what: str, one: str, several: str) -> str:
     return f"1 {what} in {round(1 / share)} {one}"
 
 
-def blanks(texts: list[str], what: str) -> str:
-    """Places to fill, that a model would copy as they are."""
-    found = [match.group() for text in texts if (match := BLANK.search(text))]
-    if len(found) < max(1, RARE * len(texts)):
+def blank_in(text: str) -> str:
+    """The first place to fill, that a model would copy as it is."""
+    match = BLANK.search(text)
+    return match.group() if match else ""
+
+
+def blanks(each: list[str], what: str) -> str:
+    """`each` holds the first blank of every text, or nothing."""
+    found = [blank for blank in each if blank]
+    if len(found) < max(1, RARE * len(each)):
         return ""
     usual = Counter(found).most_common(1)[0][0]
-    return f"{part_of(len(found), len(texts), what, 'has', 'have')} a blank to fill, like {usual}"
+    return f"{part_of(len(found), len(each), what, 'has', 'have')} a blank to fill, like {usual}"
 
 
-def private(texts: list[str]) -> str:
-    found = Counter()
-    for text in texts:
-        found.update({place.kind for place in privacy.find(text, [], (), {}, frozenset(PRIVATE))})
-    kinds = [kind for kind, count in found.most_common(2) if count >= max(1, RARE * len(texts))]
+def private_in(text: str) -> frozenset[str]:
+    """The kinds of personal detail that this text seems to hold."""
+    return frozenset(place.kind for place in privacy.find(text, [], (), {}, frozenset(PRIVATE)))
+
+
+def private(each: list[frozenset[str]]) -> str:
+    found = Counter(kind for kinds in each for kind in sorted(kinds))
+    kinds = [kind for kind, count in found.most_common(2) if count >= max(1, RARE * len(each))]
     if not kinds:
         return ""
     said = f"Some rows hold what looks like {' or '.join(PRIVATE[kind] for kind in kinds)}"
@@ -62,11 +71,11 @@ def is_crude(text: str) -> bool:
     return CRUDE.search(text) is not None
 
 
-def crude(texts: list[str]) -> str:
-    found = sum(map(is_crude, texts))
-    if found < max(1, CRUDE_SHARE * len(texts)):
+def crude(each: list[bool]) -> str:
+    found = sum(each)
+    if found < max(1, CRUDE_SHARE * len(each)):
         return ""
-    return f"{part_of(found, len(texts), 'row', 'has', 'have')} a crude word"
+    return f"{part_of(found, len(each), 'row', 'has', 'have')} a crude word"
 
 
 def languages(texts: list[str]) -> list[str]:

@@ -10,10 +10,17 @@ const MOST_NAME = 60;
 const SAVE_DELAY_MS = 400;
 const same = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase();
 
+/** The suggested name, with the first number that makes it a new one: a dataset can be taken again. */
+function unused(name: string, names: string[]) {
+  const tries = [name, ...names.map((_, place) => `${name} ${place + 2}`)];
+  return name && (tries.find((one) => !names.some((other) => same(other, one))) ?? name);
+}
+
 /** The name of the use case, kept with the import as soon as it is written. A refused name is not saved. */
 export function useNaming(report: TraceReport, asked: string | null) {
   const { studio } = useStudio();
-  const [name, setName] = useState(asked ?? (report.name || report.suggested_name.name));
+  const [written, setName] = useState(asked ?? (report.name || null));
+  const name = written ?? unused(report.suggested_name.name, studio?.projects.map((project) => project.name) ?? []);
   const [failed, setFailed] = useState("");
   const saved = useRef(report.name);
   const taken = report.project ? undefined : studio?.projects.find((project) => same(project.name, name));

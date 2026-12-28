@@ -5,8 +5,11 @@ import { Suspense } from "react";
 import { Advised } from "@/components/advised";
 import { JudgeNotice } from "@/components/judge-notice";
 import { ChecksTable } from "@/components/checks";
+import { FirstExamples } from "@/components/first-examples";
 import { Answer, Aside, Button, ButtonLink, Choice, Empty, Field, Group, Groups, Loading, Note, Notice, Paragraph, PlainButton, Reading, Refusal, Section, Settings as SettingsGrid, Switch } from "@/components/kit";
-import { CardTable, CHOICES, LEARNING, MethodTable, PatienceTable, patienceSaid, Pickers, RENTED, type Tuned, UntriedOnModal } from "@/components/method";
+import { CardTable, CHOICES, LEARNING, MethodTable, PatienceTable, patienceSaid, Pickers, RENTED, type Tuned } from "@/components/method";
+import { NothingToLearn } from "@/components/nothing-to-learn";
+import { MadeOf } from "@/components/made-of";
 import { Page } from "@/components/page";
 import { PromptsFirst } from "@/components/prompts-first";
 import { FillIn, nameOf as claudeName } from "@/components/saphira";
@@ -33,7 +36,7 @@ function fromAddress({ starting_settings: usual, methods, models, default_model 
 function RunSettings({ form }: { form: RunForm }) {
   const { studio, settings, setSettings, chosen, guess, scored, loops, claude, writer, project, paid, several, versions, sharedRate } = form;
   const method = studio.methods.find((entry) => entry.id === settings.method)!;
-  const usual: Settings = withMethod(withMachine(studio.starting_settings, paid ? AUTOMATIC : "mac", studio), method);
+  const usual: Settings = { ...withMethod(withMachine(studio.starting_settings, paid ? AUTOMATIC : "mac", studio), method), ...(form.shortened && { epochs: settings.epochs }) };
   const differs = (keys: (keyof Settings)[]) => keys.some((key) => settings[key] !== usual[key]);
   const ends = settings.keep === "lowest_validation_loss";
   const added = form.offered.filter((check) => form.benchmarks.includes(check.id));
@@ -43,6 +46,7 @@ function RunSettings({ form }: { form: RunForm }) {
   };
   const putBack = () => {
     setSettings(usual);
+    form.usualPasses();
     form.setSharedRate(null);
     form.setWeights("deleted"); form.setBenchmarks([]); form.setScored("tests"); form.setLoops(1); form.setClaude(studio.claude_models[0]!);
   };
@@ -54,14 +58,13 @@ function RunSettings({ form }: { form: RunForm }) {
   return (
     <Section title="Settings" aside={Object.entries(changed).some(([name, value]) => value && (name !== "machine" || paid)) ? <PlainButton onClick={putBack}>Back to the usual values</PlainButton> : <Aside>All on the usual values</Aside>}>
       <Groups>
-        <Group title="Learning" changed={changed.learning} value={[plural(settings.epochs, "pass", "passes"), rate, method.uses_rank && `rank ${settings.lora_rank}`].filter(Boolean).join(", ")}>
+        <Group title="Learning" changed={changed.learning} value={[`${plural(settings.epochs, "pass", "passes")}${form.shortened ? ` instead of ${studio.starting_settings.epochs}, to fit in ${limit}` : ""}`, rate, method.uses_rank && `rank ${settings.lora_rank}`].filter(Boolean).join(", ")}>
           {!several ? picked(LEARNING) : picked(LEARNING.filter((key) => key !== "learning_rate"), <Choice label="Learning rate" help="How far each step moves the weights." value={sharedRate === null ? "usual" : String(sharedRate)} onChange={(value) => form.setSharedRate(value === "usual" ? null : Number(value))} options={[{ value: "usual", label: "Usual for each method" }, ...CHOICES.learning_rate.map((value) => ({ value: String(value), label: settingValue(value) }))]} />)}
         </Group>
         <Group title="Stopping early" changed={changed.ending} value={!ends ? "Off, because the last step is kept" : settings.patience === 0 ? "Off, it does every step" : `After ${patienceSaid(settings.patience)}`}>
           <Paragraph>During training, it is checked on examples that it never studies. Once that error stops falling, more steps mostly make it memorize.</Paragraph>
           <PatienceTable stopping={form.stopping} value={settings.patience} disabled={!ends} onChange={(patience) => setSettings({ ...settings, patience: patience as Settings["patience"] })} />
           {picked(paid ? ["checks"] : ["checks", "most_minutes"])}
-          {paid && settings.patience > 0 && <UntriedOnModal />}
         </Group>
         <Group title="Saved steps" changed={changed.saved} value={method.id === "full" ? `${KEEP_LABELS[settings.keep]} only` : ends ? "The best one, and the last to go on from" : "The last one"}>
           <Paragraph>{method.id === "full" ? "This method changes the whole model, so only the step it uses is saved. A stopped run starts again." : "Each check during training is saved, so a stopped run goes on where it was. Once the run ends, only the step it uses stays."}</Paragraph>
@@ -90,37 +93,46 @@ function RunSettings({ form }: { form: RunForm }) {
   );
 }
 
+const methodName = (studio: Studio, id: string) => studio.methods.find((entry) => entry.id === id)!.name;
+
 function NewRun({ studio, project }: { studio: Studio; project: Project }) {
-  const form = useRunForm(studio, project, fromAddress(studio, useSearchParams()));
+  const query = useSearchParams();
+  const form = useRunForm(studio, project, fromAddress(studio, query), !query.has("epochs"));
   const { settings, setSettings, chosen, guess, paid, waiting, ready, examples, several, versions, tooFew } = form;
   const benchmark = useBenchmark().data;
+  if (form.nothing) return <NothingToLearn />;
   if (!form.priced) return <Page title="Training">{form.refusal ? <Refusal>{form.refusal}</Refusal> : <Loading />}</Page>;
   const lost = Object.values(benchmark?.lost_with ?? {});
   const known = form.tried(settings.gpu);
   const time = `About ${minutes(guess.expected_seconds)}`;
   const most = `at most ${usd(guess.worst_usd)}`;
-  const total = tooFew ? null : !paid ? <><b>Free</b><span>{time.replace("A", "a")}</span></> : <>{known && <b>About {usd(guess.expected_usd)}</b>}<span className={form.over ? "lost" : undefined}>{known ? most : most.replace("a", "A")}{form.over && `, over the ${usd(form.left)} left`}</span></>;
+  const total = tooFew || form.fitting ? null : !paid ? <><b>Free</b><span>{time.replace("A", "a")}</span></> : <>{known && <b>About {usd(guess.expected_usd)}</b>}<span className={form.over ? "lost" : undefined}>{known ? most : most.replace("a", "A")}{form.over && `, over the ${usd(form.left)} left`}</span></>;
   return (
     <Page title="Training" total={total} actions={<Button kind="main" onClick={form.start} disabled={form.off}>{form.action}</Button>}>
-      <Answer title={tooFew ? "Choose what to compare" : !paid ? `${time} of training, free` : known ? `${time} of training, about ${usd(guess.expected_usd)}` : `${most.replace("a", "A")} of training`}>
+      <Answer title={form.fitting ? "Finding what fits on this Mac…" : tooFew ? "Choose what to compare" : !paid ? `${time} of training, free` : known ? `${time} of training, about ${usd(guess.expected_usd)}` : `${most.replace("a", "A")} of training`}>
         {versions.length > 1 ? `${inWords(versions.length)} versions of ${chosen.name} at the same time` : `A new version of ${chosen.name}`}, from {form.data}. {paid && `You approve ${examples > 0 || waiting > 0 ? "the examples, then " : ""}${versions.length > 1 ? "one price for all of them" : "the price"} before anything is trained. `}{form.claudeSaid}
       </Answer>
-      {form.refusal && <Refusal calm={form.refusal === studio.training_off}>{form.refusal}</Refusal>}
-      <JudgeNotice project={project} />
-      <PromptsFirst project={project} model={chosen} />
+      {form.refusal && (form.wayOut ? <Notice tone="waits" action={<Button onClick={form.wayOut.take}>{form.wayOut.label}</Button>}>{form.refusal}</Notice> : <Refusal calm={form.refusal === studio.training_off}>{form.refusal}</Refusal>)}
+      {(project.judge_check || project.judge_refusal) && <JudgeNotice project={project} />}
       <Section title="What to train" aside={<FillIn />}>
         <SettingsGrid>
-          <Choice label="Model" help={`${chosen.licence}. ${chosen.licence_note}.`} value={form.model} onChange={form.setModel} options={studio.models.map((entry) => ({ value: entry.id, label: `${entry.name}${entry.tried ? "" : ", not tried here yet"}` }))} />
-          <Choice label="New examples" value={String(examples)} onChange={(value) => form.setExamples(Number(value))} options={form.amounts.map((amount) => ({ value: String(amount), label: amount === 0 ? `None, use all ${count(ready)}` : count(amount) }))} />
+          <Choice label="Model" value={form.model} onChange={form.setModel} options={studio.models.map((entry) => ({ value: entry.id, label: `${entry.name}${entry.tried ? "" : ", not tried here yet"}` }))} />
+          {project.writable && <Choice label="New examples" value={String(examples)} onChange={(value) => form.setExamples(Number(value))} options={form.amounts.map((amount) => ({ value: String(amount), label: amount === 0 ? `None, use all ${count(ready)}` : count(amount) }))} />}
           <Choice label="Train on" value={paid ? "modal" : "mac"} onChange={(value) => setSettings(withMachine(settings, value === "mac" ? "mac" : AUTOMATIC, studio))} options={[{ value: "mac", label: "This Mac" }, ...(project.stays_here ? [] : [{ value: "modal", label: "Modal" }])]} />
         </SettingsGrid>
         {examples > 0 && <Reading><Field label="What the new examples should cover" placeholder="Varied topics" value={form.focus} maxLength={MOST_FOCUS} onChange={(event) => form.setFocus(event.target.value)} /></Reading>}
-        {project.stays_here ? <Note>These examples come from your traces: they stay on this Mac, so it trains here and Claude writes no new ones.</Note> : !project.writable && <Note>These examples come from {project.source.id}. Claude writes no new ones here yet.</Note>}
-      </Section>
-      <Section title="Method" aside={project.stays_here ? undefined : paid ? <Switch label="Versions at the same time" value={several ? "several" : "one"} onChange={(value) => { if ((value === "several") !== several) form.compare(value === "several"); }} options={[{ value: "one", label: "One version" }, { value: "several", label: "Side by side" }]} /> : <Aside>On Modal, up to {studio.limits.side_by_side} can train at the same time</Aside>}>
-        <MethodTable methods={studio.methods} usual={studio.starting_settings.method} estimates={form.here} paid={paid} tried={known} value={settings.method} several={several ? { picked: versions.map((one) => one.method), most: studio.limits.side_by_side, onTick: form.tick } : undefined} onChange={(next) => setSettings(withMethod(settings, next))} />
-        {several && <Note>{tooFew ? "Choose one or two more." : `Same model, examples, settings and seed: only the method changes.${versions.length < studio.limits.side_by_side ? " You can add one more." : ""}`}</Note>}
-        {lost.length > 0 && <Note>{lost.join(" ")}</Note>}
+        {project.stays_here ? <Note>These examples come from your traces: they stay on this Mac, so it trains here and Claude writes no new ones.</Note> : null}
+        <Groups>
+          <Group title="Method" changed={several || settings.method !== studio.starting_settings.method} value={several ? versions.map((one) => methodName(studio, one.method)).join(", ") : `${methodName(studio, settings.method)}${settings.method === studio.starting_settings.method ? ", the usual one" : ""}`}>
+            {!project.stays_here && paid && <Switch label="Versions at the same time" value={several ? "several" : "one"} onChange={(value) => { if ((value === "several") !== several) form.compare(value === "several"); }} options={[{ value: "one", label: "One version" }, { value: "several", label: "Side by side" }]} />}
+            <MethodTable methods={studio.methods} usual={studio.starting_settings.method} estimates={form.here} paid={paid} tried={known} value={settings.method} several={several ? { picked: versions.map((one) => one.method), most: studio.limits.side_by_side, onTick: form.tick } : undefined} onChange={(next) => setSettings(withMethod(settings, next))} />
+            {several && <Note>{tooFew ? "Choose one or two more." : `Same model, examples, settings and seed: only the method changes.${versions.length < studio.limits.side_by_side ? " You can add one more." : ""}`}</Note>}
+            {lost.length > 0 && <Note>{lost.join(" ")}</Note>}
+          </Group>
+          <MadeOf form={form} />
+          <PromptsFirst project={project} model={chosen} row paid={paid} />
+          <JudgeNotice project={project} row />
+        </Groups>
       </Section>
       <RunSettings form={form} />
     </Page>
@@ -145,6 +157,7 @@ function Form() {
   const { studio, project, error } = useStudio();
   const answer = useSearchParams().get("advice");
   if (!studio || !project) return <Page title="Training">{error ? <Notice tone="error">{error}</Notice> : <Loading />}</Page>;
+  if (project.starters > 0 && !project.writable && project.approved[studio.writer] + project.waiting[studio.writer] === 0) return <Page title="Training"><FirstExamples project={project} /></Page>;
   const key = `${project.id} ${answer ?? ""}`;
   return answer ? <FilledIn key={key} studio={studio} project={project} answer={answer} /> : <NewRun key={key} studio={studio} project={project} />;
 }

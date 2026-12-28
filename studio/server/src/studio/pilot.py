@@ -28,6 +28,12 @@ Every score you receive is a percentage. Write it as one, rounded: 73%, never 0.
 Never write the name of a field.
 The bar is the best baseline on the main test, not the original alone. Say plainly whether the trained model
 beats it, loses to it, or is too close to call.
+`whole_games`, when it is there, takes the place of that bar: start with what it says. The tests then count
+one right answer, a detail that decides nothing. When the games are too close to tell, or not played, say
+so and name no winner.
+When `compared_so_far` is there, the best prompt is not known yet. Repeat its words, give no gap in points,
+and never call this version a success or a gain: most versions beat the plain prompt, and half do not beat the
+best one.
 The tests say where the version stands, and nothing else: they must not choose settings or examples, so you
 get no detail of them. What to change comes from the validation messages and the curve.
 Thinking is slow: name the comparison without thinking too, which is the fair one at a similar speed.
@@ -44,8 +50,9 @@ whole test.
 `surely_weak_types`. When that list is empty, say that these messages are too few to name a weak type, and ask
 for examples only for what the failed answers show.
 Fine-tuning teaches a form of answer more than new knowledge: say whether more examples can fix what is weak.
-`general_questions` tells whether the model lost other abilities. Its `verdict` decides that too: when the gap
-could be chance, never write that the score fell, rose, or that abilities were lost.
+`general_questions` tells whether the model scores lower outside its use case. Its `verdict` decides that too:
+when the gap could be chance, never write that the score fell or rose, nor that nothing was lost. A gap under
+`a_gap_under_this_many_points_can_go_unseen` can go unseen. Write "scores lower", never that it forgot.
 `other_benchmarks`, when it is there, says the same on public benchmarks. Mention a real loss.
 Each `verdict` was computed from the answers. Never write anything that contradicts one.
 Ask for `new_examples_at_most` new examples at most: it is what the person's limit still pays for.
@@ -118,7 +125,7 @@ class ClaudePilot:
 class StandInPilot:
     def propose(self, evidence, *, model, config_dir, max_usd, should_stop) -> PilotReply:
         current = TunableSettings.model_validate(evidence["settings"])
-        test = next(test for test in evidence["tests"] if test["is_main"])
+        test = next((test for test in evidence["tests"] if test["is_main"]), evidence["tests"][0])
         main = test["variants"][TRAINED_LABEL][evidence["main_metric"]]
         if main >= STAND_IN_STOPS_AT:
             changes, action, count = {}, "stop", 0

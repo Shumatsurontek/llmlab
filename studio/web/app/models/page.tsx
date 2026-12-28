@@ -13,6 +13,7 @@ import { type Curve, curveOf, loadMetrics } from "@/lib/curves";
 import { count, date, day, errorOf, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingOf, size, usd } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
+import { standing, standingName } from "@/lib/verdict";
 import type { Benchmark, Scoring, Setting, Settings, Version } from "@/lib/types";
 import { useLoaded } from "@/lib/use-loaded";
 
@@ -91,12 +92,11 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
   const rival = versions.find((entry) => String(entry.version) === beside && entry !== version);
   const lineOf = (entry: Version) => benchmark?.lines.find((line) => line.train_job === entry.train_job);
   const test = benchmark?.main_test ?? "";
-  const metric = benchmark?.main_metric ?? "";
   const testName = benchmark?.tests.find((entry) => entry.id === test)?.name ?? "";
   const { only } = useCase();
   const [all, setAll] = useState(false);
-  const scoreOf = (entry: Version) => lineOf(entry)?.tests[test]?.metrics[metric];
-  const useful = versions.filter((entry) => entry === version || entry.on_this_mac || entry.state === "scoring" || scoreOf(entry) !== undefined);
+  const scoreOf = (entry: Version) => benchmark && standing(benchmark, lineOf(entry))?.said;
+  const useful = versions.filter((entry) => entry === version || entry.on_this_mac || entry.state === "scoring" || Boolean(scoreOf(entry)));
   const fileless = versions.length - useful.length;
   const erase = async () => {
     setError("");
@@ -148,13 +148,13 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
           This file has no system prompt. In another app, the model can answer in words, even if you type the prompt there.
         </Notice>
       )}
-      <Table label="Models" pick tall top least={760} columns={[{ label: "Model" }, { label: testName || "Score", width: 120, end: true }, { label: "Step kept", width: 150, end: true }, { label: "Training time", width: 132, end: true }, { label: "File", width: 88, end: true }, { label: "Made", width: 88, end: true }]}>
+      <Table label="Models" pick tall top least={760} columns={[{ label: "Model" }, { label: benchmark ? standingName(benchmark) : "Score", width: 120, end: true }, { label: "Step kept", width: 150, end: true }, { label: "Training time", width: 132, end: true }, { label: "File", width: 88, end: true }, { label: "Made", width: 88, end: true }]}>
         {(all ? versions : useful).map((entry) => {
           const score = scoreOf(entry);
           return (
             <Row key={entry.version} selected={entry === version}>
               <PickCell strong={entry === version} note={`${METHOD_NAMES[entry.settings.method]}, ${plural(entry.data.train, "example")}`} onPick={() => { setChosen(entry.version); setBeside(""); }}><Thumb version={{ ...entry }} />{nameOf(entry)}</PickCell>
-              {score === undefined ? <Cell end tone="quiet">{WAITS[entry.state]}</Cell> : <Cell end num tip={testName} always>{percent(score)}</Cell>}
+              {!score ? <Cell end tone="quiet">{benchmark?.game && entry.state === "scored" ? "Not played" : WAITS[entry.state]}</Cell> : <Cell end num tip={benchmark ? standingName(benchmark) : undefined} always>{score}</Cell>}
               <Cell end num>{count(entry.kept_step)} of {count(entry.steps)}</Cell>
               <Cell end num>{time(entry.training_seconds)}</Cell>
               <Cell end num>{entry.on_this_mac ? size(entry.bytes ?? 0) : "Deleted"}</Cell>

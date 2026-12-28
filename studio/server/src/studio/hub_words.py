@@ -102,6 +102,8 @@ NEVER_ALONE = frozenset(
         "home",
         "messages",
         "names",
+        "question",
+        "questions",
         "requests",
         "sentences",
         "service",
@@ -182,7 +184,7 @@ SPOKEN = {
 @dataclass(frozen=True, kw_only=True)
 class Wanted:
     """`terms` go from the closest to what was typed to the widest. `language` is a two-letter code, or empty.
-    `apart` holds the words to try one by one when nothing else is found. `goal` is what a first verb asks
+    `apart` holds the words to try one by one when too little is found. `goal` is what a first verb asks
     for: names of datasets hold subjects, not verbs."""
 
     terms: tuple[str, ...]

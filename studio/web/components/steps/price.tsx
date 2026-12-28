@@ -3,15 +3,18 @@
 import { useEffect, useState } from "react";
 import { Answer, Button, Cell, Choice, Fold, Loading, Note, Notice, RadioCell, Refusal, Row, Section, Settings as SettingsGrid, Table } from "@/components/kit";
 import { StepPage } from "@/components/page";
+import { Worth } from "@/components/worth";
 import { SumsTable } from "@/components/side-by-side";
+import { cheapest } from "@/lib/cards";
 import { addressOf, withMethod } from "@/lib/run-form";
 import { inSmallWords } from "@/lib/side";
 import type { StepProps } from "@/components/steps";
-import { ENDING, LEARNING, patienceSaid, Pickers, RENTED, UntriedOnModal, WaitForACard } from "@/components/method";
+import { ENDING, LEARNING, patienceSaid, Pickers, RENTED, WaitForACard } from "@/components/method";
 import { get, messageOf, post } from "@/lib/api";
-import { count, ended, limitUsd, lower, memory, minutes, moneyOf, SETTING_LABELS, settingOf, usd } from "@/lib/format";
+import { count, ended, endedEarly, lasts, limitUsd, lower, memory, minutes, moneyOf, planned, priceTitle, SETTING_LABELS, settingOf, spanOf, plural, untriedSaid, usd } from "@/lib/format";
 import { useStudio } from "@/lib/studio-context";
 import { useNarrow } from "@/lib/use-narrow";
+import { usePrompts } from "@/lib/use-prompts";
 import type { Job, OneOf, Place, Plan, PlanTogether, Proposal, Setting, Settings } from "@/lib/types";
 
 const JOBS: Record<Job["kind"], string> = { train: "Train", export: "Make the model file", score: "Score", benchmark: "More benchmarks" };
@@ -20,7 +23,8 @@ const REFUSED_RETRY_MS = 15_000;
 const WIDTH = 140;
 const NUMBERS = ["Expected", "At most"].map((label) => ({ label, width: WIDTH, end: true }));
 const price = (value: number) => (value > 0 ? usd(value) : "Free");
-const noteOf = (place: Place) => place.lacks_memory ? "not enough memory for this training" : [place.gpu === "mac" ? "plugged in, the fans will run" : place.settings.auto_card ? "taken automatically, your examples go to Modal" : "your examples go to Modal", place.measured ? "" : "time is a guess"].filter(Boolean).join(", ");
+const cardOf = (place: Place) => place.name.replace("Modal, ", "");
+const noteOf = (place: Place, tried: boolean) => place.lacks_memory ? "not enough memory for this training" : [place.gpu === "mac" ? "plugged in, the fans will run" : place.settings.auto_card ? "taken automatically, your examples go to Modal" : "your examples go to Modal", place.measured ? "" : tried ? "time is a guess" : "not tried here yet, time is a guess"].filter(Boolean).join(", ");
 
 export function Changes({ proposal, gain }: { proposal: Proposal; gain?: string }) {
   const phone = useNarrow();
@@ -38,25 +42,28 @@ export function Changes({ proposal, gain }: { proposal: Proposal; gain?: string 
   );
 }
 
+const WITHOUT_WAITING = " without waiting";
 const SHARED: (keyof Settings)[] = ["epochs", "lora_rank", "batch_size", "noise", "seed", "keep", ...ENDING, ...RENTED];
 /** One price for several versions. The time counts the longest training, the money counts them all. */
-function Together({ plan, versions, examples, home, error, busy, off, onChange, onTakeOut, onStart }: {
-  plan: PlanTogether; versions: OneOf[]; examples: number; home: string; error: string; busy: boolean; off: boolean; onChange: (settings: Settings) => void; onTakeOut: (method: string) => void; onStart: () => void;
+function Together({ plan, versions, examples, home, error, busy, off, worth, rushed, onChange, onTakeOut, onStart }: {
+  plan: PlanTogether; versions: OneOf[]; examples: number; home: string; error: string; busy: boolean; off: boolean; worth: React.ReactNode; rushed: boolean; onChange: (settings: Settings) => void; onTakeOut: (method: string) => void; onStart: () => void;
 }) {
   const { studio } = useStudio();
   const { settings } = plan;
   const method = studio?.methods.find((entry) => entry.id === settings.method);
   const most = usd(plan.worst_usd);
+  const after = spanOf({ expected_seconds: plan.after_seconds, slowest_seconds: plan.slowest_after_seconds });
   return (
-    <StepPage actions={<Button kind="main" disabled={busy || off || !plan.allowed} onClick={onStart}>Spend up to {most}</Button>}>
+    <StepPage actions={<Button kind={rushed ? undefined : "main"} disabled={busy || off || !plan.allowed} onClick={onStart}>Spend up to {most}{rushed && WITHOUT_WAITING}</Button>}>
       <Answer title={`Ready to train ${inSmallWords(versions.length)} versions on ${count(examples)} examples`}>
-        Together they take about {minutes(plan.train_seconds)}, then {minutes(plan.after_seconds)} of scoring on this Mac. Each one stops by itself before its own limit, so before {most} in all. You have spent {usd(plan.spent_usd)} of {limitUsd(plan.budget_usd)}{home}.
+        Together they take about {minutes(plan.train_seconds)}, then {lasts(after)} of scoring on this Mac. Each one stops by itself before its own limit, so before {most} in all. You have spent {usd(plan.spent_usd)} of {limitUsd(plan.budget_usd)}{home}.
       </Answer>
       {plan.no_longer_usd !== undefined && <Notice tone="waits">The highest price of all went from {usd(plan.no_longer_usd)} to {most} after you approved it. Nothing was started or spent. Approve it again to go on.</Notice>}
       {error && <Refusal>{error}</Refusal>}
       {!plan.allowed && <Refusal calm={plan.refusal === studio?.training_off}>{plan.refusal}</Refusal>}
+      {worth}
       <Section title="">
-        <SumsTable rows={plan.versions.map((one, index) => ({ key: one.settings.method, version: plan.first_version + index, method: one.settings.method, seconds: one.train_seconds, expected: one.expected_usd, most: one.worst_usd }))} machine={studio?.gpus.find((card) => card.id === settings.gpu)?.name ?? "Modal"} home={plan.after_seconds} onTakeOut={busy ? () => undefined : onTakeOut} />
+        <SumsTable rows={plan.versions.map((one, index) => ({ key: one.settings.method, version: plan.first_version + index, method: one.settings.method, seconds: one.train_seconds, expected: one.expected_usd, most: one.worst_usd }))} machine={studio?.gpus.find((card) => card.id === settings.gpu)?.name ?? "Modal"} home={after} onTakeOut={busy ? () => undefined : onTakeOut} />
         <Note>The trainings run at the same time, so the total time counts only the longest. If one fails, the others go on.</Note>
       </Section>
       {studio && <WaitForACard minutes={studio.limits.card_minutes} budget={studio.prices.budget_page} />}
@@ -78,6 +85,9 @@ export function PriceStep({ step, run, follow }: StepProps) {
   const { id, trainer, steps, config, group } = run.pipeline!;
   const { studio, off } = useStudio();
   const [versions, setVersions] = useState<OneOf[]>(config.side_by_side ?? []);
+  const prompts = usePrompts(run.pipeline!.project, config.model);
+  const dataVersion = steps.find((entry) => entry.loop === step.loop && entry.name === "approve")?.outputs.version as number | undefined;
+  const worth = waiting && <Worth prompts={prompts} off={off} model={config.model} dataVersion={dataVersion} />;
 
   useEffect(() => {
     if (offered.jobs) setPlan(offered as Plan);
@@ -99,6 +109,7 @@ export function PriceStep({ step, run, follow }: StepProps) {
     setBusy(false);
   };
   const together = waiting && versions.length > 1 ? plan?.together : undefined;
+  const rushed = prompts.busy && !prompts.scored;
   const refused = waiting && plan !== null && !(together ?? plan).allowed;
   useEffect(() => {
     if (!refused) return;
@@ -127,46 +138,54 @@ export function PriceStep({ step, run, follow }: StepProps) {
       const left = versions.filter((one) => one.method !== method);
       void change({ ...together.settings, ...left[0] }, left);
     };
-    return <Together plan={together} versions={versions} examples={data?.train ?? 0} home={trainer === "fake" ? ", in simulated dollars" : ""} error={error} busy={busy} off={off} onChange={(next) => void change(next)} onTakeOut={takeOut} onStart={() => void start()} />;
+    return <Together plan={together} versions={versions} examples={data?.train ?? 0} home={trainer === "fake" ? ", in simulated dollars" : ""} error={error} busy={busy} off={off} worth={worth} rushed={rushed} onChange={(next) => void change(next)} onTakeOut={takeOut} onStart={() => void start()} />;
   }
   const { settings, proposal } = plan;
+  const fewer = plan.passes_that_fit ?? 0;
   const locked = !waiting;
+  const never = endedEarly(step.status);
+  const training = steps.find((entry) => entry.loop === step.loop && entry.name === "train")?.status ?? "todo";
   const compared = Boolean(group);
   const method = studio?.methods.find((entry) => entry.id === settings.method);
   const place = plan.places.find((entry) => entry.gpu === settings.gpu);
   const free = plan.worst_usd === 0;
-  const shown = plan.places.filter((entry) => entry.gpu === settings.gpu || (!compared && entry.measured || studio?.gpus.some((machine) => machine.id === entry.gpu && machine.tried)));
+  const tried = (gpu: string) => gpu === "mac" || plan.places.some((entry) => entry.gpu === gpu && entry.measured) || Boolean(studio?.gpus.some((machine) => machine.id === gpu && machine.tried));
+  const usual = plan.places.filter((entry) => entry.gpu === settings.gpu || (!compared && entry.measured || studio?.gpus.some((machine) => machine.id === entry.gpu && machine.tried)));
+  const untried = waiting && !compared && usual.every((entry) => entry.refusal) ? cheapest(plan.places.filter((entry) => !entry.refusal)) : undefined;
+  const shown = plan.places.filter((entry) => usual.includes(entry) || entry === untried);
   const money = moneyOf(plan, step.status, trainer === "fake");
   const from = plan.goes_on_from ?? 0;
   const reaches = plan.reaches_step ?? plan.total_steps;
   const cut = reaches < plan.total_steps ? ` Your time limit ends it at about step ${count(reaches)} of ${count(plan.total_steps)}.` : "";
-  const title = from > 0 && waiting ? `Ready to go on from step ${count(from)} of ${count(plan.total_steps)}` : proposal && waiting ? "Claude proposes the next version" : `${waiting ? "Ready to train" : "Trained"} on ${count(data?.train ?? 0)} examples${data?.validation ? `${waiting ? " and check on" : ", checked on"} ${count(data.validation)} others` : ""}`;
+  const title = from > 0 && waiting ? `Ready to go on from step ${count(from)} of ${count(plan.total_steps)}` : proposal && waiting ? "Claude proposes the next version" : priceTitle(step.status, training, data?.train ?? 0, data?.validation ?? 0);
   return (
-    <StepPage actions={waiting && <Button kind="main" disabled={busy || off || !plan.allowed} onClick={() => void start()}>{free ? "Start on this Mac, free" : `Spend up to ${usd(plan.worst_usd)}`}</Button>}>
-      <Answer title={title}>{proposal ? `${proposal.reason} Expected gain: ${ended(proposal.expected_gain)}` : `${minutes(plan.expected_seconds)} in all, ${minutes(plan.train_seconds)} of them training.${cut} ${money}`}</Answer>
+    <StepPage actions={waiting && <Button kind={rushed ? undefined : "main"} disabled={busy || off || !plan.allowed} onClick={() => void start()}>{free ? "Start on this Mac, free" : `Spend up to ${usd(plan.worst_usd)}`}{rushed && WITHOUT_WAITING}</Button>}>
+      <Answer title={title}>{proposal ? `${proposal.reason} Expected gain: ${ended(proposal.expected_gain)}` : never ? `It would have taken ${planned(spanOf(plan))} in all, ${minutes(plan.train_seconds)} of them training.` : `${planned(spanOf(plan))} in all, ${minutes(plan.train_seconds)} of them training.${cut} ${money}`}</Answer>
       {waiting && plan.no_longer_usd !== undefined && <Notice tone="waits">The highest price went from {usd(plan.no_longer_usd)} to {usd(plan.worst_usd)} after you approved it. Nothing was started or spent. Approve it again to go on.</Notice>}
-      {proposal && <><Changes proposal={proposal} /><Note>{minutes(plan.expected_seconds)} in all.{cut} {money}</Note></>}
+      {proposal && <><Changes proposal={proposal} /><Note>{planned(spanOf(plan))} in all.{cut} {money}</Note></>}
+      {worth}
       <Table label="Where to train" look="prices" pick tall top columns={[{ label: "Train on" }, { label: "Training", width: WIDTH, end: true }, { label: "With scoring", width: WIDTH, end: true }, ...NUMBERS]}>
         {shown.map((place) => (
           <Row key={place.gpu} selected={place.gpu === settings.gpu}>
-            <RadioCell group="place" value={place.gpu} checked={place.gpu === settings.gpu} disabled={locked} note={noteOf(place)} onPick={() => void change(place.settings)}>{place.name}</RadioCell>
-            <Cell end num>{minutes(place.train_seconds)}</Cell><Cell end num>{minutes(place.expected_seconds)}</Cell><Cell end num>{price(place.expected_usd)}</Cell><Cell end num>{price(place.worst_usd)}</Cell>
+            <RadioCell group="place" value={place.gpu} checked={place.gpu === settings.gpu} disabled={locked} note={noteOf(place, tried(place.gpu))} onPick={() => void change(place.settings)}>{place.name}</RadioCell>
+            <Cell end num>{minutes(place.train_seconds)}</Cell><Cell end num>{planned(spanOf(place))}</Cell><Cell end num>{price(place.expected_usd)}</Cell><Cell end num>{price(place.worst_usd)}</Cell>
           </Row>
         ))}
       </Table>
       {waiting && settings.gpu !== "mac" && studio && <WaitForACard minutes={studio.limits.card_minutes} budget={studio.prices.budget_page} />}
-      {waiting && settings.gpu !== "mac" && (settings.patience > 0 || from > 0) && <UntriedOnModal />}
       {error && <Refusal>{error}</Refusal>}
       {!plan.allowed && waiting && <Refusal calm={plan.refusal === studio?.training_off}>{plan.refusal}</Refusal>}
-      <Section title={waiting ? "What will run" : "What was approved"}>
+      {untried && <Note reading>{untriedSaid(cardOf(untried), { ...untried, expected_seconds: untried.train_seconds })}</Note>}
+      {!plan.allowed && waiting && (fewer > 0 || untried) && <div className="buttons">{fewer > 0 && <Button disabled={busy} onClick={() => void change({ ...settings, epochs: fewer })}>Use {plural(fewer, "pass", "passes")}</Button>}{untried && <Button disabled={busy} onClick={() => void change(untried.settings)}>Train on the {cardOf(untried)}</Button>}</div>}
+      <Section title={waiting ? "What will run" : never ? "What would have run" : "What was approved"}>
         <Table label="Jobs" look="prices" columns={[{ label: "Job" }, { label: "Machine", width: WIDTH }, { label: "Expected time", width: WIDTH, end: true }, ...NUMBERS]}>
           {plan.jobs.map((job) => (
             <Row key={job.kind}>
               <Cell>{job.kind === "benchmark" ? config.benchmarks.map((one, index) => (index ? lower : String)(studio?.benchmark_names[one] ?? one)).join(", ") || JOBS.benchmark : JOBS[job.kind]}</Cell><Cell tone="quiet">{plan.places.find((place) => place.gpu === job.gpu)?.name}</Cell>
-              <Cell end num>{minutes(job.expected_seconds)}</Cell><Cell end num>{price(job.expected_usd)}</Cell><Cell end num>{price(job.worst_usd)}</Cell>
+              <Cell end num>{planned(spanOf(job))}</Cell><Cell end num>{price(job.expected_usd)}</Cell><Cell end num>{price(job.worst_usd)}</Cell>
             </Row>
           ))}
-          <Row total><Cell>Total</Cell><Cell /><Cell end num>{minutes(plan.expected_seconds)}</Cell><Cell end num>{price(plan.expected_usd)}</Cell><Cell end num>{price(plan.worst_usd)}</Cell></Row>
+          <Row total><Cell>Total</Cell><Cell /><Cell end num>{planned(spanOf(plan))}</Cell><Cell end num>{price(plan.expected_usd)}</Cell><Cell end num>{price(plan.worst_usd)}</Cell></Row>
         </Table>
       </Section>
       {studio && method && (
@@ -180,7 +199,7 @@ export function PriceStep({ step, run, follow }: StepProps) {
           {place?.memory_gb !== undefined && <Note>It uses {memory(place.memory_gb, place.memory_measured)} of memory{place.gpu === "mac" ? " on this Mac" : ""}.</Note>}
         </Fold>
       )}
-      {!config.score_tests && <Note>This version is scored on the messages kept aside only. You can show it the tests later, from Benchmark, Versions.</Note>}
+      {!config.score_tests && !never && <Note>This version is scored on the messages kept aside only. You can show it the tests later, from Benchmark, Versions.</Note>}
     </StepPage>
   );
 }

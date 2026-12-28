@@ -7,10 +7,11 @@ import shutil
 import sqlite3
 import threading
 from pathlib import Path
+from statistics import fmean
 
-from studio import catalogue, chat, examples, measure, model_file, pilot
+from studio import best_prompt, catalogue, chat, examples, measure, model_file, other_prompts, pilot
 from studio.asked import before
-from studio.benchmarks import results
+from studio.benchmarks import offered, results
 from studio.config import Paths
 from studio.db import dumps
 from studio.errors import Refused, StudioError
@@ -138,6 +139,7 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
                 "aside": None if checked is None else _on_aside(checked, project),
                 "outside": taken,
                 "lost": results.lost(taken),
+                "games": results.whole_games(project, row["number"], taken),
                 **_file(exported),
                 "weights_here": any(
                     (paths.run_dir(row["pipeline_id"], row["loop"]) / "adapter").glob("*.safetensors")
@@ -158,6 +160,7 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
 
 
 WEAK_TOPICS = 2
+CHANGED = "The comparison has changed: the best prompt was chosen again, on messages kept aside."
 
 
 def _weak_topics(answers: list[dict], project: Project) -> list[str]:
@@ -233,9 +236,11 @@ def versions(
     """Trained versions measured on one set of messages, with the gap between any two of them.
 
     `on` is a test, or the messages kept aside from training. The two are never shown together, and the
-    messages kept aside only compare versions made from the same set of examples.
+    messages kept aside only compare versions made from the same set of examples. `on` can also be the whole
+    games of a use case made from games.
     """
     entries, sets = models(connection, paths, project), []
+    game = offered.game_of(project.suggested_benchmarks)
     if on == ASIDE:
         entries = [entry for entry in entries if entry["aside"] is not None]
         sets = sorted({entry["data"]["version"] for entry in entries}, reverse=True)
@@ -244,6 +249,18 @@ def versions(
         answers = {entry["train_job"]: _aside_answers(connection, entry) for entry in entries}
         found = {entry["train_job"]: entry["aside"] for entry in entries}
         about = {"name": "Messages kept aside", "questions": len(next(iter(answers.values()), []))}
+    elif game is not None and on == game.id:
+        chosen, answers, found = None, {}, {}
+        for entry in entries:
+            key = results.keys(paths, entry, game)[measure.TRAINED]
+            measured = measure.find(connection, key)
+            if measured is not None:
+                answers[entry["train_job"]] = measured["answers"]
+                won = sum(row["share"] for row in measured["answers"])
+                low, high = measure.interval(won, len(measured["answers"]))
+                share = won / len(measured["answers"])
+                found[entry["train_job"]] = {"score": share, "low": low, "high": high, "key": key}
+        about = {"name": game.name, "questions": offered.GAMES}
     else:
         test = next((test for test in project.tests if test.id == on), None)
         if test is None:
@@ -260,7 +277,7 @@ def versions(
             )
             measured = measure.find(connection, key)
             if measured is not None:
-                row = _row(measured, len(test.rows), project.main_metric)
+                row = _row(measured, len(test.rows), project)
                 answers[entry["train_job"]] = measured["answers"]
                 found[entry["train_job"]] = {
                     "score": row["metrics"][project.main_metric],
@@ -290,6 +307,16 @@ def versions(
             if entry["train_job"] in found
         ],
     }
+
+
+def games_between(connection: sqlite3.Connection, paths: Paths, project: Project, pair: list[dict]) -> dict:
+    """The gap between two versions, game by game. Nothing when one of them hasn't played."""
+    game = offered.game_of(project.suggested_benchmarks)
+    assert game is not None, f"{project.id} isn't made from games"
+    both = [measure.find(connection, results.keys(paths, one, game)[measure.TRAINED]) for one in pair]
+    if None in both:
+        return {}
+    return measure.versus(*(one["answers"] for one in both))
 
 
 def _idle_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> Path:
@@ -340,8 +367,8 @@ def delete_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str,
     return {"freed_bytes": size}
 
 
-def _row(entry: dict, total: int, main: str) -> dict:
-    low, high = measure.interval(entry["metrics"][main] * total, total)
+def _row(entry: dict, total: int, project: Project) -> dict:
+    low, high = measure.interval(entry["metrics"][project.main_metric] * total, total)
     return {
         "key": entry["key"],
         "metrics": entry["metrics"],
@@ -351,6 +378,11 @@ def _row(entry: dict, total: int, main: str) -> dict:
         "judge": entry["judge"],
         "measured_at": entry["created_at"],
         "wrong": sum(answer["share"] == 0 for answer in entry["answers"]),
+        "cut": measure.cut(entry["answers"], project.answer["max_tokens"]),
+        "stopped": measure.stopped(entry["answers"]),
+        "filled": measure.filled(project, entry["variant"], entry["answers"]),
+        "thoughts_cut": measure.thoughts_cut(entry["answers"]),
+        "length": round(fmean(len(answer["answer"]) for answer in entry["answers"])),
     }
 
 
@@ -431,12 +463,73 @@ def _lost_with(lines: list[dict]) -> dict[str, str]:
     }
 
 
+def game_of(project: Project) -> dict | None:
+    """The whole games that compare the versions, when one right answer says little about the result."""
+    game = offered.game_of(project.suggested_benchmarks)
+    return None if game is None else {"id": game.id, "name": game.name, "games": offered.GAMES}
+
+
+def _general(paths: Paths, lines: list[dict]) -> dict:
+    """The general questions of every line, all asked the same way: four times as soon as one version was, or
+    else once. A line measured the other way has no score here, and says why."""
+    today, total = offered.rule(offered.GENERAL), len(measure.general_rows(paths.projects))
+    asked = [line.pop("asked") for line in lines]
+    new = any(
+        found.get(today) is not None
+        for line, found in zip(lines, asked, strict=True)
+        if line["kind"] == measure.TRAINED
+    )
+    used = today if new else offered.ONCE
+    for line, found in zip(lines, asked, strict=True):
+        entry = found.get(used)
+        share = None if entry is None else measure.general_share(entry)
+        line["general"] = share
+        line["general_range"] = None if share is None else measure.interval(share * total, total)
+        line["general_old"] = entry is None and found.get(offered.ONCE) is not None
+    reach = [
+        one["gap"]["detectable"]
+        for line in lines
+        for one in line.get("outside", [])
+        if not one["gap"]["certain"]
+    ]
+    return {"questions": total, "once": not new, "unseen": measure.unseen(max(reach)) if reach else ""}
+
+
+def _comparison_of(connection: sqlite3.Connection, project: Project, line: dict) -> tuple[dict | None, dict]:
+    """How the best prompt was chosen when this version was compared, so that a page and its run agree. Then,
+    for each test, what the comparison said before that choice, when it has changed."""
+    row = connection.execute(
+        """SELECT outputs FROM steps WHERE pipeline_id = ? AND loop = ? AND name = 'compare'
+           AND status = 'done'""",
+        (line["pipeline_id"], line["loop"]),
+    ).fetchone()
+    if row is None:
+        return best_prompt.chosen(connection, project, line["model"]), {}
+    told = json.loads(row["outputs"])
+    return measure.how_chosen(told["tests"][0]), {
+        test["id"]: f"{CHANGED} Before: {measure.lower(said)}."
+        for then, test in _chosen_again(told)
+        for said in [measure.verdict(then["versus"]["gain"], certain=then["versus"]["certain"])]
+    }
+
+
+def _chosen_again(compared: dict) -> list[tuple[dict, dict]]:
+    """The tests whose best prompt was first chosen on the test itself, then on messages kept aside."""
+    pairs = zip(compared.get("before", compared)["tests"], compared["tests"], strict=True)
+    return [
+        (then, test)
+        for then, test in pairs
+        if (was := measure.how_chosen(then))
+        and (now := measure.how_chosen(test))
+        and was["on"] == measure.ON_TEST != now["on"]
+    ]
+
+
 def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) -> dict:
     """One line per way to use each original model and per trained version, on every test."""
     trained = {entry["train_job"]: entry for entry in models(connection, paths, project)}
     flattered = _flattered(connection, project, list(trained.values()))
     used = list(dict.fromkeys(entry["model"] for entry in trained.values()))
-    general_total = len(measure.general_rows(paths.projects))
     hidden = undecided(connection)
     lines = []
     for model in used:
@@ -476,6 +569,7 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
             "aside": entry["aside"],
             "outside": entry["outside"],
             "lost": entry["lost"],
+            "games": entry["games"],
             "flattered": flattered.get(job, ""),
         }
         for job, entry in trained.items()
@@ -483,11 +577,13 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
     reference = {"kind": measure.REFERENCE, "label": measure.REFERENCE_LABEL}
     lines.append({**reference, "model": "", "bytes": None, "train_job": ""})
     for line in lines:
-        line["tests"], line["verdicts"] = {}, {}
+        line["tests"], line["verdicts"], line["so_far"], line["changed"] = {}, {}, {}, {}
+        if line["kind"] == measure.TRAINED:
+            chosen, changed = _comparison_of(connection, project, line)
         for test in project.tests:
             entry = measure.find(connection, _line_key(project, line, test))
             if entry is not None:
-                line["tests"][test.id] = _row(entry, len(test.rows), project.main_metric)
+                line["tests"][test.id] = _row(entry, len(test.rows), project)
                 if line["kind"] == measure.TRAINED:
                     others = {
                         name: measure.find(
@@ -496,17 +592,32 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
                         )
                         for name in measure.baselines(project, line["model"])
                     }
-                    if all(others.values()):
-                        found = {**others, measure.TRAINED: entry}
-                        line["verdicts"][test.id] = measure.against_original(project, found)
+                    if others[measure.PLAIN] is None:
+                        continue
+                    found = {name: one for name, one in others.items() if one} | {measure.TRAINED: entry}
+                    names = (*others, measure.TRAINED)
+                    told = measure.against_prompts(project, found, names, chosen)
+                    if measure.compared_with_best(told):
+                        best = found[told["best"]]["metrics"][project.main_metric]
+                        least = results.least_to_show(best, len(test.rows))
+                        line["verdicts"][test.id] = {
+                            **told,
+                            "least_to_show": least,
+                            "less_right": results.less_right(
+                                project, test, line["label"], entry, others.get(results.ORIGINAL)
+                            ),
+                        }
+                        line["changed"] |= {name: said for name, said in changed.items() if name == test.id}
+                    else:
+                        line["so_far"][test.id] = told["so_far"]["said"]
         alone = line["kind"] in ("original", measure.TRAINED) and line.get("pipeline_id") not in hidden
         checked = {"model": line["model"], "train_job": line["train_job"]}
-        general = measure.find(connection, measure.general_key(paths.projects, **checked)) if alone else None
-        share = None if general is None else general["metrics"]["general"]
-        line["general"] = share
-        line["general_range"] = (
-            None if share is None else measure.interval(share * general_total, general_total)
-        )
+        line["asked"] = {
+            by: measure.find(connection, measure.general_key(paths.projects, **checked, asked_by=by))
+            for by in (offered.ONCE, offered.rule(offered.GENERAL))
+            if alone
+        }
+    general = _general(paths, lines)
     judges = [found["judge"] for line in lines for found in line["tests"].values()]
     for line in lines:
         line["general_gap"] = next(
@@ -514,8 +625,18 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
         )
     return {
         "lost_with": _lost_with(lines),
+        "others": {
+            model: other_prompts.view(connection, project, model)
+            for model in used
+            if any(
+                line["model"] == model and line["kind"] == measure.TRAINED and line["tests"] for line in lines
+            )
+        },
         "main_metric": project.main_metric,
         "main_test": project.main_test,
+        "answer_tokens": project.answer["max_tokens"],
+        "left_out": next(filter(None, (measure.left_out(project, model) for model in used)), ""),
+        "game": game_of(project),
         "models": [{"id": known.id, "name": known.name} for known in catalogue.MODELS],
         "metrics": project.metric_labels,
         "columns": project.metric_columns,
@@ -538,8 +659,8 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
         "general": {
             "name": measure.GENERAL_NAME,
             "note": measure.GENERAL_NOTE,
-            "questions": general_total,
             "guessing": measure.GENERAL_GUESSING,
+            **general,
         },
         "lines": [line for line in lines if line["tests"] or line["kind"] == measure.TRAINED],
     }
@@ -589,6 +710,7 @@ def _gaps(compared: dict) -> list[pilot.Gap]:
                 f"{measure.verdict(test['versus']['gain'], certain=test['versus']['certain'])}.",
             )
             for test in tests
+            if measure.compared_with_best(test) and test["id"] not in compared.get("first_answer", [])
         ),
         pilot.Gap(
             named=("general", "other abilities"),
@@ -596,6 +718,19 @@ def _gaps(compared: dict) -> list[pilot.Gap]:
             fact=f"General questions, {general['original']:.0%} then {general['trained']:.0%}. "
             f"{measure.verdict(versus['gain'], certain=versus['certain'])}.",
         ),
+    ]
+
+
+def _games_gap(project: Project, taken: list[dict]) -> list[pilot.Gap]:
+    """The whole games, which a diagnosis speaks about first when they compare the versions."""
+    game = offered.game_of(project.suggested_benchmarks)
+    found = next((one for one in taken if game is not None and one["id"] == game.id), None)
+    if found is None:
+        return []
+    gap = found["gap"]
+    said = measure.verdict(gap["gain"], certain=gap["certain"])
+    return [
+        pilot.Gap(named=("game",), certain=gap["certain"], fact=f"Whole games, against the original. {said}.")
     ]
 
 
@@ -610,20 +745,40 @@ def corrections(
     pipeline = connection.execute("SELECT config FROM pipelines WHERE id = ?", (pipeline_id,)).fetchone()
     model, compared, found = json.loads(pipeline["config"])["model"], steps["compare"], []
     said = steps["propose"].get("diagnosis")
-    gaps = _gaps({**compared, **compared.get("before", {})})
+    version = {"pipeline_id": pipeline_id, "loop": loop, "train_job": steps["train"]["job"], "model": model}
+    gaps = [
+        *_games_gap(project, results.outside(connection, paths, project, version)),
+        *_gaps({**compared, **compared.get("before", {})}),
+    ]
+    start = gaps[0] if {"game", "main test"} & set(gaps[0].named) else None
     if said:
         found += [
             f"Claude's text says something else than the measures. {fact}"
-            for fact in pilot.overclaims(said, gaps, start=gaps[0])
+            for fact in pilot.overclaims(said, gaps, start=start)
         ]
+    for test in compared["tests"]:
+        if test["id"] in compared.get("first_answer", []) and measure.compared_with_best(test):
+            gap = test["versus"]
+            found.append(
+                f"This was written before the best prompt was known. On the {measure.lower(test['name'])}, "
+                f"against the best prompt: {measure.verdict(gap['gain'], certain=gap['certain'])}."
+            )
+    for _, test in _chosen_again(compared):
+        best = next(row["label"] for row in test["rows"] if row["name"] == test["best"])
+        found.append(
+            f"When this was written, the best prompt was chosen on the {measure.lower(test['name'])} itself. "
+            f"Chosen on {test['messages']} messages kept aside, it is “{best}”: "
+            f"{measure.verdict(test['versus']['gain'], certain=test['versus']['certain'])}."
+        )
     told = compared["general"]
+    by = told.get("asked_by", offered.ONCE)
     today = [
-        measure.find(connection, measure.general_key(paths.projects, model=model, train_job=job))
+        measure.find(connection, measure.general_key(paths.projects, model=model, train_job=job, asked_by=by))
         for job in ("", steps["train"]["job"])
     ]
     if all(today):
         before = [told["original"], told["trained"]]
-        after = [entry["metrics"]["general"] for entry in today]
+        after = [measure.general_share(entry) for entry in today]
         if before != after:
             found.append(
                 f"The general questions were unfair to the original model, and corrected since. They said "
@@ -645,11 +800,14 @@ def corrections(
     if scores[0] != scores[1]:
         why = "Your rules changed since" if project.ruled else "Numbers are now compared exactly"
         found.append(
-            f"{why}. The score on the {test['name'].lower()} was {scores[0]:.1%} and is now {scores[1]:.1%}."
+            f"{why}. The score on the {measure.lower(test['name'])} was {scores[0]:.1%} "
+            f"and is now {scores[1]:.1%}."
         )
     if "tests_cut" in steps["score"]:
         found += _thought_again(told, compared, main)
     keys = {row["name"]: row["key"] for row in now["rows"]}
+    if not measure.compared_with_best(test) or not measure.compared_with_best(now):
+        return found
     rivals = {test["best"]: ("versus", "the best prompt")}
     if test["fast"] != test["best"]:
         rivals[test["fast"]] = ("versus_fast", "the best prompt without thinking")
@@ -676,13 +834,14 @@ def _thought_again(told: dict, compared: dict, main: str) -> list[str]:
     found = []
     for first, last in zip(told["tests"], compared["tests"], strict=True):
         cut, whole = (_score_of(test, "thinking", main) for test in (first, last))
-        if cut is None or whole is None or cut == whole:
+        if cut is None or whole is None or cut == whole or not measure.compared_with_best(last):
             continue
         best = next(row["label"] for row in last["rows"] if row["name"] == last["best"])
         verdict = measure.verdict(last["versus"]["gain"], certain=last["versus"]["certain"])
         found.append(
-            f"On the {first['name'].lower()}, the prompt with thinking was unfairly cut, and was measured "
-            f"again: {cut:.0%} before, {whole:.0%} now. The best prompt is “{best}”. {verdict}."
+            f"On the {measure.lower(first['name'])}, the prompt with thinking was unfairly cut, "
+            f"and was measured again: {cut:.0%} before, {whole:.0%} now. "
+            f"The best prompt is “{best}”. {verdict}."
         )
     return found
 
@@ -728,7 +887,8 @@ def data(connection: sqlite3.Connection, project: Project) -> dict:
                 "name": test.name,
                 "note": test.note,
                 "caution": test.caution,
-                "main": test.id == project.main_test,
+                "main": test.id == project.main_test
+                and offered.game_of(project.suggested_benchmarks) is None,
                 "rows": [
                     {
                         "prompt": row["prompt"],

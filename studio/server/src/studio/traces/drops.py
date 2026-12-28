@@ -15,6 +15,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from studio_gpu.train import WHOLE_TOKENS
+
 from studio import catalogue, measure
 from studio.checks import normalise
 from studio.config import Paths
@@ -22,17 +24,17 @@ from studio.db import dumps, now, transaction
 from studio.errors import Refused, StudioError
 from studio.limits import (
     LEAST_TEST,
-    LONG_TOKENS,
     MAX_CONVERSATIONS,
     MAX_MASKED_WORDS,
     MAX_TRACE_DROPS,
     MAX_TRACE_FILES,
 )
+from studio.projects import list_projects
 from studio.traces import columns, lengths, names, naming, privacy, share, terms
 from studio.traces.conversation import Conversation
 from studio.traces.formats import read_file
 
-REAL, MASKED = "conversations.jsonl", "masked.jsonl"
+REAL, MASKED, DATASET = "conversations.jsonl", "masked.jsonl", "dataset.jsonl"
 SYSTEM_TOKENS_GUESSED = 40
 MIN_WORD_CHARS = 2
 NAME_COMES_BACK, ITS_SHARE = 5, 50
@@ -100,6 +102,7 @@ def masked(
         "source": hidden.source,
         "problem": hidden.problem,
         "part": hidden.part,
+        "about": hidden.about,
         "counts": dict(counts),
         "same": "\n".join(said),
         "messages": [
@@ -240,6 +243,7 @@ def add_dataset(
         folder.mkdir(mode=0o700, parents=True)
         write_rows(folder / REAL, [row.as_dict() for row in rows])
         write_rows(folder / MASKED, hidden)
+        write_rows(folder / DATASET, [{"id": origin["id"]}])
         kept = {
             **file,
             "conversations": len(rows),
@@ -333,10 +337,18 @@ def names_that_come_back(found: list[dict], shown: set[str]) -> dict | None:
     }
 
 
-def _usual_test(usable: list[dict]) -> int:
+def usual_test(longest: int) -> int:
     """More questions show smaller gaps. Long answers would take too long to write on this Mac."""
-    longest = max((record["messages"][-1]["tokens"] for record in usable), default=0)
     return TEST_SIZES[-1] if longest <= SHORT_ANSWER_TOKENS else USUAL_CHOICES["test"]
+
+
+def test_sizes(most: int) -> list[int]:
+    return [size for size in (LEAST_TEST, 50, *TEST_SIZES) if size <= max(LEAST_TEST, most)]
+
+
+def most_test(usable: int) -> int:
+    """The test takes a third of the rows at most, unless the authors kept one."""
+    return usable // 3
 
 
 def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
@@ -348,7 +360,7 @@ def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
     dates = [record["at"] for record in found if record["at"]]
     written = Counter(record["written_by"] for record in usable if record["written_by"])
     published = sum(record.get("part") == share.TEST for record in usable)
-    most_test = published or len(usable) // 3
+    longest = max((record["messages"][-1]["tokens"] for record in usable), default=0)
     return {
         **held,
         "conversations": len(found),
@@ -376,10 +388,10 @@ def report(connection: sqlite3.Connection, paths: Paths, drop_id: str) -> dict:
         "rated": dict(Counter(record["rated"] or "unrated" for record in usable)),
         "written_by": dict(written.most_common()),
         "terms": terms.of(written),
-        "most_tokens": LONG_TOKENS - 1,
+        "most_tokens": WHOLE_TOKENS - 1,
         "tokens_exact": lengths.exact(catalogue.DEFAULT_MODEL),
-        "test_sizes": [size for size in (LEAST_TEST, 50, *TEST_SIZES) if size <= max(LEAST_TEST, most_test)],
-        "usual": {**USUAL_CHOICES, "test": _usual_test(usable) if held["origin"] else USUAL_CHOICES["test"]},
+        "test_sizes": test_sizes(published or most_test(len(usable))),
+        "usual": {**USUAL_CHOICES, "test": usual_test(longest) if held["origin"] else USUAL_CHOICES["test"]},
         "published_test": published,
     }
 
@@ -442,6 +454,17 @@ def _general_questions(paths: Paths) -> tuple[str, ...]:
     )
 
 
+def _other_tests(paths: Paths, drop_id: str) -> tuple[str, ...]:
+    """The tests of the use cases already made from this dataset. Its parts often share messages, and what one
+    use case is tested on would say too much about another that learned it."""
+    file = paths.traces / drop_id / DATASET
+    if not file.is_file():
+        return ()
+    name = rows_of(file)[0]["id"]
+    same = [one for one in list_projects(paths.own_projects) if one.source.get("id") == name]
+    return tuple(prompt for one in same for prompt in one.test_prompts())
+
+
 def shares(
     paths: Paths,
     drop_id: str,
@@ -459,7 +482,7 @@ def shares(
         test=test,
         system_tokens=system_tokens(system),
         learnt=learnt,
-        kept_out=_general_questions(paths),
+        kept_out=(*_general_questions(paths), *_other_tests(paths, drop_id)),
     )
 
 

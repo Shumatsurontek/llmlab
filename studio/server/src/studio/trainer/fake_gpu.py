@@ -16,7 +16,10 @@ from studio_gpu.report import claim
 from studio_gpu.train import ALL_STEPS, ENDING_SECONDS, NO_PROGRESS, OUT_OF_TIME
 
 from studio import model_file
+from studio.games.rules import MOST_INVALID_IN_A_ROW
+from studio.swarms import group
 from studio.trainer import fake_activations
+from studio.trainer.local import asked_in
 from studio.trainer.swarm_job import converse
 
 BOOT_SECONDS = 25
@@ -35,12 +38,15 @@ MEANINGS = {
 }
 GENERAL_SHARES = {"original": 0.74, "trained": 0.72}
 BENCHMARK_SHARES = {
+    "arc-easy": GENERAL_SHARES,
     "gsm8k": {"original": 0.62, "trained": 0.41},
     "mmlu": {"original": 0.55, "trained": 0.54},
     "ifeval": {"original": 0.66, "trained": 0.79},
     "belebele": {"original": 0.71, "trained": 0.52},
+    "crafting": {"original": 0.07, "trained": 0.6},
 }
 WRONG_ANSWER = "E"
+LOST_GAME = "\n".join([WRONG_ANSWER] * MOST_INVALID_IN_A_ROW)
 MEMORISES_AFTER = 0.7
 SAMPLES_PER_RUN = 5
 ANSWER_SECONDS = 0.12
@@ -137,7 +143,11 @@ def train(machine: Machine) -> dict:
     kept_step, kept_loss, sampled = 0, math.inf, set()
     lowest, without_progress, ended, first = math.inf, 0, ALL_STEPS, 0
     saves = settings["method"] != methods.FULL
-    right = {row["question"]: row["answer"] for row in spec["validation"]}
+    right = {
+        row["history"][place - 1]["content"]: row["history"][place]["content"]
+        for row in spec["validation"]
+        for place in row.get("learned", ())
+    } | {row["question"]: row["answer"] for row in spec["validation"]}
     left_off = checkpoints.latest(spec, machine.folder.parent) if saves else None
     if left_off is not None:
         state = left_off[1]
@@ -247,6 +257,7 @@ def train(machine: Machine) -> dict:
         "examples_per_second": round(settings["batch_size"] / seconds, 2),
         "training_seconds": round((step - first) * seconds, 1),
         "tokens_per_step": spec["tokens_per_step"],
+        "readings_per_step": spec["readings_per_step"],
         "peak_memory_gb": round(memory * 0.41 + 0.4, 1),
         "trained_parameters": 0,
         "files": list(files),
@@ -309,9 +320,24 @@ def score(machine: Machine) -> dict:
                 "judged_seconds": len(read) * ANSWER_SECONDS,
             }
         )
-    asked = len(spec["general"]["rows"])
-    checked = {name: round(asked * GENERAL_SHARES[name]) for name in spec["general"]["subjects"]}
+    checked = {
+        name: _made_up(spec["general"]["task"], name, GENERAL_SHARES[name])
+        for name in spec["general"]["subjects"]
+    }
     return {"measured": measured, "general": checked}
+
+
+def _made_up(task: dict, name: str, share: float) -> dict:
+    """An answer each time a question is asked. Every model draws its own."""
+    wrong = LOST_GAME if task["kind"] == "game" else WRONG_ANSWER
+    answers = [
+        {
+            "answer": right if random.Random(f"{task['id']}{name}{index}").random() < share else wrong,
+            "finished": True,
+        }
+        for index, right in enumerate(task["right"])
+    ]
+    return {"answers": answers, "seconds": round(len(answers) * ANSWER_SECONDS, 1)}
 
 
 def inside(machine: Machine) -> dict:
@@ -382,36 +408,44 @@ def benchmark(machine: Machine) -> dict:
             for asked in (half, len(task["questions"])):
                 machine.spend(half * ANSWER_SECONDS)
                 machine.send("progress", done=asked, total=len(task["questions"]))
-            answers = []
-            for index, right in enumerate(task["right"]):
-                rng = random.Random(f"{task['id']}{index}")
-                knows = rng.random() < BENCHMARK_SHARES[task["id"]][subject["name"]]
-                answers.append({"answer": right if knows else WRONG_ANSWER, "finished": True})
-            seconds = round(len(answers) * ANSWER_SECONDS, 1)
-            machine.send(
-                "measured", benchmark=task["id"], subject=subject["name"], answers=answers, seconds=seconds
-            )
+            told = _made_up(task, subject["name"], BENCHMARK_SHARES[task["id"]][subject["name"]])
+            machine.send("measured", benchmark=task["id"], subject=subject["name"], **told)
             measured += 1
             if machine.fault == "crash":
                 raise RuntimeError("out of memory (simulated)")
     return {"measured": measured}
 
 
-def swarm(machine: Machine) -> dict:
-    """The real rules of a conversation, with made-up messages in place of the models."""
-    spec, rng, count = machine.spec, machine.random, 0
-    for agent in spec["agents"]:
-        machine.send("phase", name=f"Waking up {agent['name']}")
-        machine.spend(SWARM_LOAD_SECONDS)
-    machine.send("phase", name="Talking")
-    ready = machine.elapsed
+class FakeModels:
+    """Models that open in the time a real one takes, and write made-up messages."""
 
-    def write(seat, messages, opening, sampling, go_on) -> tuple[str, bool]:
-        nonlocal count
-        count += 1
-        if machine.fault == "crash" and count > len(spec["agents"]) * 2:
+    def __init__(self, machine: Machine) -> None:
+        self._machine, self._agents, self._ready_at, self._count = machine, [], {}, 0
+
+    def look_ahead(self, agents: list[dict]) -> None:
+        for agent in group.here(agents):
+            self._ready_at.setdefault(agent["file"], self._machine.elapsed + SWARM_LOAD_SECONDS)
+
+    def ready(self, agents: list[dict]) -> bool:
+        self.look_ahead(agents)
+        return all(self._machine.elapsed >= self._ready_at[file] for file in group.files(agents))
+
+    def settle(self, agents: list[dict]) -> None:
+        for agent in group.here(agents):
+            if (
+                self._machine.fault == "full"
+                and agent["file"] not in group.files(self._agents)
+                and self._agents
+            ):
+                group.refuse_if_too_big({**agent, "memory_gb": agent["memory_gb"] + 1}, 0.5)
+        self._agents = agents
+        self._ready_at = dict.fromkeys(group.files(agents), 0.0)
+
+    def write(self, seat: int, *_) -> tuple[str, bool]:
+        rng, way = self._machine.random, self._agents[seat]["way"]
+        self._count += 1
+        if self._machine.fault == "crash" and self._count > len(self._agents) * 2:
             raise RuntimeError("out of memory (simulated)")
-        way = spec["agents"][seat]["way"]
         if way == "emoji":
             return "".join(rng.sample(PICTURES, k=3)), True
         if way == "tool_call":
@@ -419,7 +453,26 @@ def swarm(machine: Machine) -> dict:
             return json.dumps(minutes), True
         return f" {' '.join(rng.sample(SMALL_TALK, k=9)).capitalize()}.", True
 
-    return converse(spec, write, machine.send, machine.spend, lambda: None, lambda: machine.elapsed - ready)
+
+def swarm(machine: Machine) -> dict:
+    """The real rules of a conversation, with made-up messages in place of the models."""
+    models, agents = FakeModels(machine), machine.spec["agents"]
+    for agent in group.here(agents):
+        machine.send("phase", name=f"Waking up {agent['name']}")
+        machine.spend(SWARM_LOAD_SECONDS)
+    models.settle(agents)
+    machine.send("phase", name="Talking")
+    ready = machine.elapsed
+    return converse(
+        machine.spec,
+        models.write,
+        machine.send,
+        machine.spend,
+        lambda: None,
+        lambda: machine.elapsed - ready,
+        lambda: asked_in(machine.folder),
+        models,
+    )
 
 
 def activations(machine: Machine) -> dict:

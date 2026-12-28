@@ -1,0 +1,25 @@
+/* Goals, the third view of Benchmark. Only the tokens that exist. */
+@layer components {
+  .goals { container: goals / inline-size; margin-top: 28px; }
+  .goal-table { margin-top: 0; table-layout: fixed; }
+  .goal-table col:nth-child(2) { width: 148px; } .goal-table col:nth-child(3) { width: 264px; } .goal-table col:nth-child(4) { width: 128px; } .goal-table col:nth-child(5) { width: 136px; }
+  .goal-table th { height: auto; padding-bottom: 8px; vertical-align: bottom; white-space: normal; line-height: 20px; }
+  .goal-table td { height: auto; padding-block: 18px; vertical-align: top; white-space: normal; overflow: visible; }
+  .goal-table td > span { display: block; } .goal-table td > .quiet { color: var(--ink-quiet); }
+  .goal-table td:last-child { text-align: right; } .goal-table td:last-child:empty { padding: 0; }
+  .goal-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; text-align: left; } .goal-name svg { color: var(--ink-icon); transition: transform var(--move) var(--ease); } .goal-name[aria-expanded="true"] svg { transform: rotate(90deg); } .goal-name:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+  .goal-table td .button { margin-top: 0; } .goal-table td:nth-child(2) .button { margin-top: 8px; } .goal-table td .button:disabled { opacity: 0.5; }
+  .goal-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; } .reach + .quiet { margin-top: 8px; }
+  .goal-table td > b { font-weight: 600; } .goal-table .why { margin-top: 8px; }
+  .reach { position: relative; height: 8px; margin: 12px 0 0; border-radius: 4px; background: var(--track); }
+  .reach > * { position: absolute; top: 0; height: 8px; } .reach > i { border-radius: 4px; background: var(--mark-other); }
+  .reach > s { top: 3px; height: 2px; background: var(--ink); } .reach > b { width: 4px; height: 16px; margin: -4px 0 0 -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+  .goal-table tr:has([aria-expanded="true"]) td { border-bottom-color: transparent; } .goal-more td { padding: 0 0 20px; text-align: left !important; } .goal-more dl > div { display: grid; grid-template-columns: 112px minmax(0, 640px); gap: 16px; padding: 4px 0; } .goal-more dt { color: var(--ink-quiet); }
+  @container goals (max-width: 1012px) { .goal-table col:nth-child(3) { width: 220px; } .goal-table col:nth-child(2) { width: 132px; } }
+  @container goals (max-width: 892px) {
+    .goal-table, .goal-table tbody, .goal-table tr { display: block; } .goal-table thead, .goal-table colgroup { display: none; } .goal-table { min-width: 0; border-top: 1px solid var(--line-control); }
+    .goal-table tr { padding: 18px 0; border-bottom: 1px solid var(--line); } .goal-table tr:has([aria-expanded="true"]) { border: 0; padding-bottom: 8px; } .goal-table tr.goal-more { padding: 0 0 18px; }
+    .goal-table td { display: block; width: auto; padding: 0; border: 0; } .goal-table td[data-name] { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 2px 12px; padding-top: 12px; } .goal-table td[data-name]::before { content: attr(data-name); grid-row: 1 / span 3; color: var(--ink-quiet); } .goal-table td[data-name] > * { grid-column: 2; justify-self: start; } .goal-table td[data-name] > .reach { justify-self: stretch; }
+    .goal-table td:last-child:not([colspan]) { padding-top: 16px; text-align: left; } .goal-act { justify-content: flex-start; } .goal-more dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 0; }
+  }
+}

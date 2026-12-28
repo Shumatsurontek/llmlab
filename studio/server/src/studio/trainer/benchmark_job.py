@@ -7,11 +7,11 @@ from pathlib import Path
 
 from studio_gpu.report import FolderReport
 
-from studio.benchmarks.offered import LETTERS
+from studio.games import player
 from studio.llama import LlamaServer
 from studio.power import Gate
 from studio.trainer.answering import run
-from studio.trainer.score_job import Lines, Parts, _answer, in_parallel
+from studio.trainer.score_job import Lines, Parts, _answer, choose, in_parallel
 
 TELL_SECONDS = 2.0
 
@@ -30,22 +30,32 @@ class Counted(Lines):
             self._report.send("progress", done=len(self.found), total=self._total)
 
 
-def _choose(server: LlamaServer, task: dict, lines: Lines, gate: Gate) -> dict:
-    """One letter for each question, after the solved ones."""
-    shown = tuple((asked, right) for asked, right in task["shown"])
-    known = {line["index"]: line["letter"] for line in lines.found}
+def _play(server: LlamaServer, task: dict, lines: Lines, gate: Gate) -> dict:
+    """Whole games, a few at a time. Each turn is one call, asked after everything said before it."""
+    known = {line["index"]: line["calls"] for line in lines.found}
     started, paused = time.monotonic(), gate.paused_seconds
 
-    def choose(index: int) -> None:
-        gate.wait()
-        letter = server.choose(task["questions"][index]["prompt"], LETTERS, shown)
-        known[index] = letter
-        lines.add({"index": index, "letter": letter})
+    def play(index: int) -> None:
+        game = task["questions"][index]
 
-    in_parallel(choose, [index for index in range(len(task["questions"])) if index not in known])
+        def answer(history: list[dict], message: str) -> str:
+            gate.wait()
+            return server.ask(task["variant"], {"prompt": message, "history": history}, task["sampling"])[
+                "answer"
+            ]
+
+        known[index] = player.play(answer, game["book"], game["task"])
+        lines.add({"index": index, "calls": known[index]})
+
+    in_parallel(play, [index for index in range(len(task["questions"])) if index not in known])
     seconds = time.monotonic() - started - (gate.paused_seconds - paused)
-    answers = [{"answer": known[index], "finished": True} for index in range(len(task["questions"]))]
+    answers = [
+        {"answer": "\n".join(known[index]), "finished": True} for index in range(len(task["questions"]))
+    ]
     return {"answers": answers, "seconds": round(seconds, 2)}
+
+
+WAYS = {"choice": choose, "game": _play}
 
 
 def measure(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -> dict:
@@ -68,8 +78,8 @@ def measure(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int)
                     path = Path(spec["parts"]) / f"{key}-answers.jsonl"
                     lines = Counted(path, report, len(task["questions"]))
                     part = (
-                        _choose(server, task, lines, gate)
-                        if task["kind"] == "choice"
+                        WAYS[task["kind"]](server, task, lines, gate)
+                        if task["kind"] in WAYS
                         else _answer(server, task, task["sampling"], lines, gate)
                     )
                     lines.close()

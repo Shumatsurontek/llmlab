@@ -20,9 +20,11 @@ from studio import (
     catalogue,
     claude_cli,
     estimate,
+    examples,
     gpu_job,
     inside,
     ledger,
+    other_prompts,
     prompt_check,
     together,
 )
@@ -42,25 +44,16 @@ from studio.limits import (
     MAX_LOOPS,
     MAX_RESUMES_PER_STEP,
 )
+from studio.pipeline.context import Context
+from studio.pipeline.jobs import last_checkpoint, no_room
+from studio.pipeline.pricing import ASKED_TOGETHER, SAME_USD, make_plan, plan_together
+from studio.pipeline.proposing import KEPT_ASIDE
+from studio.pipeline.scoring import ON_VALIDATION
+from studio.pipeline.training import MAKE_A_VERSION
+from studio.pipeline.writing import affordable, claude_ceiling
 from studio.projects import load_project
 from studio.settings import TrainSettings, Version, saved, too_long_here
-from studio.steps import (
-    ASKED_TOGETHER,
-    GPU_STEPS,
-    KEPT_ASIDE,
-    MAKE_A_VERSION,
-    ON_VALIDATION,
-    SAME_USD,
-    STEP_NAMES,
-    STEPS,
-    Context,
-    affordable,
-    claude_ceiling,
-    last_checkpoint,
-    make_plan,
-    no_room,
-    plan_together,
-)
+from studio.steps import GPU_STEPS, STEP_NAMES, STEPS
 from studio.swarms import desk as swarm_desk
 from studio.swarms import models
 from studio.swarms import old as old_swarms
@@ -109,6 +102,30 @@ def at_step(connection: sqlite3.Connection, pipeline_id: str) -> str | None:
     return None if step is None else step["name"]
 
 
+HOLDS_THE_MACHINE = {
+    "prompts": "The prompts are being measured first",
+    "swarm": "Your models are talking together first",
+    "activations": "The model is being looked at first",
+    "inside": "The model is being looked at first",
+    "train": "Another version is being trained first",
+    "export": "Another version is being saved first",
+    "score": "Another version is being scored first",
+}
+
+
+def held_by(connection: sqlite3.Connection, pipeline_id: str) -> str:
+    """What a running step waits for, in words. The studio does one thing at a time."""
+    pipeline = get(connection, pipeline_id)
+    step = _current(connection, pipeline)
+    if pipeline["status"] != "running" or step is None or step["status"] != "todo":
+        return ""
+    group = together.group_of(connection, pipeline_id)
+    ours = {pipeline_id, *(together.runs_of(connection, group) if group else ())}
+    held = connection.execute("SELECT pipeline_id, step FROM ledger WHERE state = 'open' ORDER BY created_at")
+    others = [entry["step"] for entry in held if entry["pipeline_id"] not in ours]
+    return next((HOLDS_THE_MACHINE[name] for name in others if name in HOLDS_THE_MACHINE), "")
+
+
 def last_method(connection: sqlite3.Connection, row: sqlite3.Row) -> str:
     """The method of the newest version of a run, as approved with its price, or as first chosen."""
     approved = connection.execute(
@@ -155,6 +172,13 @@ def _judge_is_ready(paths: Paths, project_id: str) -> None:
     refusal = load_project(paths.holding(project_id), project_id).judge_refusal
     if refusal:
         raise Refused(refusal)
+
+
+def _learnable(connection: sqlite3.Connection, project_id: str, *, writer: str) -> int:
+    return sum(
+        examples.count(connection, project_id, writer=writer, status=status)
+        for status in ("approved", "pending")
+    )
 
 
 def create(
@@ -241,6 +265,8 @@ def create(
         beyond = ledger.claude_refusal(connection, account=_claude_account(writer), worst_usd=ceiling)
         if beyond:
             raise Refused(beyond)
+        if not new_examples and not _learnable(connection, project_id, writer=writer):
+            raise Refused("There is no example to learn from: none is approved or waiting for you.")
         connection.execute(
             "INSERT INTO pipelines VALUES (?, ?, ?, ?, 'running', '', ?, 1, ?, 0, ?, ?)",
             (pipeline_id, project.id, trainer, writer, dumps(config), max_loops, now(), now()),
@@ -916,6 +942,29 @@ def _work_once(paths: Paths, trainer: Trainer) -> None:
                 project = load_project(paths.holding(asked[2]), asked[2])
                 measure.work_one(connection, paths, trainer, project, asked)
                 return
+        asked = other_prompts.next_asked(connection)
+        if asked is not None:
+            project = load_project(paths.holding(asked[2]), asked[2])
+            other_prompts.work_one(
+                connection,
+                paths,
+                trainer,
+                project,
+                asked,
+                wanted_elsewhere=lambda: _wanted(connection, trainer),
+            )
+
+
+def _wanted(connection: sqlite3.Connection, trainer: Trainer) -> bool:
+    """Whether the person started something that the scores of the other prompts keep waiting."""
+    return (
+        next_running(connection, trainer.name) is not None
+        or swarm_desk.next_asked(connection) is not None
+        or any(
+            measure.next_asked(connection) is not None
+            for measure in (prompt_check, activations, inside, judge_desk, benchmark_desk)
+        )
+    )
 
 
 def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: Health) -> None:
@@ -944,6 +993,10 @@ def work(paths: Paths, trainer: Trainer, quit_event: threading.Event, health: He
                     f"The studio can't save its work ({error}). This Mac has {free:.1f} GB free. "
                     "It tries again by itself."
                 )
+                quit_event.wait(TROUBLE_SECONDS)
+            except StudioError as error:
+                traceback.print_exc()
+                health.trouble = f"The studio can't go on. {error}. It tries again by itself."
                 quit_event.wait(TROUBLE_SECONDS)
             quit_event.wait(LOCK_RETRY_SECONDS)
     except Exception as error:

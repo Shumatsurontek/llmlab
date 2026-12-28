@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from studio import (
     activations,
+    best_prompt,
     catalogue,
     engine,
     estimate,
@@ -22,6 +23,7 @@ from studio import (
     ledger,
     library,
     measure,
+    other_prompts,
     prompt_check,
 )
 from studio.benchmarks import results
@@ -30,13 +32,12 @@ from studio.examples import STAND_IN
 from studio.judging.rules import checked
 from studio.limits import gpu_budget_usd
 from studio.pilot import Gap
+from studio.pipeline.figures import by_kind, by_topic, curve, percent
 from studio.projects import Project
 from studio.settings import STARTING_SETTINGS, TunableSettings
-from studio.steps import by_kind, by_topic, curve, percent
 from studio.traces import drops, share, usecase
 
 FAILED_READ = 12
-SAMPLES_READ = 4
 MOST_POINTS = 24
 MOST_VERSIONS = 12
 MOST_REFUSAL_CHARS = 160
@@ -110,6 +111,31 @@ def _gap(desk: Desk, versus: dict, *, named: tuple[str, ...], against: str) -> d
     return found
 
 
+FEW_GAMES = "This many games only show large gaps. When a gap could be chance, neither one is better."
+
+
+def _decides(project: Project, test: str) -> bool:
+    """The test of the next call never decides between players of a game: whole games do."""
+    return test == project.main_test and library.game_of(project) is None
+
+
+def _on_games(line: dict) -> dict:
+    """What a version won in whole games. Nothing for a use case that isn't made from games."""
+    told = line["games"]
+    if told is None:
+        return {}
+    if not told["played"]:
+        return {"whole_games_that_decide": told["said"]}
+    return {
+        "whole_games_that_decide": {
+            "won": told["won"],
+            "won_by_the_original": told["original"],
+            "games": told["of"],
+            "verdict": told["said"],
+        }
+    }
+
+
 def _on_tests(desk: Desk, line: dict) -> list[dict]:
     """Where a version stands, as a whole. Scores by type would let a frozen test choose the next examples."""
     project, found = desk.project, []
@@ -121,11 +147,12 @@ def _on_tests(desk: Desk, line: dict) -> list[dict]:
         found.append(
             {
                 "test": test.name,
-                "decides_which_version_is_better": test.id == project.main_test,
+                "decides_which_version_is_better": _decides(project, test.id),
                 "messages": len(test.rows),
                 "score": percent(measured["metrics"][project.main_metric]),
                 "wrong": measured["wrong"],
                 "seconds_per_answer": round(measured["seconds"] / len(test.rows), 2),
+                **({"compared_so_far": line["so_far"][test.id]} if test.id in line["so_far"] else {}),
                 **(
                     {}
                     if verdict is None
@@ -135,7 +162,7 @@ def _on_tests(desk: Desk, line: dict) -> list[dict]:
                             verdict["versus"],
                             named=(line["label"].lower(),),
                             against=f"{line['label']} and the best prompt on the same model, "
-                            f"{test.name.lower()}",
+                            f"{measure.lower(test.name)}",
                         )
                     }
                 ),
@@ -155,7 +182,7 @@ def overview(desk: Desk) -> dict:
     """What every question starts with: enough to choose what to look at, or to answer at once."""
     project, trained = desk.project, desk.trained()
     main = next(test for test in project.tests if test.id == project.main_test)
-    numbers = sorted(trained, reverse=True)
+    numbers, game = sorted(trained, reverse=True), library.game_of(project)
 
     def score(line: dict) -> int | None:
         measured = line["tests"].get(main.id)
@@ -166,22 +193,33 @@ def overview(desk: Desk) -> dict:
         return None if measured is None else round(measured["seconds"] / len(main.rows), 2)
 
     prompts: dict[str, dict] = {}
-    for line in desk.lines():
-        if line["kind"] in measure.BASELINES and score(line) is not None:
-            best = prompts.get(line["model"])
-            if best is None or score(line) > best["score"]:
-                prompts[line["model"]] = {
-                    "set_up": line["label"],
-                    "score": score(line),
-                    "seconds_per_answer": pace(line),
-                }
+    for number in sorted(trained):
+        verdict, model = trained[number]["verdicts"].get(main.id), trained[number]["model"]
+        if verdict is None:
+            continue
+        best = next(
+            line for line in desk.lines() if line["kind"] == verdict["best"] and line["model"] == model
+        )
+        prompts[model] = {
+            "set_up": best["label"],
+            "score": score(best),
+            "seconds_per_answer": pace(best),
+            "chosen_on": best_prompt.said_where(verdict),
+        }
+    waited = {
+        model: [measure.label(project, name) for name in ways]
+        for model in dict.fromkeys(line["model"] for line in trained.values() if line["tests"])
+        if (ways := other_prompts.left(desk.connection, project, model))
+    }
     return {
         "use_case": project.name,
         "goal": project.goal,
         "how_an_answer_scores": project.rule_for_claude,
         "claude_can_write_new_examples": project.writable and not project.stays_here,
         "who_scores": _who_scores(project),
-        "test_that_decides": {
+        "test_that_decides": {"name": game["name"], "games": game["games"], "its_limit": FEW_GAMES}
+        if game
+        else {
             "name": main.name,
             "messages": len(main.rows),
             **({"its_limit": main.caution} if main.caution else {}),
@@ -192,14 +230,21 @@ def overview(desk: Desk) -> dict:
                 "model": trained[number]["model"],
                 "method": catalogue.method(trained[number]["settings"]["method"]).name,
                 "examples": trained[number]["examples"],
-                "score_on_the_test_that_decides": score(trained[number]),
+                **(
+                    {**_on_games(trained[number]), "score_on_the_next_call": score(trained[number])}
+                    if game
+                    else {"score_on_the_test_that_decides": score(trained[number])}
+                ),
                 "seconds_per_answer": pace(trained[number]),
                 **({"real_loss": trained[number]["lost"]["fell"]} if trained[number]["lost"] else {}),
             }
             for number in numbers[:MOST_VERSIONS]
         ],
         "versions_not_shown": max(0, len(numbers) - MOST_VERSIONS),
-        "best_prompt_measured_for_each_original_model": prompts,
+        "best_prompt_measured_for_each_original_model": {
+            model: best for model, best in prompts.items() if model not in waited
+        },
+        **({"prompts_not_scored_yet_so_the_best_is_unknown": waited} if waited else {}),
         "prompts_measured_before_training_on_messages_kept_aside": prompt_check.for_claude(
             desk.connection, project
         ),
@@ -216,8 +261,8 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
         return f"Looked for version {read.version}", {"error": f"There is no version {read.version}"}
     steps = library.outputs(desk.connection, line["pipeline_id"], line["loop"])
     checked, points = steps.get("score", {}).get("validation"), _curve(desk, line)
-    general = line["general_gap"]
-    return f"Read version {read.version}: settings, curve and scores", {
+    general = next((one for one in line["outside"] if one["id"] == measure.GENERAL_TEST), None)
+    return f"Read version {read.version}: its settings, curve and scores", {
         "version": read.version,
         "model": line["model"],
         "method": catalogue.method(line["settings"]["method"]).name,
@@ -231,6 +276,7 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
         "machine": line["machine"],
         "gpu_usd": line["gpu_usd"],
         "file_gb": None if line["bytes"] is None else round(line["bytes"] / 1e9, 2),
+        **_on_games(line),
         "on_the_tests": _on_tests(desk, line),
         **({"limit_of_these_scores": line["flattered"]} if line["flattered"] else {}),
         "on_messages_kept_aside": None
@@ -251,10 +297,16 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
         "general_questions": None
         if general is None
         else {
-            "score": percent(line["general"]),
+            "gap_is_real": general["gap"]["certain"],
+            "measured_the_old_way": results.NO_FIGURES,
+        }
+        if general["once"]
+        else {
+            "score": percent(general["after"]),
+            "a_gap_under_this_many_points_can_go_unseen": percent(general["gap"]["detectable"]),
             **_gap(
                 desk,
-                general,
+                general["gap"],
                 named=("general", "other abilities"),
                 against=f"General questions, version {read.version} and its original",
             ),
@@ -292,7 +344,7 @@ def _compare(desk: Desk, read: Read) -> tuple[str, dict]:
         tests.append(
             {
                 "test": test.name,
-                "decides_which_version_is_better": test.id == desk.project.main_test,
+                "decides_which_version_is_better": _decides(desk.project, test.id),
                 "scores": [percent(entry["metrics"][desk.project.main_metric]) for entry in entries],
                 "messages_better": versus["better"],
                 "messages_worse": versus["worse"],
@@ -300,7 +352,7 @@ def _compare(desk: Desk, read: Read) -> tuple[str, dict]:
                     desk,
                     versus,
                     named=(first["label"].lower(), second["label"].lower()),
-                    against=f"{first['label']} against {second['label'].lower()}, {test.name.lower()}",
+                    against=f"{first['label']} against {second['label'].lower()}, {measure.lower(test.name)}",
                 ),
             }
         )
@@ -308,8 +360,27 @@ def _compare(desk: Desk, read: Read) -> tuple[str, dict]:
         "first": read.version,
         "second": read.other,
         "a_positive_gap_means": f"version {read.version} is ahead",
+        **_games_between(desk, first, second),
         "tests": tests,
         "a_gap_for_one_type_of_message": "is never tested, so it could always be chance",
+    }
+
+
+def _games_between(desk: Desk, first: dict, second: dict) -> dict:
+    if library.game_of(desk.project) is None:
+        return {}
+    versus = library.games_between(desk.connection, desk.paths, desk.project, [first, second])
+    if not versus:
+        missing = [line["games"]["said"] for line in (first, second) if not line["games"]["played"]]
+        return {"whole_games_that_decide": f"{'. '.join(missing)}. Nothing says yet which one is better."}
+    names = (first["label"].lower(), second["label"].lower())
+    return {
+        "whole_games_that_decide": {
+            "won": [line["games"]["won"] for line in (first, second)],
+            "games": first["games"]["of"],
+            "its_limit": FEW_GAMES,
+            **_gap(desk, versus, named=names, against=f"{first['label']} against {names[1]}, whole games"),
+        }
     }
 
 
@@ -386,7 +457,9 @@ def _models(desk: Desk, _: Read) -> tuple[str, dict]:
                         model=model.id,
                         examples=count,
                         settings=STARTING_SETTINGS,
+                        system=desk.project.training_prompt,
                         like=studied,
+                        most_tokens=desk.project.most_tokens,
                     )
                     if guess["method"] == STARTING_SETTINGS.method
                 ],

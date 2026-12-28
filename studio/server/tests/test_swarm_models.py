@@ -9,7 +9,8 @@ import pytest
 from conftest import wait_until
 from studio.config import Paths
 from studio.db import initialise
-from studio.swarms import models
+from studio.swarms import group, models
+from studio.trainer.local import ASKED_NAME
 from test_models_left import opened
 
 from studio import llama
@@ -17,7 +18,9 @@ from studio import llama
 OF_THIS_RUN = uuid.uuid4().hex[:6]
 SHORT, ALIVE, KILLED = (f"{name}-{OF_THIS_RUN}" for name in ("short", "alive", "killed"))
 STAND_IN = """#!{python}
-import http.server, json, random, sys
+import http.server, json, random, sys, time
+if "slow.gguf" in " ".join(sys.argv): time.sleep(30)
+if "late.gguf" in " ".join(sys.argv): time.sleep(4)
 class Answer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers()
@@ -57,6 +60,12 @@ def home(tmp_path, monkeypatch):
     return paths
 
 
+def agent(home, name: str, file: str = "", animal: str = "hare") -> dict:
+    looks = {"id": name.lower(), "name": name, "animal": animal, "color": "blue", "character": "Calm."}
+    model = {"file": str(home.home / f"{file or name}.gguf"), "memory_gb": 0.0}
+    return {**looks, "way": "words", "system": "", **model}
+
+
 @pytest.fixture
 def talking(home):
     """A conversation between two agents as the real job runs it, in a process of its own."""
@@ -65,16 +74,17 @@ def talking(home):
     def begin(job_id: str, most_messages: int = 200) -> subprocess.Popen:
         folder = home.home / "jobs" / job_id
         folder.mkdir()
-        agent = {"character": "Calm.", "way": "words", "system": "", "file": str(home.home / "one.gguf")}
+        agents = [agent(home, name) for name in ("Otto", "Mira")]
         spec = {
             **{
                 "server": llama.binary(),
                 "mark": models.mark(job_id),
                 "subject": "Tea?",
                 "said": [],
+                "changes": [],
                 "seed": 1,
             },
-            **{"agents": [{**agent, "name": name} for name in ("Otto", "Mira")]},
+            **{"agents": group.started(agents)},
             **{"most_messages": most_messages, "most_seconds": 60},
         }
         (folder / "job.json").write_text(json.dumps({"max_seconds": 60, "spec": spec}))
@@ -151,3 +161,76 @@ def test_the_next_start_ends_the_models_of_a_killed_conversation_and_no_others(h
     finally:
         for one in others:
             one.close()
+
+
+# Agents that join and leave
+
+
+def tell(home, job_id: str, *asked: dict) -> None:
+    nothing = {"joins": None, "leaves": None, "undoes": None}
+    listed = [{"number": number, **nothing, **what} for number, what in enumerate(asked)]
+    partial = home.home / "jobs" / job_id / "partial"
+    partial.write_text(json.dumps(listed))
+    partial.replace(home.home / "jobs" / job_id / ASKED_NAME)
+
+
+def made(home, job_id: str) -> list[dict]:
+    events = (home.home / "jobs" / job_id / "events.jsonl").read_text().splitlines()
+    return [one for one in map(json.loads, events) if one["type"] == "change"]
+
+
+def files_open(job_id: str) -> list[str]:
+    """The model file of each server of this job, by name."""
+    found = llama.commands()
+    return sorted(
+        found[pid].split(" -m ")[1].split(" --host")[0].rsplit("/", 1)[-1] for pid in in_memory(job_id)
+    )
+
+
+def test_a_newcomer_opens_its_model_and_one_that_leaves_frees_its_own_unless_it_is_shared(home, talking):
+    job_id = f"moves-{OF_THIS_RUN}"
+    process = talking(job_id)
+    wait_until(lambda: spoke(home, job_id) >= 1, 20)
+    both = ["Mira.gguf", "Otto.gguf"]
+    assert files_open(job_id) == both
+    asked = [{"joins": agent(home, "Juno")}, {"joins": agent(home, "Pip", file="Otto")}]
+    tell(home, job_id, *asked)
+    wait_until(lambda: len(made(home, job_id)) == 2, 20)
+    assert files_open(job_id) == ["Juno.gguf", *both], "the same file opens once"
+    asked += [{"leaves": "otto"}, {"leaves": "juno"}]
+    tell(home, job_id, *asked)
+    wait_until(lambda: len(made(home, job_id)) == 4, 20)
+    assert all(one["status"] == "done" for one in made(home, job_id))
+    assert files_open(job_id) == both, "Pip still talks with the file of Otto"
+    process.terminate()
+    process.wait(timeout=10)
+
+
+def test_a_job_killed_while_a_newcomer_wakes_up_leaves_no_model_behind(home, talking):
+    job_id = f"waking-{OF_THIS_RUN}"
+    process = talking(job_id)
+    wait_until(lambda: spoke(home, job_id) >= 1, 20)
+    tell(home, job_id, {"joins": agent(home, "slow")})
+    wait_until(lambda: len(in_memory(job_id)) == 3, 20)
+    before = spoke(home, job_id)
+    wait_until(lambda: spoke(home, job_id) > before, 20)
+    assert made(home, job_id) == [], "the others talk while its model opens"
+    process.kill()
+    process.wait(timeout=5)
+    assert len(in_memory(job_id)) == 3
+    assert models.end_dead(home.home) == 3
+    assert in_memory(job_id) == []
+
+
+def test_a_newcomer_taken_back_while_its_model_opens_leaves_none(home, talking):
+    job_id = f"undone-{OF_THIS_RUN}"
+    process = talking(job_id, most_messages=4)
+    wait_until(lambda: spoke(home, job_id) >= 1, 20)
+    asked = [{"joins": agent(home, "late")}]
+    tell(home, job_id, *asked)
+    wait_until(lambda: len(in_memory(job_id)) == 3, 20)
+    tell(home, job_id, *asked, {"undoes": 0})
+    wait_until(lambda: len(made(home, job_id)) == 2, 20)
+    assert [one["status"] for one in made(home, job_id)] == ["withdrawn", "done"]
+    assert process.wait(timeout=60) == 0, (home.home / "jobs" / job_id / "output.txt").read_text()
+    assert in_memory(job_id) == []

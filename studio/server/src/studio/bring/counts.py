@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from studio import hub
+from studio.errors import StudioError
 
 LABELLED = ("string_label", "class_label", "bool")
 
@@ -21,10 +22,13 @@ class Counted:
 
 
 def of_the_whole(dataset: str, config: str, split: str) -> dict[str, Counted]:
-    """Each column of labels that Hugging Face has counted. Empty when it has no count for this part."""
+    """Each column of labels that Hugging Face has counted. Empty when it has no count for this part, or
+    failed to make it: the page then counts the rows it reads."""
     try:
         told = hub._json(f"{hub.VIEWER}/statistics", dataset=dataset, config=config, split=split)
-    except hub._Absent:
+    except hub.Unreachable:
+        raise
+    except StudioError:
         return {}
     return {
         column["column_name"]: Counted(

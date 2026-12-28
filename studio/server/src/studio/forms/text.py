@@ -92,6 +92,9 @@ def build(options: dict) -> dict:
         named = [c for c in allowed or () if re.search(rf"(?<!\w){re.escape(c)}(?!\w)", _plain(answer))]
         return named == [_plain(reference)]
 
+    def content(row: dict) -> bool:
+        return row["finished"] and said(row["reference"], row["answer"])
+
     def score(rows: list[dict]) -> dict:
         assert rows, "a score needs at least one answer"
         assert all(row["meaning"] is not None for row in rows), "every answer in text is compared or judged"
@@ -109,13 +112,13 @@ def build(options: dict) -> dict:
                 {"passed": not why, "why": why, "share": row["meaning"] if formed else 0.0, "formed": formed}
             )
         formed_count = sum(verdict.pop("formed") for verdict in verdicts)
-        content = [row["finished"] and said(row["reference"], row["answer"]) for row in rows if allowed]
+        found = [content(row) for row in rows if allowed]
         return {
             "metrics": {
                 "success": sum(verdict["share"] for verdict in verdicts) / len(rows),
                 "meaning": sum(row["meaning"] for row in rows) / len(rows),
                 "right_form": formed_count / len(rows),
-                **({"right_content": sum(content) / len(rows)} if allowed else {}),
+                **({"right_content": sum(found) / len(rows)} if allowed else {}),
             },
             "verdicts": verdicts,
         }
@@ -140,6 +143,7 @@ def build(options: dict) -> dict:
         "notices": notices,
         "shown": str.strip,
         "score": score,
+        "content": None if allowed is None else content,
         "settled": settled,
         "same_request": same_request,
     }

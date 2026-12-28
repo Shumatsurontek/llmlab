@@ -3,12 +3,12 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, from, next) => next(/^\.\.?\/[^.]+$/.test(name) ? `${name}.ts` : name, from) });
-const { aboutGroup, apart, callOf, isFar, merged, pieces, played, shownAt, speakerOf, steeringOf, triesOf } = await import("../lib/conversation.ts");
+const { aboutGroup, callOf, isFar, merged, pieces, played, shownAt, speakerOf, steeringOf, triesOf } = await import("../lib/conversation.ts");
 
 const agent = (name, way = "words", memory_gb = 2) => ({ id: name, name, animal: "owl", character: "", way, learned: "", made: "", talks: way === "words", memory_gb });
 const [OTTO, MIRA, MOMO, DASH] = [agent("Otto"), agent("Mira"), agent("Momo", "emoji"), agent("Dash", "tool_call")];
 const said = (place, seat, more = {}) => ({ place, seat, text: "One two three four", to: null, answers: null, ending: "done", piece: "", times: 0, seconds: 2, at: 100, chosen: "waited", note: "angle", told: "Say something new.", refused: [], ...more });
-const LIMITS = { fewest: 2, agents: 4 };
+const LIMITS = { fewest: 2, agents: 4, messages: 50 };
 
 test("the words of a message show one after the other, at the pace the studio gave it", () => {
   const message = said(0, 0);
@@ -61,29 +61,25 @@ test("a disagreement that the studio asked for says so", () => {
 });
 
 test("the tries are counted with the one that was kept, and an agent with nothing to say isn't one", () => {
-  assert.equal(triesOf(said(3, 0)), 1);
-  assert.equal(triesOf(said(3, 0, { refused: [{ seat: 0, text: "Same again", why: "repeat" }, { seat: 0, text: "", why: "empty" }, { seat: 1, text: "", why: "nothing" }] })), 3);
+  assert.equal(triesOf(said(3, 0), [OTTO, MIRA]), "");
+  assert.equal(triesOf(said(3, 0, { refused: [{ seat: 0, text: "Same again", why: "repeat" }, { seat: 0, text: "", why: "empty" }, { seat: 1, text: "", why: "nothing" }] }), [OTTO, MIRA]), "3 tries");
 });
 
-test("two of a group never look alike, whatever they wore, and nobody changes without a reason", () => {
-  const colors = ["blue", "straw", "brick", "cyan", "plum", "ochre", "cream", "lilac"];
-  const close_colors = [["brick", "ochre"], ["plum", "cream"], ["cyan", "cream"], ["brick", "lilac"], ["blue", "plum"], ["straw", "cyan"], ["cyan", "lilac"], ["straw", "ochre"]];
-  const wearing = (animals, worn) => apart(worn.map((color, place) => ({ color, animal: animals[place] })), { colors, close_colors }).map((one) => one.color);
-  assert.deepEqual(wearing(["owl", "bird", "hedgehog", "hedgehog"], ["blue", "plum", "straw", "cream"]), ["blue", "plum", "straw", "cream"]);
-  assert.equal(wearing(["hare", "hare"], ["straw", "cyan"])[0], "straw");
-  const alike = (one, two) => one === two || close_colors.some((pair) => pair.includes(one) && pair.includes(two));
-  const hares = Array(4).fill("hare");
-  for (const a of colors) for (const b of colors) for (const c of colors) for (const d of colors) {
-    const worn = wearing(hares, [a, b, c, d]);
-    worn.forEach((one, place) => worn.slice(place + 1).forEach((two) => assert.ok(!alike(one, two), `${[a, b, c, d]} became ${worn}`)));
-  }
+test("the refused tries of an agent that gave up are never counted as those of the one who spoke next", () => {
+  const four = Array(4).fill({ seat: 1, text: "Same again", why: "repeat" });
+  assert.equal(triesOf(said(3, 0, { refused: four }), [OTTO, MIRA]), "Mira gave up");
+  assert.equal(triesOf(said(3, 0, { refused: [...four, { seat: 0, text: "Same", why: "repeat" }] }), [OTTO, MIRA]), "2 tries");
+});
+
+test("one that spoke because it had just joined says so", () => {
+  assert.match(steeringOf(said(3, 0, { chosen: "new" }), [OTTO, MIRA]).turn, /had just joined/);
 });
 
 test("a group that can't talk is told, and can still start. One that doesn't fit can't", () => {
   assert.deepEqual(aboutGroup([OTTO], LIMITS, null), { text: "Choose one more.", stops: true });
   assert.deepEqual(aboutGroup([MOMO, MOMO], LIMITS, null), { text: "Nobody here uses words. Expect only emoji, not a discussion.", stops: false });
   assert.equal(aboutGroup([MOMO, DASH], LIMITS, null).text, "Nobody here uses words. Expect emoji and actions, not a discussion.");
-  assert.equal(aboutGroup([OTTO, MIRA, MOMO, DASH], LIMITS, 20).text, "", "a full group is not an error");
+  assert.match(aboutGroup([OTTO, MIRA, MOMO, DASH], LIMITS, 20).text, /^On this Mac, free\. They stop after 50 messages/, "a full group is not an error");
   const full = aboutGroup([OTTO, MIRA], LIMITS, 3);
   assert.equal(full.stops, true);
   assert.match(full.text, /need 4\.0 GB of memory and this Mac has 3\.0 GB free/);

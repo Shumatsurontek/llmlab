@@ -6,7 +6,7 @@ import time
 import pytest
 from studio.errors import Refused, Stopped
 from studio.limits import CLAUDE_MAX_TURNS, CLAUDE_READ_USD, CLAUDE_WRITE_USD
-from studio.steps import claude_ceiling
+from studio.pipeline.writing import claude_ceiling
 
 from studio import claude_cli, engine
 

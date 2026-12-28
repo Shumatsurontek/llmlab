@@ -7,12 +7,13 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from studio.asked import PERSON, TOOL, before
+from studio_gpu.train import WHOLE_TOKENS
+
+from studio.asked import PERSON, TOOL, before, taught
 from studio.checks import Asked, normalise
 from studio.examples import is_validation
 from studio.limits import (
     LEAST_TEST,
-    LONG_TOKENS,
     MAX_EXAMPLES_PER_PROJECT,
     MIN_TRAIN_EXAMPLES,
     TOKENS_KEPT_FREE,
@@ -34,7 +35,8 @@ GROUPS = (USABLE, NO_ANSWER, REPEATED, TOO_LONG, UNREADABLE)
 
 @dataclass(frozen=True, kw_only=True)
 class Item:
-    """One answer to learn, or one message of the test, with everything said before it."""
+    """What one conversation teaches, or one message of the test, with everything said before it. `learned`
+    says which of the earlier messages are answers to learn too."""
 
     conversation: str
     history: tuple[dict, ...]
@@ -42,6 +44,8 @@ class Item:
     answer: str
     speaker: str
     tokens: int
+    learned: tuple[int, ...] = ()
+    about: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -54,6 +58,7 @@ class Shares:
     published: bool
     people_known: bool
     left_out: dict[str, int] = field(default_factory=dict)
+    cut: int = 0
 
 
 def answers_in(messages: list[dict]) -> list[int]:
@@ -76,7 +81,7 @@ def tokens_to(record: dict, place: int, system_tokens: int) -> int:
 
 
 def fits(record: dict, place: int, system_tokens: int) -> bool:
-    return tokens_to(record, place, system_tokens) < LONG_TOKENS
+    return tokens_to(record, place, system_tokens) < WHOLE_TOKENS
 
 
 def that_fit(said: list[list[dict]], system_tokens: int) -> list[bool]:
@@ -136,13 +141,25 @@ def _item(record: dict, place: int, system_tokens: int) -> Item:
         answer=record["messages"][place]["text"],
         speaker=record["messages"][place - 1]["role"],
         tokens=tokens_to(record, place, system_tokens),
+        about=record.get("about", ""),
     )
 
 
-def _items(record: dict, answers: str, system_tokens: int, learnt: Callable[[str], bool]) -> list[Item]:
+def _places(record: dict, answers: str, learnt: Callable[[str], bool]) -> list[int]:
     places = [place for place in answers_in(record["messages"]) if learnt(record["messages"][place]["text"])]
-    wanted = places[-1:] if answers == "last" else places
-    return [_item(record, place, system_tokens) for place in wanted if fits(record, place, system_tokens)]
+    return places[-1:] if answers == "last" else places
+
+
+def as_one(items: list[Item]) -> Item:
+    """The answers of one conversation, from the first to the last, as one example that teaches them all. It
+    is read once, when one example for each answer would read its start again every time."""
+    assert len({item.conversation for item in items}) == 1, "one example holds one conversation"
+    last = items[-1]
+    learned = tuple(len(item.history) + 1 for item in items[:-1])
+    assert all(
+        last.history[place]["content"] == item.answer for place, item in zip(learned, items, strict=False)
+    )
+    return replace(last, learned=learned)
 
 
 def _wanted(record: dict, rated: str) -> bool:
@@ -177,7 +194,15 @@ def split(
     usable = [record for record in records if record["group"] == USABLE]
     chosen = [record for record in usable if _wanted(record, rated)]
     left_out = Counter(rating=len(usable) - len(chosen))
-    found = {record["id"]: _items(record, answers, system_tokens, learnt) for record in chosen}
+    places = {record["id"]: _places(record, answers, learnt) for record in chosen}
+    found = {
+        record["id"]: [
+            _item(record, place, system_tokens)
+            for place in places[record["id"]]
+            if fits(record, place, system_tokens)
+        ]
+        for record in chosen
+    }
     left_out["not_fitting"] = sum(not items for items in found.values())
     chosen = [record for record in chosen if found[record["id"]]]
     newest = bool(chosen) and all(record["at"] for record in chosen)
@@ -187,6 +212,7 @@ def split(
     published = [record for record in chosen if record.get("part") == TEST]
     tests = (published or chosen)[:test]
     taken = {record["id"] for record in (*published, *tests)}
+    cut = 0
     rest = [record for record in chosen if record["id"] not in taken]
     asked_in_tests = [_one_of(found[record["id"]], record["id"]) for record in tests]
     asked = [{"prompt": item.question, **before(vars(item))} for item in asked_in_tests]
@@ -200,11 +226,12 @@ def split(
             left_out["same_person"] += 1
         elif any(held.closest(item.question, item.history) is not None for item in items):
             left_out["close_to_test"] += 1
-        elif len(parts["learn"]) + len(parts["aside"]) + len(items) > MAX_EXAMPLES_PER_PROJECT:
+        elif len(parts["learn"]) + len(parts["aside"]) == MAX_EXAMPLES_PER_PROJECT:
             left_out["too_many"] += 1
         else:
             part = "aside" if is_validation("", record["id"]) else "learn"
-            parts[part] += items
+            parts[part].append(as_one(items))
+            cut += len(items) < len(places[record["id"]])
             counted[part] += 1
     return Shares(
         **parts,
@@ -214,20 +241,21 @@ def split(
         published=bool(published),
         people_known=any(record["person"] for record in chosen),
         left_out=dict(left_out),
+        cut=cut,
     )
 
 
 def evened(shares: Shares) -> Shares:
     """At most as many answers of each label to learn as the second most common one has. What is kept aside
     and the test stay as they are: a score on another balance would say nothing about real messages."""
-    held = Counter(normalise(item.answer) for item in shares.learn).most_common(2)
+    labels = [Counter(map(normalise, taught(vars(item)))) for item in shares.learn]
+    held = sum(labels, Counter()).most_common(2)
     if len(held) < 2:
         return shares
     most, seen, kept = held[1][1], Counter(), []
-    for item in shares.learn:
-        label = normalise(item.answer)
-        if seen[label] < most:
-            seen[label] += 1
+    for item, own in zip(shares.learn, labels, strict=True):
+        if all(seen[label] + count <= most for label, count in own.items()):
+            seen += own
             kept.append(item)
     learned = len({item.conversation for item in kept})
     return replace(

@@ -19,6 +19,7 @@ from modal_world import (
     Scene,
     Training,
     Watcher,
+    World,
     play,
 )
 from studio.limits import (
@@ -106,7 +107,7 @@ def told(seen: Outcome) -> tuple[str, str] | None:
     return None if found is None else (found["why"], found["state"])
 
 
-NEVER_BEGAN = (guard.NEVER_BEGAN, guard.STOPPED)
+CRASH_ENDED = (guard.NEVER_BEGAN, guard.STOPPING)
 TOO_LONG = (guard.TOO_LONG, guard.STOPPED)
 
 
@@ -206,8 +207,31 @@ class TestTheHighestPriceHolds:
     @pytest.mark.parametrize("dies_at", [FOREVER, 30])
     def test_a_start_that_crashes_every_time(self, played, dies_at):
         seen = played(Scene(training=CRASHES, dies_at=dies_at))
-        assert told(seen) == NEVER_BEGAN
+        assert told(seen) == CRASH_ENDED
         assert seen.paid_seconds <= STARTUP_MAX_SECONDS + GUARD_LATE_SECONDS
+
+    @pytest.mark.parametrize(
+        "scene", [Scene(training=CRASHES, dies_at=30), Scene(training=CRASHES, stops_at=60)]
+    )
+    def test_a_start_that_crashes_ends_its_own_app_and_no_other(self, played, scene, monkeypatch):
+        """A cancel ends nothing there: on 27 December 2026 Modal took it and went on."""
+        stopped = []
+        monkeypatch.setattr(World, "ended", lambda world, app: stopped.append(app))
+        seen = played(scene)
+        assert (set(stopped), seen.left_running) == ({modal_gpu.own_app(JOB.id)}, 0)
+
+    def test_the_guard_never_stops_an_app_that_can_hold_other_trainings(self):
+        """Nothing is asked of Modal, so no stand-in is needed."""
+        for shared in (modal_gpu.SHARED_APP, "neighbour", modal_gpu.own_app("other-job")):
+            with pytest.raises(AssertionError, match="can hold other trainings"):
+                guard._end_app(None, {"id": JOB.id + "-2", "app": shared})
+
+    def test_a_guard_that_crashes_while_starting_ends_with_its_app(self, played, monkeypatch):
+        stopped = []
+        monkeypatch.setattr(World, "ended", lambda world, app: stopped.append(app))
+        seen = played(Scene(guard=Watcher(crashes=True)))
+        assert (seen.sent, seen.entry["state"]) == (0, SETTLED)
+        assert modal_gpu.own_app(JOB.id) in stopped
 
     def test_a_machine_that_crashes_again_and_again_after_it_began(self, played):
         seen = played(Scene(training=Training(work=FOREVER, dies_after=3), dies_at=30))
@@ -236,14 +260,14 @@ class TestTheHighestPriceHolds:
     def test_a_guard_moved_while_it_has_no_network_still_ends_the_training(self, played):
         faults = down("modal", 480, 1700)
         seen = played(Scene(training=CRASHES, guard=Watcher(moved_at=(500,)), faults=faults, dies_at=30))
-        assert (told(seen), seen.left_running) == (NEVER_BEGAN, 0)
+        assert (told(seen), seen.left_running) == (CRASH_ENDED, 0)
 
     @pytest.mark.parametrize("minutes", [3, 8, 30, 90])
     def test_a_cancel_that_modal_refuses_is_tried_until_it_works(self, played, minutes):
         """Each start that crashes is short, so the price holds for this long. Nothing else could stop it."""
         faults = down("modal", 0, STARTUP_MAX_SECONDS + 60 * minutes, only=("cancel",))
         training = Training(crashes=True, startup=5, again_after=60)
-        assert told(played(Scene(training=training, faults=faults, dies_at=30))) == NEVER_BEGAN
+        assert told(played(Scene(training=training, faults=faults, dies_at=30))) == CRASH_ENDED
 
     def test_a_cancel_refused_for_hours_ends_the_attempts_and_the_studio_never_says_stopped(
         self, monkeypatch, tmp_path

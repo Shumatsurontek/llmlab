@@ -9,8 +9,8 @@
   .play-bar > .select { width: 176px; }
   .play-bar > .moves { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .moves output { min-width: 88px; text-align: center; color: var(--ink-quiet); font-variant-numeric: tabular-nums; }
-  .moves .button { width: 32px; padding: 0; }
-  .moves .button[data-kind="main"] { width: 88px; }
+  .moves .button { width: 88px; }
+  .moves .button[aria-label] { width: 32px; padding: 0; }
   .moves .button svg { flex: none; }
   .moves [data-back] svg { rotate: 180deg; }
 

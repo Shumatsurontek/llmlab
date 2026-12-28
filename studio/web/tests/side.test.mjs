@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, from, next) => next(/^\.\.?\/[^.]+$/.test(name) ? `${name}.ts` : name, from) });
-const { answeredAt, flatterySaid, gapSaid, headlineOf, homeOf, moneyOf, priceIsReady, progressOf, reasonsOf, verdictSaid } = await import("../lib/side.ts");
+const { answeredAt, flatterySaid, gapSaid, headlineOf, homeOf, isDrafting, isShared, moneyOf, priceIsReady, progressOf, reasonsOf, verdictSaid } = await import("../lib/side.ts");
 
 const METHODS = ["lora", "dora", "qlora"];
 const run = (place, over = {}) => ({
@@ -109,4 +109,28 @@ test("a price can be opened only once it is made", () => {
   assert.equal(priceIsReady(run(0, asking)), true);
   assert.equal(priceIsReady(run(0, { ...asking, status: "running" })), false, "it waits behind the others");
   assert.equal(priceIsReady(run(0)), false);
+});
+
+test("between players side by side nobody is picked, and the losses are named", () => {
+  const gaps = { lora: { dora: versus(0.03, -0.05, 0.1, false) }, dora: { lora: versus(-0.03, -0.1, 0.05, false) } };
+  const lost = { ids: ["arc-easy"], said: "lost points on general questions", fell: "General questions fell from 74% to 60%." };
+  const told = { kind: "close", close: true, games_decide: true, pick: null, best: "lora", rival: "dora", gaps };
+  const { title, text } = verdictSaid(...group(told, three(trained, { ...trained, lost }, failed)));
+  assert.equal(title, "Too close to tell");
+  assert.equal(text, "Version 20 (LoRA) is 3 points ahead of version 21 (DoRA) on the next call, which could be chance. Version 21: General questions fell from 74% to 60%. Whole games decide, and the version that you keep plays them.");
+  const sure = { ...told, kind: "keep", close: false, gaps: { ...gaps, lora: { dora: versus(0.2, 0.1, 0.3, true) } } };
+  assert.equal(verdictSaid(...group(sure, three(trained, trained, failed))).title, "These versions haven't played whole games yet", "a sure gap on the next call picks nobody either");
+});
+
+test("in an empty studio, Settings, Saphira and Agents name a use case only once the person opened one", () => {
+  const nothing = { empty: true, picked: false };
+  for (const page of ["/settings/", "/saphira/", "/agents/"]) {
+    assert.equal(isDrafting(page, nothing), true, page);
+    assert.equal(isDrafting(page, { empty: true, picked: true }), false, `${page} once an example is open`);
+    assert.equal(isDrafting(page, { empty: false, picked: false }), false, `${page} once the studio holds a run`);
+    assert.equal(isShared(page), true, "the agents stay in reach from the short sidebar");
+  }
+  assert.equal(isDrafting("/", { empty: true, picked: true }), true, "the home of an empty studio is the ways to begin");
+  assert.equal(isDrafting("/data/", nothing), false);
+  assert.equal(isDrafting("/start/", { empty: false, picked: true }), true);
 });

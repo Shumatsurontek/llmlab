@@ -188,7 +188,8 @@ function Learn({ report, plan, chosen, choose }: { report: TraceReport; plan: Tr
   const talks = !rows || "Conversation" in report.files[0]!.fields;
   const { learn, aside, test } = plan.conversations;
   const answers = plan.answers.learn;
-  const notes = Object.entries(plan.left_out).flatMap(([why, amount]) => LEFT_OUT[why]?.(plural(amount, "conversation is", "conversations are")) ?? []);
+  const cut = plan.cut > 0 ? [`${plural(plan.cut, "conversation is", "conversations are")} too long to read whole. The model learns the start, up to a whole answer.`] : [];
+  const notes = [...cut, ...Object.entries(plan.left_out).flatMap(([why, amount]) => LEFT_OUT[why]?.(plural(amount, "conversation is", "conversations are")) ?? [])];
   return (
     <>
       <Answer title={plan.refusal ? (plan.mixed ? "Choose which kind of answer to learn" : "These choices can't make a use case yet") : `The model learns from ${plural(learn, rows ? "row" : "conversation")}`}>

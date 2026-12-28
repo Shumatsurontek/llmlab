@@ -7,7 +7,7 @@ import type { ColumnsChosen, DatasetSummary } from "@/lib/types";
 
 const TEXTS = ["text"];
 const ANSWERS = ["text", "label", "number"];
-const READS = [...TEXTS, "choices", "number", "label"];
+const READS = [...TEXTS, "choices", "number", "label", "tools"];
 
 /** What the columns become when one more, or one less, is read. The first text is the message, and the others go with it. */
 function reading(columns: DatasetSummary["columns"], chosen: ColumnsChosen, names: string[], answer: string): ColumnsChosen {
@@ -36,14 +36,14 @@ export function Columns({ from, summary, busy, onChange }: { from: React.ReactNo
       <Closed from={from} title={title} line={line} />
       {answer && !stop && <AnswerHills answer={answer} seed={summary.rows} />}
       <table className="table columns-table">
-        <thead><tr><th>Column</th><th>In the first row</th><th>It reads</th><th>It answers</th></tr></thead>
+        <thead><tr><th>Column</th><th>In the first rows</th><th>It reads</th><th>It answers</th></tr></thead>
         <tbody>
-          {columns.map(({ name, kind, first }) => {
+          {columns.map(({ name, kind, firsts }) => {
             const [read, given] = [reads.includes(name), chosen.answer === name];
             return (
               <tr key={name} data-used={read || given}>
                 <td data-tip={name}><span className="two-lines">{name.split(/(?<=[_.-])/).map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>)}</span></td>
-                <td><span className="two-lines">{first}</span></td>
+                <td>{firsts.map((text, index) => <span key={index} className="one-line">{text || "Empty"}</span>)}</td>
                 <td><label><input type="checkbox" className="check" checked={read} disabled={given || ![...READS, "messages"].includes(kind)} aria-label={`It reads ${name}`} onChange={() => change(reading(columns, chosen, read ? reads.filter((one) => one !== name) : [...reads, name], chosen.answer))} /></label></td>
                 <td><label><input type="radio" className="radio" name="gives" checked={given} disabled={!ANSWERS.includes(kind)} aria-label={`It answers with ${name}`} onChange={() => change(reading(columns, chosen, reads.filter((one) => one !== chosen.messages), name))} /></label></td>
               </tr>

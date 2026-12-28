@@ -5,9 +5,7 @@ import time
 from dataclasses import replace
 
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from studio.api import create_app
 from studio.changes import desk, ops, voice
 from studio.changes.ops import Step, carry_out, in_words
 from studio.claude_cli import ClaudeFailed
@@ -91,8 +89,7 @@ def table(connection, paths, monkeypatch):
             return desk.view(connection, self.project, work.change, writer="claude")
 
         def hand(self, *steps: Step) -> dict:
-            made = desk.by_hand(connection, self.project, steps=list(steps), writer="claude")
-            return desk.view(connection, self.project, made, writer="claude")
+            return self.ask(Hears(*steps))
 
         def apply(self, change: dict) -> dict:
             return desk.apply(
@@ -343,27 +340,25 @@ def test_the_schema_given_to_claude_has_the_same_bounds():
     assert fields["steps"]["items"]["properties"]["text"]["maxLength"] == ops.TEXT_CHARS
 
 
-def test_the_page_can_do_the_whole_way_in_the_simulation(paths, trainer, studio):
+def test_the_page_can_do_the_whole_way_in_the_simulation(client, studio):
     studio.advance(studio.create(examples=75))
-    with TestClient(create_app(paths, trainer, None, with_worker=False), base_url="http://127.0.0.1") as page:
-        page.headers["origin"] = "http://127.0.0.1"
-        base = "/api/projects/emoji"
-        before = page.get(f"{base}/next-set").json()
-        assert before["now"] is None and before["applied"] == [] and len(before["rows"]) >= 75
-        asked = page.post(
-            f"{base}/changes", json={"said": "Balance the kinds", "model": SONNET, "max_usd": 0.0}
-        )
-        assert asked.status_code == 200, asked.text
-        deadline = time.monotonic() + 10
-        while (now := page.get(f"{base}/next-set").json())["now"]["state"] == "reading":
-            assert time.monotonic() < deadline
-            time.sleep(0.02)
-        change = now["now"]
-        assert change["steps"] == ["Keep at most 5 of each kind to learn from, drawn at random"]
-        done = page.post(f"{base}/changes/{change['id']}/apply", json={"sha": change["preview"]["sha"]})
-        assert done.status_code == 200, done.text
-        after = page.get(f"{base}/next-set").json()
-        assert len(after["rows"]) == change["preview"]["left"] and after["now"] is None
-        assert [entry["id"] for entry in after["applied"]] == [change["id"]]
-        page.post(f"{base}/changes/{change['id']}/undo", json={})
-        assert len(page.get(f"{base}/next-set").json()["rows"]) == len(before["rows"])
+    base = "/api/projects/emoji"
+    before = client.get(f"{base}/next-set").json()
+    assert before["now"] is None and before["applied"] == [] and len(before["rows"]) >= 75
+    asked = client.post(
+        f"{base}/changes", json={"said": "Balance the kinds", "model": SONNET, "max_usd": 0.0}
+    )
+    assert asked.status_code == 200, asked.text
+    deadline = time.monotonic() + 10
+    while (now := client.get(f"{base}/next-set").json())["now"]["state"] == "reading":
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    change = now["now"]
+    assert change["steps"] == ["Keep at most 5 of each kind to learn from, drawn at random"]
+    done = client.post(f"{base}/changes/{change['id']}/apply", json={"sha": change["preview"]["sha"]})
+    assert done.status_code == 200, done.text
+    after = client.get(f"{base}/next-set").json()
+    assert len(after["rows"]) == change["preview"]["left"] and after["now"] is None
+    assert [entry["id"] for entry in after["applied"]] == [change["id"]]
+    client.post(f"{base}/changes/{change['id']}/undo", json={})
+    assert len(client.get(f"{base}/next-set").json()["rows"]) == len(before["rows"])

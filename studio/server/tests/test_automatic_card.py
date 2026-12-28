@@ -23,7 +23,8 @@ def plans(connection, **settings) -> dict[str, dict]:
             model=catalogue.DEFAULT_MODEL,
             settings=RENTED.model_copy(update={"gpu": card.id, **settings}),
             rows=ROWS,
-            scoring_seconds=300,
+            system="",
+            scoring=estimate.Span.exactly(300),
         )
         for card in catalogue.CARDS
     }
@@ -134,7 +135,7 @@ def test_the_automatic_card_is_no_part_of_a_recipe():
 
 def test_each_method_marks_one_card_as_the_automatic_one(connection):
     ideas = estimate.typical(
-        estimate.past(connection), model=catalogue.DEFAULT_MODEL, examples=200, settings=RENTED
+        estimate.past(connection), model=catalogue.DEFAULT_MODEL, examples=200, settings=RENTED, system=""
     )
     marked = [(idea["method"], idea["gpu"]) for idea in ideas if idea["automatic"]]
     assert marked == [(method.id, "L4") for method in catalogue.METHODS]

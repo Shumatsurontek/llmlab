@@ -8,6 +8,7 @@ from collections import Counter
 from dataclasses import replace
 
 import pytest
+from conftest import ORIGIN
 from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.errors import Refused
@@ -21,7 +22,6 @@ from studio.trainer.score_job import follow
 from studio import engine, library, measure
 from studio.projects import load_project
 
-ORIGIN = "http://127.0.0.1:4600"
 POLITE = "It is polite."
 
 
@@ -65,38 +65,31 @@ def trainer(paths) -> Steered:
 
 
 @pytest.fixture
-def page(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
-        yield opened
-
-
-@pytest.fixture
-def replies(page) -> str:
+def replies(client) -> str:
     """A use case with free answers, made from conversations."""
-    sent = page.post(
+    sent = client.post(
         "/api/traces/files",
         params={"name": "talks.jsonl", "whole_lines_only": False},
         content=_talks(400).encode(),
         headers={"content-type": "application/octet-stream"},
     ).json()
     shares = {**sent["usual"], "kind": None}
-    plan = page.post(f"/api/traces/{sent['id']}/plan", json={**shares, "system": ""}).json()
+    plan = client.post(f"/api/traces/{sent['id']}/plan", json={**shares, "system": ""}).json()
     assert plan["refusal"] == "" and plan["form"] == "text", plan
     named = {"name": "Replies", "goal": plan["goal"], "training_prompt": plan["training_prompt"]}
-    made = page.post(f"/api/traces/{sent['id']}/use-case", json={**shares, **named})
+    made = client.post(f"/api/traces/{sent['id']}/use-case", json={**shares, **named})
     assert made.status_code == 200, made.text
     return made.json()["project"]
 
 
 @pytest.fixture
-def judge(page, paths, connection, trainer, replies):
-    return Judge(page, paths, connection, trainer, replies)
+def judge(client, paths, connection, trainer, replies):
+    return Judge(client, paths, connection, trainer, replies)
 
 
 class Judge:
-    def __init__(self, page, paths, connection, trainer, project: str) -> None:
-        self.page, self.paths, self.connection, self.trainer = page, paths, connection, trainer
+    def __init__(self, client, paths, connection, trainer, project: str) -> None:
+        self.client, self.paths, self.connection, self.trainer = client, paths, connection, trainer
         self.id = project
 
     @property
@@ -104,10 +97,10 @@ class Judge:
         return load_project(self.paths.own_projects, self.id)
 
     def get(self) -> dict:
-        return self.page.get(f"/api/projects/{self.id}/judge").json()
+        return self.client.get(f"/api/projects/{self.id}/judge").json()
 
     def post(self, action: str, body: dict | None = None, status: int = 200) -> dict:
-        found = self.page.post(f"/api/projects/{self.id}/judge/{action}", json=body or {})
+        found = self.client.post(f"/api/projects/{self.id}/judge/{action}", json=body or {})
         assert found.status_code == status, found.text
         return found.json()
 
@@ -305,7 +298,7 @@ def test_a_refused_judge_stops_a_run_at_each_of_its_doors(judge, studio):
     _to_price(studio, pipeline)
     _say_of_the_judge(judge, ready=False)
     settings = studio.pipeline(pipeline)["config"]["settings"]
-    plan = judge.page.get(f"/api/pipelines/{pipeline}/price", params=settings).json()
+    plan = judge.client.get(f"/api/pipelines/{pipeline}/price", params=settings).json()
     assert not plan["allowed"] and "The judge isn't ready" in plan["refusal"]
     with pytest.raises(Refused, match="The judge isn't ready"):
         studio.approve_price(pipeline)
@@ -472,7 +465,10 @@ def test_a_changed_rule_is_proven_on_ten_new_answers_only(judge):
 
 def test_other_rules_read_every_scored_answer_again_before_any_score_moves(judge, studio):
     pipeline = _train(studio, judge.id)
+    studio.score_every_prompt()
     old = studio.step(pipeline, "score")["outputs"]
+    page = f"/api/projects/{judge.id}/benchmark"
+    assert judge.client.get(page).json()["correction"] == ""
     judge.post("rules", {"rules": [POLITE]})
     assert judge.get()["stage"] == "scoring"
     assert judge.project.rules == (judging.SAME_MEANING,), "the old scores stay until the last answer is read"
@@ -486,12 +482,16 @@ def test_other_rules_read_every_scored_answer_again_before_any_score_moves(judge
         for name, key in names.items():
             saved = measure.find(studio.connection, key)
             earlier = measure.find(studio.connection, old["tests"][test][name])
+            if earlier is None:
+                assert saved is None and name not in (measure.TRAINED, measure.PLAIN, "examples")
+                continue
             assert [a["answer"] for a in saved["answers"]] == [a["answer"] for a in earlier["answers"]]
             assert saved["seconds"] == earlier["seconds"], "reading again says nothing about speed"
     told = library.corrections(studio.connection, judge.paths, judge.project, pipeline, 1)
     assert all("compared exactly" not in line for line in told)
     shown = library.benchmark(studio.connection, judge.paths, judge.project)
     assert shown["lines"], "the benchmark reads the new scores"
+    assert judge.client.get(page).json() == json.loads(json.dumps(shown)), "and so does its page"
 
 
 def test_a_stop_keeps_the_rules_in_use(judge):
@@ -549,10 +549,10 @@ def test_the_persons_own_rules_stay_here_when_their_conversations_do(judge):
 
 
 def test_a_proposal_never_asks_for_examples_that_claude_cant_write(judge, studio, monkeypatch):
-    from studio import steps
+    from studio.pilot import PILOTS
 
     seen = {}
-    pilot = steps.PILOTS["stand-in"]
+    pilot = PILOTS["stand-in"]
     original = pilot.propose
     monkeypatch.setattr(
         type(pilot),
@@ -622,7 +622,7 @@ class Witness:
 
     def post(self, action: str, body: dict | None = None) -> bool:
         path = f"/api/projects/{self.judge.id}/judge/{action}"
-        status = self.judge.page.post(path, json=body or {}).status_code
+        status = self.judge.client.post(path, json=body or {}).status_code
         assert status in (200, 409), f"{action} answered {status}"
         self.done.append(action if status == 200 else f"({action})")
         return status == 200
@@ -709,7 +709,7 @@ class Witness:
             self.post(action)
 
 
-def test_no_order_of_actions_uses_rules_against_the_one_rule(paths, connection, page, replies):
+def test_no_order_of_actions_uses_rules_against_the_one_rule(paths, connection, client, replies):
     """Rules are used only if their own latest finished check passed, or if no check was ever refused."""
     trainer = Instant(paths.home)
     folder, reached = paths.own_projects / replies, Counter()

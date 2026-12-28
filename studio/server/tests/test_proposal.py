@@ -4,7 +4,7 @@ import pytest
 from studio.db import dumps, now
 from studio.errors import Refused
 from studio.limits import CLAUDE_LIMIT_USD
-from studio.steps import affordable
+from studio.pipeline.writing import affordable
 
 from studio import advice, engine, measure, pilot
 

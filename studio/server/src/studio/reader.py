@@ -9,6 +9,7 @@ from typing import Protocol
 
 from studio import claude_cli
 from studio.limits import CLAUDE_CALL_SECONDS
+from studio.projects import Project
 
 LETTERS = "ABCD"
 
@@ -178,3 +179,28 @@ def riddles(rows: list[dict], others: list[dict], exact_topics: frozenset[str] =
             }
         )
     return items
+
+
+def judged_rows(project: Project, validation: list[dict], everyone: list[dict]) -> list[dict]:
+    """Four possible meanings per validation message, or nothing when the examples carry no meaning."""
+    if project.ruled:
+        return [{"id": index, "reference": row["answer"]} for index, row in enumerate(validation)]
+    numbered = [{**row, "id": index} for index, row in enumerate(validation)]
+    if not project.judged or not all(row["meaning"] for row in numbered):
+        return []
+    found = riddles(numbered, everyone, project.exact_topics)
+    if len(found) != len(numbered):
+        return []
+    return [
+        {
+            "id": item["id"],
+            "meaning": item["options"][item["right"]],
+            "reference": validation[item["id"]]["answer"],
+            "wrong": _without(item["options"], item["right"]),
+        }
+        for item in found
+    ]
+
+
+def _without(options: list[str], index: int) -> list[str]:
+    return options[:index] + options[index + 1 :]

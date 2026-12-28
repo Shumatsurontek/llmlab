@@ -13,9 +13,10 @@ import { Tips } from "@/components/tips";
 import { limitUsd, lower, percent, usd } from "@/lib/format";
 import { versionOf } from "@/lib/now";
 import { PREVIEW_BUILD } from "@/lib/preview";
+import { isDrafting, isShared } from "@/lib/side";
 import { useBenchmark, useGame, useStudio } from "@/lib/studio-context";
 import type { PipelineSummary, Scoring, Studio } from "@/lib/types";
-import { scoreOf } from "@/lib/verdict";
+import { standing, standingName } from "@/lib/verdict";
 
 const TRAINING = "Training";
 type Place = { href: string; name: string; glyph: GlyphName | "saphira" };
@@ -30,19 +31,15 @@ const AGENTS = "/agents/";
 const GAME_PLACES = ["Home", "Data", TRAINING, "Benchmark", "Models"];
 const GAME_PATHS = ["/data", "/training", "/new", "/evaluate", "/judge", "/benchmark", "/models", "/saphira"];
 const MOST_VERSIONS = 5;
-const DRAFTS = ["/start", "/dataset", "/taken", "/traces"];
 const STATES: Record<Scoring, string> = { scoring: "Scoring", "scored aside": "–", "not scored": "–", scored: "–" };
 
-/** An empty studio opens on the ways to begin, so its home belongs to no use case. */
-const isDrafting = (here: string, empty: boolean) => (empty && here === "/") || DRAFTS.some((path) => here.startsWith(path));
-
 function ProjectMenu() {
-  const { studio, project, game, elsewhere, empty, choose, off } = useStudio();
+  const { studio, project, game, elsewhere, empty, picked, choose, off } = useStudio();
   const opened = game ?? project;
   const [ready, games] = [studio?.projects ?? [], studio?.games ?? []];
   const router = useRouter();
   const here = usePathname();
-  const draft = isDrafting(here, empty);
+  const draft = isDrafting(here, { empty, picked });
   const noteOf = (id: string) => (elsewhere?.project !== id ? "" : elsewhere.status === "waiting" ? "Waiting for you" : "Running");
   return (
     <DropdownMenu.Root>
@@ -76,15 +73,14 @@ function Versions({ studio, live }: { studio: Studio; live: PipelineSummary | un
   if (trained.length === 0 && training.length === 0) return null;
   const tested = trained.filter((line) => line.state !== "scored aside");
   const shown = (tested.length > 0 ? tested : trained).slice(0, MOST_VERSIONS);
-  const test = data.tests.find((entry) => entry.id === data.main_test)!;
   return (
     <>
-      <h2 className="side-title">Versions, {lower(test.name)}</h2>
+      <h2 className="side-title">Versions, {lower(standingName(data))}</h2>
       <nav aria-label="Versions">
         {training.map(({ run, version }) => <Link key={run.id} className="place" data-version={version} href={`/run/?id=${run.id}`}><LiveThumb pipeline={run.id} loop={run.loop} version={version} beat={studio} />Version {version}<span className="num">Training</span></Link>)}
         {shown.map((line) => {
-          const score = scoreOf(line, data.main_test, data.main_metric);
-          return <Link key={line.train_job} className="place" data-version={line.version} href={`/models/?version=${line.version}`}><Thumb version={line} />{line.label}<span className="num">{score === undefined ? STATES[line.state ?? "not scored"] : percent(score)}</span></Link>;
+          const found = standing(data, line);
+          return <Link key={line.train_job} className="place" data-version={line.version} href={`/models/?version=${line.version}`}><Thumb version={line} />{line.label}<span className="num">{found?.said ?? (data.game && line.state === "scored" ? "Not played" : STATES[line.state ?? "not scored"])}</span></Link>;
         })}
         {trained.length > shown.length && <Link className="place" href="/models/">All {trained.length} versions</Link>}
       </nav>
@@ -109,7 +105,7 @@ const Preview = () => <p className="preview" role="note"><strong>Preview, a copy
 
 /** One menu for the whole studio. Training opens the run in progress, when there is one. */
 export function Shell({ children }: { children: React.ReactNode }) {
-  const { studio, project, game, empty, off } = useStudio();
+  const { studio, project, game, empty, picked, off } = useStudio();
   const { data } = useBenchmark();
   const { open } = usePanel();
   const here = usePathname();
@@ -118,7 +114,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const live = studio?.pipelines.find((run) => run.status === "running") ?? studio?.pipelines.find((run) => run.status === "waiting");
   const inTraining = ["/training", "/run", "/new"].some((path) => here.startsWith(path));
   const marked = live !== undefined;
-  const drafting = isDrafting(here, empty);
+  const drafting = isDrafting(here, { empty, picked });
   const playing = game !== null && !drafting && (here === "/" || GAME_PATHS.some((path) => here.startsWith(path)));
   const places = drafting ? PLACES.slice(0, 2) : game ? PLACES.filter(({ name }) => GAME_PLACES.includes(name)) : project?.ruled ? [...PLACES.slice(0, 3), JUDGE, ...PLACES.slice(3)] : PLACES;
   const newest = Math.max(0, ...(data?.lines.map((line) => line.version ?? 0) ?? []));
@@ -139,7 +135,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        {!drafting && <nav className="shared" aria-label="Every use case"><Link href={AGENTS} className="place" aria-current={here.startsWith(AGENTS) ? "page" : undefined}><Tile name="agents" />Agents</Link></nav>}
+        {(!drafting || isShared(here)) && <nav className="shared" aria-label="Every use case"><Link href={AGENTS} className="place" aria-current={here.startsWith(AGENTS) ? "page" : undefined}><Tile name="agents" />Agents</Link></nav>}
         {studio && !off && !drafting && (game ? <GameVersions /> : <Versions studio={studio} live={live} />)}
         <div className="side-end">
           {!drafting && <Link href="/start/" className="place"><Tile name="new" />New use case</Link>}

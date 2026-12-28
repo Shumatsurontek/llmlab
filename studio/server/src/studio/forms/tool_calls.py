@@ -148,9 +148,12 @@ def build(options: dict) -> dict:
         given = read(answer)[0]
         return given is not None and not _differences(right, given)
 
+    def content(row: dict) -> bool:
+        return row["finished"] and _content(read(row["reference"])[0], row["answer"])
+
     def score(rows: list[dict]) -> dict:
         assert rows, "a score needs at least one answer"
-        verdicts, valid, content, right_tool, right_values = [], 0, 0, 0, 0.0
+        verdicts, valid, right_tool, right_values = [], 0, 0, 0.0
         for row in rows:
             right, broken = read(row["reference"])
             assert right is not None, f"the right answer is not a list of valid calls: {broken}"
@@ -158,7 +161,6 @@ def build(options: dict) -> dict:
             found = [why] if given is None else _differences(right, given)
             if not row["finished"]:
                 found = [CUT, *found]
-            content += row["finished"] and _content(right, row["answer"])
             if given is not None:
                 valid += 1
                 right_tool += _tools(given) == _tools(right)
@@ -169,7 +171,7 @@ def build(options: dict) -> dict:
             "metrics": {
                 "success": sum(verdict["share"] for verdict in verdicts) / len(rows),
                 "valid": valid / len(rows),
-                "right_content": content / len(rows),
+                "right_content": sum(map(content, rows)) / len(rows),
                 "right_tool": right_tool / len(rows),
                 "right_values": right_values / len(rows),
             },
@@ -182,6 +184,7 @@ def build(options: dict) -> dict:
         "notices": lambda rows: [],
         "shown": str.strip,
         "score": score,
+        "content": content,
         "settled": settled,
         "same_request": lambda reference, answer: False,
     }

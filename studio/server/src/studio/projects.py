@@ -23,14 +23,12 @@ JUDGED = "judge"
 EXACT = "exact"
 EMOJI_STYLE = "\ufe0f"
 RULED = "rules"
-WHOLE_GAMES = (
-    "The studio can't train on whole games yet. It teaches one answer per example, and a game has up to 28 "
-    "calls to learn, each one after the game's reply."
-)
+ONLY_A_GAME = "This game has no examples of its own. Make a use case from its games, on its Data page."
 UNCHECKED = "Your judge isn't checked yet, so read this score with care."
 REFUSED = "Your judge isn't ready, so read this score with care."
 CHANGED = "Its rules changed after a first score: see how this is scored."
 SET_UPS = ("original", "prompt", "grammar", "examples", "thinking")
+FIRST_PLAIN_LABEL, PLAIN_LABEL = "Prompt only", "Plain prompt"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -58,6 +56,7 @@ class Project:
     id: str
     name: str
     goal: str
+    aim: dict
     instructions: str
     topics: tuple[tuple[str, int], ...]
     topic_labels: dict[str, str]
@@ -93,6 +92,7 @@ class Project:
     stays_here: bool
     most_tokens: int
     source: dict
+    suggested_benchmarks: tuple[str, ...]
 
     @property
     def writable(self) -> bool:
@@ -184,7 +184,11 @@ class Project:
 def read_lines(path: Path) -> tuple[dict, ...]:
     """One JSON value per line. Only a real end of line counts: a text can hold other signs that
     `str.splitlines` would cut at."""
-    return tuple(json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip())
+    try:
+        text = path.read_text(encoding="utf-8")
+        return tuple(json.loads(line) for line in text.split("\n") if line.strip())
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise StudioError(f"The file {path.name} is damaged: {path}") from error
 
 
 def _starters(path: Path, form: Form) -> tuple[dict, ...]:
@@ -194,6 +198,20 @@ def _starters(path: Path, form: Form) -> tuple[dict, ...]:
         found = form.problems(row["question"], row["answer"])
         assert not found, f"{path.name}, line {number}: {found[0]}"
     return rows
+
+
+def _said_today(label: str) -> str:
+    """A use case made before the plain prompt had its name keeps its file, and shows the new name."""
+    return PLAIN_LABEL if label == FIRST_PLAIN_LABEL else label
+
+
+def _form(folder: Path, told: dict) -> Form:
+    """A file that a form needs is named from the folder of its use case, and can't be outside it."""
+    options = {name: value for name, value in told.items() if name != "name"}
+    if "databases" in options:
+        assert Path(options["databases"]).name == options["databases"], "the databases are in the same folder"
+        options["databases"] = str(folder / options["databases"])
+    return forms.load(told["name"], options)
 
 
 def _load_test(folder: Path, entry: dict, *, form: Form, meaning: str, warning: str) -> Test:
@@ -231,7 +249,7 @@ def load_project(root: Path, project_id: str) -> Project:
 def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Project:
     """`judge` stands for the rules in use, to prepare the scores that other rules would give."""
     if PROJECT_ID.match(project_id) and (root / project_id / GAME_FILE).is_file():
-        raise Refused(WHOLE_GAMES)
+        raise Refused(ONLY_A_GAME)
     if not PROJECT_ID.match(project_id) or not (root / project_id / "project.toml").is_file():
         raise StudioError(f"There is no project named {project_id!r}")
     folder = root / project_id
@@ -241,7 +259,7 @@ def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Pro
     if meaning not in (JUDGED, EXACT, RULED):
         raise StudioError(f"{project_id}: meaning is scored by {JUDGED}, {EXACT} or {RULED}, not {meaning!r}")
     held = judge or (judging.load(folder) if meaning == RULED else judging.Held(rules=()))
-    form = forms.load(table["form"]["name"], {k: v for k, v in table["form"].items() if k != "name"})
+    form = _form(folder, table["form"])
     warning = _warning(held) if meaning == RULED else ""
     tests = tuple(
         _load_test(folder, entry, form=form, meaning=meaning, warning=warning) for entry in table["tests"]
@@ -261,6 +279,7 @@ def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Pro
         id=project_id,
         name=table["name"],
         goal=table["goal"],
+        aim=table.get("aim", {}),
         instructions=table["writing"]["instructions"].strip(),
         topics=tuple((topic["name"], topic["share"]) for topic in table["writing"]["topics"]),
         topic_labels={topic["name"]: topic["label"] for topic in table["writing"]["topics"]},
@@ -275,7 +294,7 @@ def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Pro
         baseline_prompt=baselines["system_prompt"],
         baseline_examples=tuple((question, answer) for question, answer in baselines["examples"]),
         baseline_thinking_tokens=baselines["thinking_tokens"],
-        labels={name: baselines["labels"][name] for name in SET_UPS},
+        labels={name: _said_today(baselines["labels"][name]) for name in SET_UPS},
         grammar=(folder / baselines["grammar"]).read_text(encoding="utf-8"),
         main_metric=table["score"]["main"],
         main_test=table["score"]["main_test"],
@@ -296,6 +315,7 @@ def read_project(root: Path, project_id: str, judge: judging.Held | None) -> Pro
         stays_here=table.get("privacy", {}).get("stays_here", False),
         most_tokens=table["limits"].get("tokens", SHORT_TOKENS),
         source=table.get("source", {}),
+        suggested_benchmarks=tuple(table.get("benchmarks", {}).get("suggested", ())),
     )
 
 

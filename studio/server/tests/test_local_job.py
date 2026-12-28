@@ -4,20 +4,19 @@ import threading
 from pathlib import Path
 
 import pytest
-from conftest import wait_until
+from conftest import ORIGIN, wait_until
 from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.benchmarks import desk as benchmark_desk
 from studio.errors import StepFailed
 from studio.judging import desk as judge_desk
 from studio.judging import rules as judging
-from test_judge import POLITE, _train, judge, page, replies  # noqa: F401
+from test_judge import POLITE, _train, judge, replies  # noqa: F401
 from test_prompts_first import held  # noqa: F401
 
 from studio import activations, engine, examples, inside, prompt_check
 
 MODEL = "LiquidAI/LFM3-1.7B"
-ORIGIN = "http://127.0.0.1:4600"
 ERRORS = {
     "file": PermissionError(13, "Permission denied"),
     "studio": StepFailed("The tool that answers was not found."),
@@ -64,6 +63,21 @@ def test_a_job_that_cant_be_built_ends_with_its_reason_and_can_be_asked_again(
     _ask(studio, module, trained)
     engine._work_once(studio.paths, studio.trainer)
     assert _told(studio, table) == ("done", "")
+
+
+@pytest.mark.parametrize("damage", [b'{"question": "Hel', b'{"question": "caf\xc3'])
+def test_a_damaged_file_ends_the_job_with_its_name_and_the_studio_goes_on(studio, trained, damage):
+    _ask(studio, inside, trained)
+    file = studio.paths.run_dir(trained, 1) / "validation.jsonl"
+    whole = file.read_bytes()
+    file.write_bytes(whole + damage)
+    engine._work_once(studio.paths, studio.trainer)
+    status, reason = _told(studio, "insides")
+    assert status == "stopped" and "validation.jsonl is damaged" in reason
+    file.write_bytes(whole)
+    _ask(studio, inside, trained)
+    engine._work_once(studio.paths, studio.trainer)
+    assert _told(studio, "insides") == ("done", "")
 
 
 @pytest.mark.parametrize("kind", ERRORS)

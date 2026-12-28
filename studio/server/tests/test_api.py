@@ -3,21 +3,9 @@ from __future__ import annotations
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.settings import STARTING_SETTINGS
 
 from studio import claude_cli, examples
-
-ORIGIN = "http://127.0.0.1:4600"
-
-
-@pytest.fixture
-def client(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
-        yield opened
-
 
 BODY = {
     "project": "emoji",

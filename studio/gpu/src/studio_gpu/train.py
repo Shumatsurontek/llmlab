@@ -7,13 +7,15 @@ import platform
 import re
 import subprocess
 import time
+from collections.abc import Iterable
 from pathlib import Path
 
-from studio_gpu import checkpoints, methods
+from studio_gpu import checkpoints, methods, turns
 from studio_gpu.report import Report
 
 SHORT_TOKENS = 256
 LONG_TOKENS = 1024
+WHOLE_TOKENS = 4096
 LONG_PIECES = 4
 MAX_EXAMPLES = 20_000
 MAX_EPOCHS = 10
@@ -25,10 +27,12 @@ CHECKPOINTS_KEPT = 2
 ENDING_SECONDS = 90
 MAX_METRICS = 300
 GPU_READ_SECONDS = 2.0
+GIVE_BACK_SECONDS = 10.0
 GPU_READ_TIMEOUT_SECONDS = 5
 LOWEST = "lowest_validation_loss"
 ALL_STEPS, NO_PROGRESS, OUT_OF_TIME = "all", "patience", "time"
 MODEL_FILES = ("*.json", "*.jinja", "*.safetensors", "*.txt", "*.model")
+AS_GIVEN = {"dataset_kwargs": {"skip_prepare_dataset": True}, "remove_unused_columns": False}
 APPLE_USE = re.compile(r'"Device Utilization %"=(\d+)')
 
 
@@ -57,6 +61,42 @@ def conversation(spec: dict, row: dict) -> dict:
     return entry
 
 
+def answers_in(row: dict) -> int:
+    """The answers that an example teaches: the last one, and those marked before it."""
+    return 1 + len(row.get("learned", ()))
+
+
+def read_alone(rows: Iterable[dict], most_tokens: int) -> bool:
+    """Whether a training groups its examples by their length, and not by their number."""
+    return most_tokens > LONG_TOKENS or any(row.get("learned") for row in rows)
+
+
+def readings(batch: int, most_tokens: int) -> int:
+    """How many times the model reads during one step of the usual training. Each time takes a while, however
+    short the text."""
+    return min(batch, LONG_PIECES) if most_tokens > SHORT_TOKENS else 1
+
+
+def every_answer_of(spec: dict, row: dict, tokenizer) -> dict:
+    entry = conversation(spec, row)
+    said = [*entry["prompt"], *entry["completion"]]
+    before = len(entry["prompt"]) - 1 - len(row.get("history", ()))
+
+    def render(messages: list[dict], ask: bool) -> list[int]:
+        return tokenizer.apply_chat_template(
+            messages, add_generation_prompt=ask, return_dict=True, **entry.get("chat_template_kwargs", {})
+        )["input_ids"]
+
+    return turns.encode(said, [*(before + place for place in row.get("learned", ())), len(said) - 1], render)
+
+
+def refuse_cut(lengths: list[int], *, given: int, most: int) -> None:
+    """The library cuts a long text, and silently drops the example when its answer is gone."""
+    long = given - len(lengths) + sum(length >= most for length in lengths)
+    if long:
+        raise RuntimeError(f"{long} of {given} examples are longer than the limit of {most - 1:,} tokens.")
+
+
 def sample_steps(total: int) -> set[int]:
     return {round(total * part / (SAMPLES_PER_RUN - 1)) for part in range(SAMPLES_PER_RUN)}
 
@@ -67,7 +107,7 @@ class GpuReader:
     def __init__(self, torch, device: str) -> None:
         self._torch, self._device = torch, device
         self._percent: int | None = None
-        self._read_at = -math.inf
+        self._read_at = self._given_back_at = -math.inf
         if device == "cuda":
             self.total_gb = round(torch.cuda.get_device_properties(0).total_memory / 1e9)
         else:
@@ -80,6 +120,15 @@ class GpuReader:
             else self._torch.mps.driver_allocated_memory()
         )
         return round(used / 1e9, 1)
+
+    def give_back(self) -> float:
+        """The memory in use, read before a Mac gets back what PyTorch only holds in reserve. Texts of many
+        lengths make that reserve grow by more than 1 GB at each step."""
+        held = self.memory_gb()
+        if self._device != "cuda" and time.monotonic() - self._given_back_at >= GIVE_BACK_SECONDS:
+            self._torch.mps.empty_cache()
+            self._given_back_at = time.monotonic()
+        return held
 
     def percent(self) -> int | None:
         if time.monotonic() - self._read_at >= GPU_READ_SECONDS:
@@ -116,8 +165,9 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     saves = method != methods.FULL
     assert validation, "a training needs at least one validation example"
     most_tokens = spec["most_tokens"]
-    assert most_tokens in (SHORT_TOKENS, LONG_TOKENS), f"{most_tokens} tokens"
+    assert most_tokens in (SHORT_TOKENS, LONG_TOKENS, WHOLE_TOKENS), f"{most_tokens} tokens"
     long_texts = most_tokens > SHORT_TOKENS
+    every_answer = read_alone((*rows, *validation), most_tokens)
 
     report.send("phase", name="Loading the tools")
     import torch
@@ -142,7 +192,8 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     report.send("log", line=f"{name}, {'16' if bf16 else '32'}-bit, PyTorch {torch.__version__}")
 
     batch, epochs = settings["batch_size"], settings["epochs"]
-    pieces = min(batch, LONG_PIECES) if long_texts else 1
+    at_once = turns.AT_ONCE_TOKENS["modal" if device == "cuda" else "mac"]
+    pieces = 1 if every_answer else readings(batch, most_tokens)
     per_epoch = -(-len(rows) // batch)
     total = per_epoch * epochs
     log_every = max(1, total // MAX_METRICS)
@@ -181,7 +232,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             self.loss = self.validation = 0.0
             self.kept_step, self.kept_loss = 0, math.inf
             self.kept_weights: dict = {}
-            self.peak_gb = 0.0
+            self.memory = self.peak_gb = 0.0
             self.sampled: set[int] = set()
             self.waiting: dict | None = None
 
@@ -229,6 +280,10 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 self.kept_step, self.kept_loss = state["kept_step"], state["kept_loss"]
                 self.kept_weights = load_file(folder / checkpoints.KEPT_NAME)
 
+        def held(self) -> None:
+            self.memory = self.gpu.give_back()
+            self.peak_gb = max(self.peak_gb, self.memory)
+
         def put_back(self) -> None:
             learned = self.learned()
             assert learned.keys() == self.kept_weights.keys(), (
@@ -256,8 +311,6 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 return
             self.loss = float(logs["loss"])
             assert math.isfinite(self.loss), f"the loss is {self.loss} at step {state.global_step}"
-            memory = self.gpu.memory_gb()
-            self.peak_gb = max(self.peak_gb, memory)
             metric = {
                 "step": state.global_step,
                 "total": total,
@@ -266,7 +319,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                     (state.global_step - self.first) * tokens_per_step / self.seconds()
                 ),
                 "gpu_percent": self.gpu.percent(),
-                "memory_gb": memory,
+                "memory_gb": self.memory,
                 "memory_total_gb": self.gpu.total_gb,
             }
             if control.should_evaluate:
@@ -315,7 +368,11 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             )
             self.resume()
 
+        def on_prediction_step(self, args, state, control, **_):
+            self.held()
+
         def on_step_end(self, args, state, control, **_):
+            self.held()
             to_end = ENDING_SECONDS + 2 * self.slowest_check
             late = time.monotonic() - began + to_end > spec["most_seconds"]
             if late and state.global_step < total:
@@ -337,10 +394,20 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     if left:
         report.send("log", line=f"Layers left as they are, because they have rows of zeros: {len(left)}")
     live = Live()
-    trainer = methods.trainer_class(method, learning_rate=settings["learning_rate"], device=device)(
+    usual = methods.trainer_class(method, learning_rate=settings["learning_rate"], device=device)
+    if every_answer:
+        learned, followed = (
+            [every_answer_of(spec, row, tokenizer) for row in part] for part in (rows, validation)
+        )
+        turns.refuse_unreadable([*learned, *followed], model.config)
+        report.send("log", line=f"Learns {sum(answers_in(row) for row in rows)} answers of the model")
+    else:
+        learned, followed = ([conversation(spec, row) for row in part] for part in (rows, validation))
+    trainer = (turns.with_every_answer(usual) if every_answer else usual)(
         model=model,
-        train_dataset=Dataset.from_list([conversation(spec, row) for row in rows]),
-        eval_dataset=Dataset.from_list([conversation(spec, row) for row in validation]),
+        train_dataset=Dataset.from_list(learned),
+        eval_dataset=Dataset.from_list(followed),
+        **({"data_collator": turns.in_groups(at_once)} if every_answer else {}),
         processing_class=tokenizer,
         peft_config=methods.adapter(
             method, rank=settings["lora_rank"], modules=tuple(spec["lora_modules"]), untouched=left
@@ -369,14 +436,18 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             report_to="none",
             neftune_noise_alpha=settings["noise"] or None,
             seed=settings["seed"],
+            **(AS_GIVEN if every_answer else {}),
         ),
     )
     lengths, aside = (
         [len(entry["input_ids"]) for entry in part] for part in (trainer.train_dataset, trainer.eval_dataset)
     )
-    longest = max(*lengths, *aside)
-    if longest >= most_tokens:
-        raise RuntimeError(f"An example has {longest} tokens or more. The limit is {most_tokens - 1}.")
+    whole = (
+        [max(row["position_ids"]) + 1 for row in (*learned, *followed)]
+        if every_answer
+        else [*lengths, *aside]
+    )
+    refuse_cut(whole, given=len(rows) + len(validation), most=most_tokens)
     tokens_per_step = sum(lengths) / per_epoch
     trained = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
     report.send("log", line=f"{len(rows)} examples, {total} steps, {trained / 1e6:.1f} M trained parameters")
@@ -421,6 +492,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
         "examples_per_second": round(speed, 2),
         "training_seconds": round(live.training, 1),
         "tokens_per_step": round(tokens_per_step),
+        "readings_per_step": round(trainer.readings / here, 2) if every_answer else pieces,
         "peak_memory_gb": live.peak_gb,
         "trained_parameters": trained,
         "files": list(methods.files(method)),

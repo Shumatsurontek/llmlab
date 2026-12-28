@@ -11,3 +11,11 @@ paths = ['''^\.venv/''', '''^\.runs/''', '''^\.context/''', '''^\.git/''', '''^\
 description = "reference registries: `key = \"author2020word\"` is a citation key, not a credential"
 targetRules = ["generic-api-key"]
 paths = ['''^research/axes/[^/]+/(papers|repos|backlog|claims)\.toml$''']
+
+[[allowlists]]
+description = "`keyphraseId` is a column of a public database of questions, joined to another column: not a credential"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "match"
+paths = ['''^studio/projects/sql/examples\.jsonl$''']
+regexes = ['''(?i)^t\d\.keyphraseid = t\d\.keyphraseid(?:[^\w.=-]|$)''']

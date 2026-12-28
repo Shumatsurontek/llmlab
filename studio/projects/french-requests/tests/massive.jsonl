@@ -1,0 +1,1000 @@
+{"id": 0, "prompt": "réveille-moi à cinq heures du matin cette semaine", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"cinq heures du matin\", \"date\": \"cette semaine\"}}"}
+{"id": 19, "prompt": "olly éteindre les lumières dans la chambre", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"chambre\"}}"}
+{"id": 27, "prompt": "c'est sale ici fais du bruit", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {}}"}
+{"id": 41, "prompt": "je veux le statut sur la luminosité de mon écran", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 63, "prompt": "dis moi pour mes alarmes", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 71, "prompt": "j' aime les chansons de jacques brel", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {\"artist_name\": \"jacques brel\"}}"}
+{"id": 85, "prompt": "dis-moi la date d'aujourd'hui", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"d'aujourd'hui\"}}"}
+{"id": 102, "prompt": "quel temps fait-il cette semaine", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"cette semaine\"}}"}
+{"id": 151, "prompt": "rejoue le encore s'il te plait", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 219, "prompt": "dois je apporter un parapluie demain", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"parapluie\", \"date\": \"demain\"}}"}
+{"id": 261, "prompt": "je peux à peine t'entendre", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_up\", \"arguments\": {}}"}
+{"id": 263, "prompt": "ayons les lumières bleues", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"bleues\"}}"}
+{"id": 279, "prompt": "quelles sont les prévisions d'aujourd'hui pour angers", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"d'aujourd'hui\", \"place_name\": \"angers\"}}"}
+{"id": 286, "prompt": "allume les lumières dans la cuisine", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lighton\", \"arguments\": {\"house_place\": \"cuisine\"}}"}
+{"id": 315, "prompt": "reste calme pendant encore une heure s'il vous plaît", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {\"time\": \"encore une heure\"}}"}
+{"id": 322, "prompt": "activer ma prise", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_on\", \"arguments\": {\"device_type\": \"prise\"}}"}
+{"id": 334, "prompt": "je souhaite connaître la météo à paris", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 355, "prompt": "quel jour de la semaine est le premier avril", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"le premier avril\"}}"}
+{"id": 366, "prompt": "s'il vous plaît dites-moi les dernières nouvelles", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 385, "prompt": "ce qui est sensationnel au temps de l'inde", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"temps de l'inde\"}}"}
+{"id": 389, "prompt": "allumer la prise intelligente", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_on\", \"arguments\": {\"device_type\": \"prise intelligente\"}}"}
+{"id": 391, "prompt": "jouer une musique aléatoire de ma playlist", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 393, "prompt": "jouer une chanson retro dans ma playlist", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"retro\"}}"}
+{"id": 399, "prompt": "retire la première alarme", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_remove\", \"arguments\": {}}"}
+{"id": 411, "prompt": "peux-tu me raconter une blague", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {}}"}
+{"id": 412, "prompt": "raconte moi une blague drôle", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {\"joke_type\": \"drôle\"}}"}
+{"id": 428, "prompt": "éteindre les lumières de la salle de bain", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"salle de bain\"}}"}
+{"id": 437, "prompt": "ouvrir le dossier phoenix", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 443, "prompt": "augmente le volume", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_up\", \"arguments\": {}}"}
+{"id": 451, "prompt": "obtenez-moi le dernier cours de l'action pour costco", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"cours de l'action, costco\"}}"}
+{"id": 468, "prompt": "changer les lumières pour tamiser", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 486, "prompt": "quelle heure est-il dans la ville de new york", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"la ville de new york\"}}"}
+{"id": 491, "prompt": "il fait froid dehors", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"froid\"}}"}
+{"id": 508, "prompt": "quelles alarmes sont réglées", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 555, "prompt": "jouer jacques brel ne me quitte pas", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 564, "prompt": "changer la couleur de la lumière", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {}}"}
+{"id": 585, "prompt": "montre les dernières nouvelles", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 612, "prompt": "veuillez sonner le réveil à huit heures du matin samedi prochain", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"huit heures du matin\", \"date\": \"samedi\", \"alarm_type\": \"réveil\"}}"}
+{"id": 614, "prompt": "commence la playlist", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 668, "prompt": "je veux deux hamburgers et un coca commande-le vite", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"hamburgers, coca\"}}"}
+{"id": 680, "prompt": "tiens moi au courant du prix du bitcoin", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"prix du bitcoin\"}}"}
+{"id": 686, "prompt": "quelle heure est-il maintenant à paris", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 730, "prompt": "éteindre les lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {}}"}
+{"id": 768, "prompt": "parlez-moi des dernières nouvelles politique", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"politique\"}}"}
+{"id": 781, "prompt": "joue bilando", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"bilando\"}}"}
+{"id": 843, "prompt": "démarrer le robot roomba", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"robot roomba\"}}"}
+{"id": 862, "prompt": "paramètres des alarmes", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 920, "prompt": "s’il te plaît retire mon alarmes", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_remove\", \"arguments\": {}}"}
+{"id": 931, "prompt": "enregistrer cette chanson j' aime", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 936, "prompt": "ouvre et joue la musique de ma liste de lecture jogging", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"liste de lecture jogging\"}}"}
+{"id": 944, "prompt": "quel est le décalage horaire entre ici et le japon", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_convert\", \"arguments\": {\"place_name\": \"japon\"}}"}
+{"id": 969, "prompt": "articles de presse sur un sujet particulier", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 974, "prompt": "quelle heure est-il à paris maintenant", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 997, "prompt": "éteindre la lumière du salon", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"du salon\"}}"}
+{"id": 1030, "prompt": "diminue les lumières du salon", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {\"house_place\": \"salon\"}}"}
+{"id": 1047, "prompt": "j'ai besoin de pleurer peux-tu me jouer des chansons rock tristes", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rock\", \"music_descriptor\": \"tristes\"}}"}
+{"id": 1071, "prompt": "allume les lumières dans le couloir", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {\"house_place\": \"couloir\"}}"}
+{"id": 1093, "prompt": "aller sur le site internet du washington post", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"washington post\"}}"}
+{"id": 1098, "prompt": "quel jour de la semaine est le quinze mars", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"le quinze mars\"}}"}
+{"id": 1124, "prompt": "préparer ne me quitte pas de jacques brel à être ensuite lancé", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"jacques brel\", \"song_name\": \"ne me quitte pas\"}}"}
+{"id": 1148, "prompt": "quelle heure est-il à ottawa maintenant", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"ottawa\"}}"}
+{"id": 1156, "prompt": "dernière nouveauté de la journée internationale de la femme", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"journée internationale de la femme\"}}"}
+{"id": 1158, "prompt": "lacher une blague", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {}}"}
+{"id": 1180, "prompt": "retrouvez les articles wapo du aujourd'hui sur trump", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"trump\", \"media_type\": \"wapo\", \"date\": \"aujourd'hui\"}}"}
+{"id": 1191, "prompt": "si c'est le lever du soleil à ottawa quelle heure est-il à paris", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_convert\", \"arguments\": {\"place_name\": \"ottawa, paris\", \"time\": \"lever du soleil\"}}"}
+{"id": 1238, "prompt": "pandora", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 1247, "prompt": "j'ai besoin de savoir si mr. pizza livre", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {\"order_type\": \"livre\", \"business_name\": \"mr. pizza\"}}"}
+{"id": 1256, "prompt": "quelle est la blague la plus drôle que tu connais", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {\"joke_type\": \"drôle\"}}"}
+{"id": 1301, "prompt": "parlez-moi de la politique extérieure de françois hollande", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 1308, "prompt": "trouve les prévisions météorologiques d'aujourd'hui ici", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"d'aujourd'hui\"}}"}
+{"id": 1318, "prompt": "démarrer l'application de musique et jouer une chanson pour moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 1352, "prompt": "diminue le volume du haut-parleur s'il te plaît", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_down\", \"arguments\": {}}"}
+{"id": 1377, "prompt": "veuillez éteindre la lumière de la chambre de mon fils", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"la chambre de mon fils\"}}"}
+{"id": 1379, "prompt": "est-ce que pizza hut fait la livraison", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {\"order_type\": \"livraison\", \"business_name\": \"pizza hut\"}}"}
+{"id": 1404, "prompt": "puis-je s'il te plaît avoir le temps pour demain ici à marseille", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"demain\", \"place_name\": \"marseille\"}}"}
+{"id": 1423, "prompt": "parle moi de trump", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"trump\"}}"}
+{"id": 1440, "prompt": "joue les dernières chansons de rock ayant une notation de quatre ou plus", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rock\", \"music_descriptor\": \"notation de quatre ou plus\"}}"}
+{"id": 1449, "prompt": "quand est easter en l'an deux mille dix-huit", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"deux mille dix-huit\", \"event_name\": \"easter\"}}"}
+{"id": 1454, "prompt": "désactiver l'alarme", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_remove\", \"arguments\": {}}"}
+{"id": 1467, "prompt": "joue slayer", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"slayer\"}}"}
+{"id": 1483, "prompt": "quelles alarmes ai-je définies", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 1489, "prompt": "met les dernières chansons de dalida", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"dalida\"}}"}
+{"id": 1511, "prompt": "montre moi les couleurs de lumières disponibles", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {}}"}
+{"id": 1513, "prompt": "quelle est la température dehors", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"température\"}}"}
+{"id": 1516, "prompt": "commande une pizza aux saucisses chez domino's", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"pizza\", \"business_name\": \"domino's\", \"ingredient\": \"saucisses\"}}"}
+{"id": 1537, "prompt": "montre-moi l'heure actuelle à allemagne", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"allemagne\"}}"}
+{"id": 1546, "prompt": "jouer ma playlist de jams d'été", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"playlist de jams d'été\"}}"}
+{"id": 1554, "prompt": "éteindre les lampes", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"device_type\": \"lampes\"}}"}
+{"id": 1581, "prompt": "quel est le jour le mois et l'année actuels", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {}}"}
+{"id": 1607, "prompt": "dis-moi l'heure actuelle à bordeaux", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"bordeaux\"}}"}
+{"id": 1622, "prompt": "je veux l'explication de la chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 1636, "prompt": "montre moi les dernières nouvelles du gardien", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"gardien\"}}"}
+{"id": 1639, "prompt": "baisse le volume s'il te plaît", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_down\", \"arguments\": {}}"}
+{"id": 1658, "prompt": "je veux voir toutes les alarmes réglées", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 1683, "prompt": "la température de demain doit être chaude oui ou non", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"température, chaude\", \"date\": \"de demain\"}}"}
+{"id": 1684, "prompt": "oui ou non la température de demain doit être chaud", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"température, chaud\", \"date\": \"de demain\"}}"}
+{"id": 1692, "prompt": "trouver un peu de smooth jazz pour moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"smooth jazz\"}}"}
+{"id": 1703, "prompt": "mon aspirateur devrait démarrer entre dix heures et onze heures du matin tous les jours", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"aspirateur\", \"time\": \"dix heures, onze heures du matin\", \"general_frequency\": \"tous les jours\"}}"}
+{"id": 1745, "prompt": "tu aimes la chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 1750, "prompt": "allume toutes les lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"device_type\": \"toutes les lumières\"}}"}
+{"id": 1759, "prompt": "donne moi des nouvelles du president trump", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"president trump\"}}"}
+{"id": 1784, "prompt": "éteindre la salle à manger", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"salle à manger\"}}"}
+{"id": 1786, "prompt": "éteindre la chambre principale", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"chambre principale\"}}"}
+{"id": 1796, "prompt": "date d'aujourd'hui", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"d'aujourd'hui\"}}"}
+{"id": 1811, "prompt": "ouvrir le playlist et jouer la musique", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 1812, "prompt": "s'il te plait fais moi un café sans édulcorant", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {\"coffee_type\": \"sans édulcorant\"}}"}
+{"id": 1830, "prompt": "je veux manger quelque chose d'épicé", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"d'épicé\"}}"}
+{"id": 1833, "prompt": "peux tu mettre la playlist themes en boucle", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"themes\"}}"}
+{"id": 1924, "prompt": "allumer l' aspirateur", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"aspirateur\"}}"}
+{"id": 1960, "prompt": "changer la lumière en couleur rose", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"rose\"}}"}
+{"id": 1962, "prompt": "salut google joue-moi ma playlist wacky dans mon application gaana", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"wacky\"}}"}
+{"id": 1993, "prompt": "peux-tu allumer les lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 2007, "prompt": "s'il vous plaît jouer la chanson treize", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"treize\"}}"}
+{"id": 2035, "prompt": "olly où est ma nourriture", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {}}"}
+{"id": 2075, "prompt": "je veux plus de lumière", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 2082, "prompt": "augmente la lumière", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 2093, "prompt": "apporte-moi le titre de la musique actuelle", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 2094, "prompt": "quelle est la musique qui joue en ce moment", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 2098, "prompt": "que se passe-t-il dans le monde ces jours-ci", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"place_name\": \"monde\"}}"}
+{"id": 2128, "prompt": "la couleur de la lumière doit être atténuée", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 2134, "prompt": "réveillez-moi", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {}}"}
+{"id": 2160, "prompt": "je vais aller dormir maintenant", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {}}"}
+{"id": 2174, "prompt": "qui est le chanteur de ne me quitte pas", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {\"song_name\": \"ne me quitte pas\"}}"}
+{"id": 2203, "prompt": "b. b. c. gros titres du monde", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 2205, "prompt": "silence pendant deux heures", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {\"time\": \"deux heures\"}}"}
+{"id": 2207, "prompt": "ajuste silencieusement", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {}}"}
+{"id": 2220, "prompt": "météo à paris", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 2225, "prompt": "joue lorie pester dans mes rêves", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"dans mes rêves\"}}"}
+{"id": 2230, "prompt": "éteindre la lumière de la cuisine", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"cuisine\"}}"}
+{"id": 2255, "prompt": "puis-je commander à emporter de chez licari's", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"business_name\": \"licari's\", \"order_type\": \"à emporter\"}}"}
+{"id": 2258, "prompt": "ai-je besoin d'un pull-over aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"pull-over\", \"date\": \"aujourd'hui\"}}"}
+{"id": 2264, "prompt": "couleur claire pour la salle d'étude", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {\"house_place\": \"salle d'étude\"}}"}
+{"id": 2288, "prompt": "démarrer le café à six heures du matin", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {\"time\": \"six heures\"}}"}
+{"id": 2298, "prompt": "éteins les lumières maintenant", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {}}"}
+{"id": 2320, "prompt": "comment est le temps ce vendredi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"vendredi\"}}"}
+{"id": 2338, "prompt": "fais une commande d'un paquet de nouilles marque le à emporter", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"nouilles\", \"order_type\": \"à emporter\"}}"}
+{"id": 2355, "prompt": "de quel film la musique provient quel est le nom de la musique", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 2365, "prompt": "c'est quelle chanson à la radio", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 2403, "prompt": "donne-moi plus de lumière", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 2441, "prompt": "éteindre la lumière du hangar", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"hangar\"}}"}
+{"id": 2447, "prompt": "j'ai envie d'avoir de la soupe pour le déjeuner commander du wangs kitchen restaurant une soupe au poulet manchow", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"soupe\", \"business_name\": \"wangs kitchen\", \"business_type\": \"restaurant\", \"meal_type\": \"déjeuner\"}}"}
+{"id": 2472, "prompt": "est ce que l'heure actuelle est correcte pour ma location", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {}}"}
+{"id": 2480, "prompt": "appelle à emporter", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"order_type\": \"à emporter\"}}"}
+{"id": 2496, "prompt": "nouvelles quotidiennes", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 2498, "prompt": "siri aujourd'hui est quelle date", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 2517, "prompt": "comment démarrer l' aspirateur robot", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"aspirateur robot\"}}"}
+{"id": 2545, "prompt": "comment est le temps", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 2566, "prompt": "éteindre ma prise wemo", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {\"device_type\": \"prise wemo\"}}"}
+{"id": 2573, "prompt": "joue ma playlist spotify de danse", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 2647, "prompt": "pourriez-vous s'il vous plaît créer une chaîne pandora pour adele", "history": [], "cat": "music", "reference": "{\"tool\": \"music_settings\", \"arguments\": {\"artist_name\": \"adele\"}}"}
+{"id": 2673, "prompt": "ai-je pensé à définir une alarme de rappel pour mon prochain rendez-vous chez le médecin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {\"event_name\": \"rendez-vous chez le médecin\"}}"}
+{"id": 2679, "prompt": "la température restera-t-elle la même ou va-t-elle se refroidir", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"température\"}}"}
+{"id": 2721, "prompt": "avez-vous une blague drôle pour moi", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {\"joke_type\": \"drôle\"}}"}
+{"id": 2733, "prompt": "commence un pot de café s'il te plaît", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {}}"}
+{"id": 2753, "prompt": "j'ai besoin d'une tasse de café", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {}}"}
+{"id": 2770, "prompt": "joue de la musique du genre jazz olly", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"jazz\"}}"}
+{"id": 2798, "prompt": "alexa joue la musique over the rainbow", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"over the rainbow\"}}"}
+{"id": 2859, "prompt": "olly quelle heure est-il dans cette ville", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"cette ville\"}}"}
+{"id": 2887, "prompt": "s'il vous plaît montrez-moi tous les articles liés à la météo dans les nouvelles du matin", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"météo\", \"media_type\": \"nouvelles du matin\"}}"}
+{"id": 2890, "prompt": "météo courant", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 2903, "prompt": "s'il te plaît démarre l'aspirateur", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"l'aspirateur\"}}"}
+{"id": 2921, "prompt": "quelles sont les nouvelles site internetsur le c. n. n. site internet", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"c. n. n.\"}}"}
+{"id": 2927, "prompt": "quelle heure est-il à lyon", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"lyon\"}}"}
+{"id": 2931, "prompt": "jouer ma philosophie ensuite", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"ma philosophie\"}}"}
+{"id": 2960, "prompt": "démarre l'aspirateur", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_cleaning\", \"arguments\": {\"device_type\": \"l'aspirateur\"}}"}
+{"id": 2975, "prompt": "veuillez changer les couleurs des lumières claires en rouge", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"rouge\"}}"}
+{"id": 2995, "prompt": "s'il vous plaît dites-moi des nouvelles liées à marché financier", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"news_topic\": \"marché financier\"}}"}
+{"id": 3008, "prompt": "pouvez-vous augmenter les lumières pour moi s'il vous plaît", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 3029, "prompt": "je déteste cette chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_dislikeness\", \"arguments\": {}}"}
+{"id": 3060, "prompt": "quelles sont les nouvelles de newsource", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"newsource\"}}"}
+{"id": 3077, "prompt": "couper la prise", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 3099, "prompt": "montrez-moi quelques événements actuels", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 3101, "prompt": "olly allume les nouvelles", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 3116, "prompt": "joue ma chanson préférée de l'année dernière", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"date\": \"l'année dernière\"}}"}
+{"id": 3118, "prompt": "quelle est l'heure normale de l' est en ce moment", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"time_zone\": \"est\"}}"}
+{"id": 3128, "prompt": "olly combien de tornades y a-t-il eu ce mois-ci", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"ce mois-ci\", \"news_topic\": \"tornades\"}}"}
+{"id": 3138, "prompt": "fais-moi une tasse de café avec de la crème au caramel salé", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {\"coffee_type\": \"crème au caramel salé\"}}"}
+{"id": 3146, "prompt": "lire la première piste de ma playlist jacques brel", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"jacques brel\"}}"}
+{"id": 3174, "prompt": "joue la playlist de musique", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 3175, "prompt": "éteins les hauts-parleurs", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {}}"}
+{"id": 3207, "prompt": "lire la chanson de lorie pester dans mes rêves", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"dans mes rêves\"}}"}
+{"id": 3213, "prompt": "régler une nouvelle alarme pour cette heure", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {}}"}
+{"id": 3214, "prompt": "quel est l'état actuel de investigation into trump's ties avec la russie", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"investigation into trump's ties\", \"place_name\": \"russie\"}}"}
+{"id": 3326, "prompt": "éteindre la prise", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 3329, "prompt": "je veux voir les nouvelles", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 3330, "prompt": "j'ai besoin d'entendre une blague", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {}}"}
+{"id": 3364, "prompt": "knocke knocke", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {}}"}
+{"id": 3387, "prompt": "rends - le rouge ici", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"rouge\"}}"}
+{"id": 3398, "prompt": "s'il vous plaît régler mon alarme pour cinq p. m.", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"cinq p. m.\"}}"}
+{"id": 3400, "prompt": "joue une version de jacques brel en direct", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 3401, "prompt": "joue la chanson la plus populaire de jacques brel", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"jacques brel\"}}"}
+{"id": 3408, "prompt": "est-ce qu'il fera beau ce weekend", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"beau\", \"date\": \"ce weekend\"}}"}
+{"id": 3426, "prompt": "à quel degré est-il à l'extérieur", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"degré\"}}"}
+{"id": 3433, "prompt": "nouvelle musique pop", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"pop\"}}"}
+{"id": 3434, "prompt": "meilleure musique rap", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rap\"}}"}
+{"id": 3447, "prompt": "y aura-t-il de la pluie samedi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"pluie\", \"date\": \"samedi\"}}"}
+{"id": 3486, "prompt": "parle plus doucement s'il vous plaît", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_down\", \"arguments\": {}}"}
+{"id": 3489, "prompt": "jouer la musique maintenant s'il vous plaît", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 3503, "prompt": "quel temps fait-il à paris", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 3522, "prompt": "s'il te plait allume les lumières de mon balcon", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lighton\", \"arguments\": {\"house_place\": \"balcon\"}}"}
+{"id": 3539, "prompt": "s'il vous plaît jouer dans mes rêves lorie pester", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"dans mes rêves\"}}"}
+{"id": 3542, "prompt": "changer les lumières du salon en vert et rouge", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"vert et rouge\", \"house_place\": \"salon\"}}"}
+{"id": 3543, "prompt": "je veux que la lumière soit un peu plus rouge", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"rouge\"}}"}
+{"id": 3554, "prompt": "peux-tu mettre la liste de lecture amour", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"liste de lecture amour\"}}"}
+{"id": 3576, "prompt": "quelle est la dernière story de fox news", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"fox news\"}}"}
+{"id": 3581, "prompt": "éteins le son", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {}}"}
+{"id": 3586, "prompt": "quel temps fait-il à paris", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 3590, "prompt": "parle plus fort", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_up\", \"arguments\": {}}"}
+{"id": 3595, "prompt": "plus lumineux", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 3605, "prompt": "quelles sont les dernières nouvelles sur c. n. n.", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"c. n. n.\"}}"}
+{"id": 3606, "prompt": "quelle heure est-il à paris", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 3614, "prompt": "c'est une journée ensoleillée aujourd'hui n'est-ce pas", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"ensoleillée\", \"date\": \"aujourd'hui\"}}"}
+{"id": 3624, "prompt": "les informations de c. n. n.", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"c. n. n.\"}}"}
+{"id": 3631, "prompt": "hey google joue la tous musique jazz pour moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"jazz\"}}"}
+{"id": 3702, "prompt": "olly est-ce que j'ai une alarme réglée pour demain", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {\"date\": \"demain\"}}"}
+{"id": 3723, "prompt": "j'aimerais écouter pour que tu m'aimes encore de céline dion après cette chanson", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"céline dion\"}}"}
+{"id": 3734, "prompt": "allumer les lumières en couleur rouge", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"rouge\"}}"}
+{"id": 3774, "prompt": "désactiver la prise intelligente", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {\"device_type\": \"prise intelligente\"}}"}
+{"id": 3785, "prompt": "éteindre la lumière de la salle de bain s'il vous plaît", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"salle de bain\"}}"}
+{"id": 3809, "prompt": "baisse le volume du haut-parleur", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_down\", \"arguments\": {}}"}
+{"id": 3852, "prompt": "quel temps ont-ils en liège en ce moment", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"liège\"}}"}
+{"id": 3859, "prompt": "s'il te plaît mets ma playlist de musique rap préférée", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rap\"}}"}
+{"id": 3870, "prompt": "quelle est l'heure de réveil de mon réveil que j'ai réglé pour le vol de ce week-end", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {\"alarm_type\": \"réveil\"}}"}
+{"id": 3884, "prompt": "lister les alarmes en cours", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 3894, "prompt": "relis ça", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {}}"}
+{"id": 3967, "prompt": "rap", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rap\"}}"}
+{"id": 3986, "prompt": "régler une alarme à six heures du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"six heures du matin\"}}"}
+{"id": 3993, "prompt": "peux-tu faire éteindre les lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {}}"}
+{"id": 4001, "prompt": "ce qui s'est passé sur les morts ambulants", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"les morts ambulants\"}}"}
+{"id": 4023, "prompt": "quoi de neuf", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 4024, "prompt": "s'il vous plaît éteindre", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 4040, "prompt": "mets la chanson que j'écoute le plus", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 4086, "prompt": "belles paroles", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 4104, "prompt": "quel temps fera-t-il aujourd'hui à tucson", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"aujourd'hui\", \"place_name\": \"tucson\"}}"}
+{"id": 4130, "prompt": "est-ce que mon alarme de rappel est réglée pour le cours de danse", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {\"event_name\": \"cours de danse\"}}"}
+{"id": 4171, "prompt": "éteindre les lumières dans la cuisine", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"cuisine\"}}"}
+{"id": 4178, "prompt": "y a-t-il quelque nouvelles de la présidence", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"présidence\"}}"}
+{"id": 4186, "prompt": "hey olly quelle heure est il", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {}}"}
+{"id": 4217, "prompt": "j'aimerais entendre de bonnes drôles blagues", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {\"joke_type\": \"bonnes drôles\"}}"}
+{"id": 4227, "prompt": "y a-t-il de la pluie dans les prévisions pour la semaine prochaine", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"pluie\", \"date\": \"la semaine prochaine\"}}"}
+{"id": 4232, "prompt": "joue ne me quitte pas par jacques brel", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 4247, "prompt": "maison changer toutes les lumières en bleu", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"bleu\"}}"}
+{"id": 4254, "prompt": "quelle heure est-il sur la côte est des paris", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"paris\", \"time_zone\": \"côte est\"}}"}
+{"id": 4258, "prompt": "quelles sont les dernières nouvelles", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 4268, "prompt": "passer à la chanson suivante dans la liste", "history": [], "cat": "music", "reference": "{\"tool\": \"music_settings\", \"arguments\": {\"player_setting\": \"passer\"}}"}
+{"id": 4272, "prompt": "mon café est froid s'il te plaît fais plus de café", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {}}"}
+{"id": 4273, "prompt": "jouer la chanson ne me quitte pas", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 4299, "prompt": "rendre la lumière ici plus rouge", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"plus rouge\"}}"}
+{"id": 4305, "prompt": "jouer la musique major tom de david bowie", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"david bowie\", \"song_name\": \"major tom\"}}"}
+{"id": 4319, "prompt": "j'ai besoin de me lever à dix heures demain", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"dix\", \"date\": \"demain\"}}"}
+{"id": 4355, "prompt": "comment est le temps là où je suis", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 4376, "prompt": "comment c'est dehors aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 4383, "prompt": "quel temps fera-t-il demain", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"demain\"}}"}
+{"id": 4400, "prompt": "quels sont les articles tendances sur le new york times", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"new york times\"}}"}
+{"id": 4412, "prompt": "quel temps fait-il à paris", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 4449, "prompt": "va t-il pleuvoir à treize heures aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"va, pleuvoir\", \"date\": \"aujourd'hui\", \"time\": \"treize heures\"}}"}
+{"id": 4452, "prompt": "joue des chants", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 4461, "prompt": "est-ce que fongs offrent les dîners seulement", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {\"business_name\": \"fongs\"}}"}
+{"id": 4463, "prompt": "y'a-t-il combien de samedis en mars", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"de samedis en mars\"}}"}
+{"id": 4482, "prompt": "vais-je devoir pelleter mon allée ce matin", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"allée\", \"timeofday\": \"matin\"}}"}
+{"id": 4491, "prompt": "quelles sont les dernières nouvelles sur donald trump", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"person\": \"donald trump\"}}"}
+{"id": 4496, "prompt": "qu'est-ce que vogue a posté aujourd'hui", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"vogue\", \"date\": \"aujourd'hui\"}}"}
+{"id": 4524, "prompt": "olly quelle est la météo pour aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 4560, "prompt": "c'est quelle chanson celle-ci", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 4567, "prompt": "lis-moi les derniers titres de nytimescom", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"nytimescom\"}}"}
+{"id": 4580, "prompt": "quelle heure est-il à ottawa", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"ottawa\"}}"}
+{"id": 4589, "prompt": "définir une notification pour un jeu de sport", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"jeu de sport\"}}"}
+{"id": 4606, "prompt": "trouver des informations sur les stocks aujourd'hui", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 4618, "prompt": "activer la prise intelligente", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_on\", \"arguments\": {\"device_type\": \"prise intelligente\"}}"}
+{"id": 4654, "prompt": "régler une alarme pour six heures trente du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"six heures trente du matin\"}}"}
+{"id": 4673, "prompt": "s'il vous plaît lister toutes mes alarmes", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 4680, "prompt": "dois-je porter des sandales ou des chaussures avec des chaussettes", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 4689, "prompt": "connais tu la météo", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 4710, "prompt": "quel jour est halloween cette année", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"cette année\", \"event_name\": \"halloween\"}}"}
+{"id": 4764, "prompt": "va-t-il pleuvoir lundi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"pleuvoir\", \"date\": \"lundi\"}}"}
+{"id": 4772, "prompt": "dis-moi l'heure dans ce fuseau horaire", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"time_zone\": \"ce fuseau horaire\"}}"}
+{"id": 4784, "prompt": "ai je besoin d'une veste", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"veste\"}}"}
+{"id": 4803, "prompt": "change les lumières dans une teinte différente", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {}}"}
+{"id": 4809, "prompt": "rappel comment je me sens a propos de cette chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 4813, "prompt": "quelle heure est-il dans une autre ville", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"une autre ville\"}}"}
+{"id": 4826, "prompt": "rends les lumières roses", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {\"color_type\": \"roses\"}}"}
+{"id": 4838, "prompt": "jouer toute la musique de garou", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"garou\"}}"}
+{"id": 4854, "prompt": "coupe le son", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {}}"}
+{"id": 4881, "prompt": "rechercher pour trouver l' heure locale actuelle et le fuseau horaire", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {}}"}
+{"id": 4882, "prompt": "quelle heure est-il dans une ville", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"une ville\"}}"}
+{"id": 4890, "prompt": "définir des notifications sur les catastrophes météorologiques actuelles en amérique", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"catastrophes météorologiques\", \"place_name\": \"amérique\"}}"}
+{"id": 4933, "prompt": "va-t-il pleuvoir maintenant", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"pleuvoir\"}}"}
+{"id": 4955, "prompt": "aimeriez-vous voir", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightchange\", \"arguments\": {}}"}
+{"id": 4968, "prompt": "qui a remporté l'élection présidentielle cette année", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"date\": \"cette année\", \"news_topic\": \"l'élection présidentielle\"}}"}
+{"id": 4973, "prompt": "olly joue ne me quitte pas", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"ne me quitte pas\"}}"}
+{"id": 4988, "prompt": "prépare-moi une tasse de café", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {}}"}
+{"id": 4992, "prompt": "éteins les prises", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 5016, "prompt": "dites-moi les nouvelles sur les hauts et les bas du marché des parts", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"les hauts et les bas du marché des parts\"}}"}
+{"id": 5017, "prompt": "pouvez-vous s'il vous plaît faire un café", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_coffee\", \"arguments\": {}}"}
+{"id": 5047, "prompt": "alexa s'il te plaît baisser les lumières dans la maison", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {\"house_place\": \"maison\"}}"}
+{"id": 5051, "prompt": "faire une nouvelle alarme", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {}}"}
+{"id": 5082, "prompt": "nouvelle alarme pour six heures du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"six heures du matin\"}}"}
+{"id": 5085, "prompt": "quelles sont les prévisions météorologiques pour samedi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"samedi\"}}"}
+{"id": 5128, "prompt": "confirmer un billet de voyage en allemand", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"place_name\": \"allemand\"}}"}
+{"id": 5131, "prompt": "s'il vous plaît dites-moi quelle heure est-il à lyon", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"place_name\": \"lyon\"}}"}
+{"id": 5134, "prompt": "trouve des chansons de ma liste de lecture grand orchestre", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"playlist_name\": \"liste de lecture grand orchestre\"}}"}
+{"id": 5159, "prompt": "pouvez-vous jouer la chanson de l'artiste madonna", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"madonna\"}}"}
+{"id": 5165, "prompt": "baisse l'intensité de la lumière", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 5196, "prompt": "je veux savoir pour the brexit", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"the brexit\"}}"}
+{"id": 5199, "prompt": "ajouter mon opinion dans cette super chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 5201, "prompt": "baisser mes lumières à un niveau plus bas de luminosité inférieur", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 5204, "prompt": "convertir huit heures du matin heure de lyon en heure de bruxelles", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_convert\", \"arguments\": {\"place_name\": \"lyon, bruxelles\", \"time\": \"huit heures du matin\"}}"}
+{"id": 5225, "prompt": "quelle est la date le mercredi prochain", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"mercredi\"}}"}
+{"id": 5243, "prompt": "siri s'il te plaît éteindre les lumières dans la salle de bain", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"salle de bain\"}}"}
+{"id": 5245, "prompt": "définir la notification de nouvelle environnemental", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"environnemental\"}}"}
+{"id": 5250, "prompt": "le titre du chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 5258, "prompt": "enregistrer cette chanson dans la playlist", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 5261, "prompt": "est-ce que cette chanson est d' amel bent", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {\"artist_name\": \"amel bent\"}}"}
+{"id": 5324, "prompt": "salut vous avez la livraison à domicile", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {\"order_type\": \"livraison\"}}"}
+{"id": 5328, "prompt": "jouer du rock", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"rock\"}}"}
+{"id": 5339, "prompt": "condition de faible refroidissement", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {}}"}
+{"id": 5349, "prompt": "olly donne-moi un peu de lumière tamisée", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 5378, "prompt": "s.", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 5396, "prompt": "veuillez éteindre la prise", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 5411, "prompt": "quelles sont le populaire histoire sur c. n. n.", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"c. n. n.\"}}"}
+{"id": 5414, "prompt": "jouerez-vous la musique", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 5439, "prompt": "ai-je besoin d'un parapluie pour la nuit", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"parapluie\", \"timeofday\": \"pour la nuit\"}}"}
+{"id": 5468, "prompt": "ai-je besoin de prendre un lunettes de soleil", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"lunettes de soleil\"}}"}
+{"id": 5475, "prompt": "j'ai besoin que tu me lèves à six heures du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"six heures du matin\"}}"}
+{"id": 5488, "prompt": "commande une pizza en livraison", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"pizza\", \"order_type\": \"livraison\"}}"}
+{"id": 5501, "prompt": "s'il te plait mets toutes les lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {\"device_type\": \"toutes les lumières\"}}"}
+{"id": 5529, "prompt": "à quelle heure dois-je aller faire une randonnée", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"event_name\": \"randonnée\"}}"}
+{"id": 5570, "prompt": "trouve de la nourriture et commande", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {}}"}
+{"id": 5574, "prompt": "égayer des lumières dans le salon", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {\"house_place\": \"salon\"}}"}
+{"id": 5590, "prompt": "la température ouverte", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"température\"}}"}
+{"id": 5593, "prompt": "joue ne me quitte pas par jacques brel", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"artist_name\": \"jacques brel\", \"song_name\": \"ne me quitte pas\"}}"}
+{"id": 5611, "prompt": "réduire le volume", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_down\", \"arguments\": {}}"}
+{"id": 5614, "prompt": "que ce qu'il y a à la radio maintenant", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 5635, "prompt": "m'assurer que je dois me lever à six heures du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"six\", \"timeofday\": \"matin\"}}"}
+{"id": 5678, "prompt": "quel jour de la semaine est le quinze août", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"le quinze août\"}}"}
+{"id": 5721, "prompt": "montre-moi la météo de demain dans cette région", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"de demain\", \"place_name\": \"cette région\"}}"}
+{"id": 5727, "prompt": "éclaire la lumière de la salle", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {\"house_place\": \"salle\"}}"}
+{"id": 5797, "prompt": "dois-je mettre un imperméable avant de sortir", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"imperméable\"}}"}
+{"id": 5837, "prompt": "parle moi de la météo de cette semaine", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"de cette semaine\"}}"}
+{"id": 5871, "prompt": "comment est le climat de maïssour aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"climat de maïssour\", \"date\": \"aujourd'hui\"}}"}
+{"id": 5888, "prompt": "éteignez s'il vous plait", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_off\", \"arguments\": {}}"}
+{"id": 5902, "prompt": "vérifier si l'alarme est réglée pour six heures du matin", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {\"time\": \"six heures du matin\"}}"}
+{"id": 5919, "prompt": "quelle est la dernière mise à jour sur new york bridge proposal", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"new york bridge proposal\"}}"}
+{"id": 5953, "prompt": "la ville est-elle moins chère ou plus chère à vivre", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"place_name\": \"ville\"}}"}
+{"id": 5985, "prompt": "montre moi les dernières nouvelles de un", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"media_type\": \"un\"}}"}
+{"id": 5988, "prompt": "régler les lumières à un niveau inférieur s'il vous plaît", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 5996, "prompt": "aurai-je besoin de mes bottes de neige cet après-midi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"bottes de neige\", \"timeofday\": \"cet après-midi\"}}"}
+{"id": 6014, "prompt": "c'est quel artiste celui-ci", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 6015, "prompt": "diminuer la luminosité des lumières", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightdim\", \"arguments\": {}}"}
+{"id": 6025, "prompt": "aurai-je besoin de la crème solaire cet après-midi", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"crème solaire\", \"timeofday\": \"cet après-midi\"}}"}
+{"id": 6050, "prompt": "aurai-je besoin d'un écran solaire plus tard", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"écran solaire\"}}"}
+{"id": 6055, "prompt": "ai-je laissé la lumière allumée dans le garage", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightoff\", \"arguments\": {\"house_place\": \"garage\"}}"}
+{"id": 6072, "prompt": "combien de minutes dois-je attendre pour récupérer ma nourriture de china on the go", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_query\", \"arguments\": {\"business_name\": \"china on the go\"}}"}
+{"id": 6093, "prompt": "dois-je ouvrir le toit solaire", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"ouvrir le toit solaire\"}}"}
+{"id": 6101, "prompt": "y a-t-il des alarmes actuellement définies", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_query\", \"arguments\": {}}"}
+{"id": 6109, "prompt": "enregistre l'avis sur la chanson", "history": [], "cat": "music", "reference": "{\"tool\": \"music_likeness\", \"arguments\": {}}"}
+{"id": 6112, "prompt": "salut commande deux ailes avec frites du magasin d'alimentation chinois", "history": [], "cat": "takeaway", "reference": "{\"tool\": \"takeaway_order\", \"arguments\": {\"food_type\": \"ailes avec frites\", \"business_name\": \"du magasin d'alimentation chinois\"}}"}
+{"id": 6116, "prompt": "info sur la météo de cette semaine", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"cette semaine\"}}"}
+{"id": 6127, "prompt": "recommandes-tu un parapluie", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"parapluie\"}}"}
+{"id": 6134, "prompt": "trouver ce que cette chanson est et dis moi le nom", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {}}"}
+{"id": 6147, "prompt": "trouver des blagues drôle", "history": [], "cat": "general", "reference": "{\"tool\": \"general_joke\", \"arguments\": {\"joke_type\": \"drôle\"}}"}
+{"id": 6151, "prompt": "je veux savoir la météo d'aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"d'aujourd'hui\"}}"}
+{"id": 6166, "prompt": "s'il te plaît coupe le son pendant cinq minutes", "history": [], "cat": "audio", "reference": "{\"tool\": \"audio_volume_mute\", \"arguments\": {\"time\": \"cinq minutes\"}}"}
+{"id": 6174, "prompt": "rends - le plus lumineux ici", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_hue_lightup\", \"arguments\": {}}"}
+{"id": 6178, "prompt": "dois-je porter une veste", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"weather_descriptor\": \"veste\"}}"}
+{"id": 6194, "prompt": "comment est la météo aujourd'hui", "history": [], "cat": "weather", "reference": "{\"tool\": \"weather_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6201, "prompt": "ma journée était pleine de travail olly", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6214, "prompt": "quand arrive l' anniversaire de mon ami", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"event_name\": \"anniversaire\", \"relation\": \"ami\"}}"}
+{"id": 6220, "prompt": "s'il vous plaît voir ce que vous avez écrit pour cette question", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6221, "prompt": "je ne sais pas comment répondre à cette question tu as oublié un mot ou deux", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6227, "prompt": "je vais travailler aujourd'hui", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6241, "prompt": "j'ai aidé un pauvre nécessiteux aujourd'hui olly", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6243, "prompt": "je suis si heureux aujourd'hui j'ai eu des billets pour le concert", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\", \"event_name\": \"concert\"}}"}
+{"id": 6294, "prompt": "olly je viens de nettoyer ma voiture", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6304, "prompt": "comment vous sentez-vous aujourd'hui", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6305, "prompt": "que voulez-vous faire aujourd'hui", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6325, "prompt": "ma journée était extrêmement difficile", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6331, "prompt": "j'ai acheté des billets de baseball de pré-saison", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6337, "prompt": "olly je dois te raconter ma journée", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6352, "prompt": "je suis allé à la boutique", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6353, "prompt": "j'ai besoin d'acheter de l'essence", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6366, "prompt": "dites moi les meilleurs sites touristiques à visiter en allemagne", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"place_name\": \"meilleurs sites touristiques, allemagne\"}}"}
+{"id": 6372, "prompt": "actualités végétales", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {\"news_topic\": \"végétales\"}}"}
+{"id": 6431, "prompt": "aujourd'hui j'ai eu un réunion avec george", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\", \"person\": \"george\", \"event_name\": \"réunion\"}}"}
+{"id": 6448, "prompt": "trump", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6457, "prompt": "es tu intelligent", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6469, "prompt": "tout ce qui te passe par la tête", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6477, "prompt": "scores de base-ball", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6489, "prompt": "recherches sur le web", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6495, "prompt": "peux tu me conseiller s'il te plait", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6496, "prompt": "nouveaux gadgets", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6500, "prompt": "les réseaux sociaux", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {}}"}
+{"id": 6503, "prompt": "j' ai été poursuivi par un chien", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6506, "prompt": "poser des questions triviales", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6533, "prompt": "est tu heureux", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6559, "prompt": "hey olly est-ce que tu aimes ma petite amie", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"relation\": \"petite amie\"}}"}
+{"id": 6594, "prompt": "où je suis allé aujourd'hui", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6600, "prompt": "santé", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6618, "prompt": "raconte des nouvelles intéressantes", "history": [], "cat": "news", "reference": "{\"tool\": \"news_query\", \"arguments\": {}}"}
+{"id": 6633, "prompt": "jeux vidéo", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {}}"}
+{"id": 6650, "prompt": "alexa combien sais-tu de moi", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6652, "prompt": "s'en tenir au régime", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6670, "prompt": "connaissez-vous de bons modèles de tricot gratuits", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6710, "prompt": "es-tu réel", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 6713, "prompt": "annuler une réunion d'affaires le mercredi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"réunion d'affaires\", \"date\": \"mercredi\"}}"}
+{"id": 6726, "prompt": "annuler la prochaine réunion", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"réunion\"}}"}
+{"id": 6746, "prompt": "définir la première semaine de juin comme jour férié dans mon calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"jour férié\", \"time\": \"première semaine de juin\"}}"}
+{"id": 6761, "prompt": "retirer de mon calendrier réunion à neuf heures du matin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"réunion\", \"time\": \"neuf heures\"}}"}
+{"id": 6764, "prompt": "rappelle moi de laver les vitres", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"laver les vitres\"}}"}
+{"id": 6819, "prompt": "olly il y a un bon groupe qui joue ce soir à vingt et une heure au jazz bar je veux y aller", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"un bon groupe qui joue\", \"time\": \"vingt et une heure\", \"timeofday\": \"ce soir\", \"place_name\": \"jazz bar\"}}"}
+{"id": 6850, "prompt": "liste mon emploi du temps aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 6902, "prompt": "mettre en place un rappel le mois prochain pour faire changer l'huile", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"changer l'huile\", \"date\": \"mois prochain\"}}"}
+{"id": 6909, "prompt": "ce qui se passe après une heure et avant trois heures du soir", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"time\": \"après une, avant trois heures du soir\"}}"}
+{"id": 6946, "prompt": "y a-t-il des réunions prévues pour mercredi prochain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"mercredi\", \"event_name\": \"réunions\"}}"}
+{"id": 6959, "prompt": "rappelez-moi ma réunion une heure avant qu'elle ne commence", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\", \"time\": \"une heure\"}}"}
+{"id": 6962, "prompt": "puis- je savoir ce que je dois faire le samedi prochain à six heures du soir", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"samedi\", \"time\": \"six heures du soir\"}}"}
+{"id": 6967, "prompt": "pouvez-vous vérifier les faits sur ce problème", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 6974, "prompt": "j'ai une réception à paris demain rappelle le moi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réception\", \"date\": \"demain\", \"place_name\": \"paris\"}}"}
+{"id": 6980, "prompt": "donnez-moi une liste de choses à faire", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 7000, "prompt": "nouvel évènement", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 7025, "prompt": "supprime le nouvel an du calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"nouvel an\"}}"}
+{"id": 7039, "prompt": "fixez-moi une réunion mardi prochain à onze heures du matin avec jesse", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\", \"date\": \"mardi\", \"time\": \"heures\", \"person\": \"jesse\"}}"}
+{"id": 7055, "prompt": "prendre rendez-vous avec matt à onze heures du matin jeudi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"rendez-vous\", \"date\": \"jeudi\", \"time\": \"onze heures du matin\", \"person\": \"matt\"}}"}
+{"id": 7117, "prompt": "me débarrasser des événements du dix-neuvième de mon calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"date\": \"dix-neuvième\"}}"}
+{"id": 7120, "prompt": "quel est mon emploi du temps aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 7141, "prompt": "est ce que ce programme est établi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 7168, "prompt": "pouvez-vous me donner les détails de la prochaine fonction annuel le vingt six mars", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"vingt six mars\", \"event_name\": \"fonction\", \"general_frequency\": \"annuel\"}}"}
+{"id": 7170, "prompt": "c'est l' anniversaire de ma maman aujourd'hui envoie moi une notification chaque année à cette date", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"anniversaire\", \"date\": \"aujourd'hui\", \"general_frequency\": \"chaque année\", \"relation\": \"maman\"}}"}
+{"id": 7216, "prompt": "une bonne première impression", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 7219, "prompt": "avez-vous placé le rappel de la réunion de demain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"demain\", \"event_name\": \"réunion\"}}"}
+{"id": 7224, "prompt": "où est le lieu dans lequel le mariage de tom va avoir lieu", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"mariage\"}}"}
+{"id": 7257, "prompt": "s'il te plait rappelle moi d'appeler maman dans une demi-heure", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"rappelle\", \"time\": \"dans une demi-heure\", \"relation\": \"maman\"}}"}
+{"id": 7287, "prompt": "rappelle moi mon anniversaire un jour à l'avance", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"anniversaire\", \"date\": \"un jour à l'avance\"}}"}
+{"id": 7289, "prompt": "se débarrasser de tous les événements avec jeff", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"person\": \"jeff\"}}"}
+{"id": 7314, "prompt": "qu'est-ce qu'il y a pour aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 7316, "prompt": "ai-je des rendez vous", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"rendez vous\"}}"}
+{"id": 7319, "prompt": "qu'est-ce qui se passe aujourd'hui à partir minuit", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\", \"time\": \"minuit\"}}"}
+{"id": 7353, "prompt": "faites-moi savoir le temps qu'il fera dans les semaines à venir à nice", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"time\": \"semaines à venir\", \"place_name\": \"nice\"}}"}
+{"id": 7467, "prompt": "donne-moi l'heure des événements", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 7477, "prompt": "rappelez-moi le cinquième mars de chaque année pour organiser des cadeaux d'anniversaire de mariage", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"d'anniversaire de mariage\", \"date\": \"cinquième mars\", \"general_frequency\": \"chaque année\"}}"}
+{"id": 7499, "prompt": "faire un nouveau programme pour la réunion de demain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\", \"date\": \"demain\"}}"}
+{"id": 7570, "prompt": "quel est le plan aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 7583, "prompt": "ami ajoutant un événement dans votre calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 7606, "prompt": "rendez-vous avec joe demain à trois heures", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"demain\", \"time\": \"trois\", \"person\": \"joe\"}}"}
+{"id": 7654, "prompt": "marquer le vingt avril comme l'anniversaire de mon frère", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"l'anniversaire\", \"date\": \"le vingt avril\", \"relation\": \"frère\"}}"}
+{"id": 7660, "prompt": "annuler tous mes rendez-vous après trois heures du matin aujourd'hui et informez-moi des détails", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"rendez-vous\", \"date\": \"aujourd'hui\", \"time\": \"trois heures du matin\"}}"}
+{"id": 7662, "prompt": "pouvez-vous lister mes réunions aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\", \"event_name\": \"réunions\"}}"}
+{"id": 7680, "prompt": "dans mon agenda supprime tous mes événements de golf du mois en cours", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"événements de golf\", \"date\": \"mois\"}}"}
+{"id": 7726, "prompt": "j'ai besoin de quelque chose chaque lundi définissez un rappel pour cela", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"general_frequency\": \"chaque lundi\"}}"}
+{"id": 7730, "prompt": "j'ai besoin de toi pour marquer lundi prochain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"lundi\"}}"}
+{"id": 7751, "prompt": "rappelle moi chaque lundi de sortir les poubelles", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"general_frequency\": \"chaque lundi\"}}"}
+{"id": 7808, "prompt": "rappelle moi j'emmène maman chez le coiffeur jeudi à dix heure du matin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"jeudi\", \"time\": \"dix heure du matin\", \"relation\": \"maman, coiffeur\"}}"}
+{"id": 7817, "prompt": "est-ce vrai pour cette date", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 7836, "prompt": "supprimer tous les événements", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {}}"}
+{"id": 7843, "prompt": "dis-moi dans deux heures que je dois partir pour mon cours de violon qui est à quatre heures p. m. à musicworkz", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"cours de violon\", \"time\": \"deux heures, quatre heures\", \"place_name\": \"musicworkz\"}}"}
+{"id": 7847, "prompt": "préviens-moi quand les inscriptions sont ouvertes", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"inscriptions\"}}"}
+{"id": 7892, "prompt": "supprime le prochain événement aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 7946, "prompt": "quels sont les prochains concerts à paris", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 7953, "prompt": "retirer mon rendez-vous avec mon médecin le samedi s'il vous plaît", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"rendez-vous\", \"date\": \"samedi\", \"relation\": \"mon médecin\"}}"}
+{"id": 7955, "prompt": "mettre cet événement dans un schéma répétitif sur mon calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 7971, "prompt": "définir un rappel deux jours avant l'événement", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"deux jours\"}}"}
+{"id": 7980, "prompt": "dis -moi quand je ai un événement", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 7981, "prompt": "envoyer une alerte avant la réunion", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\"}}"}
+{"id": 8033, "prompt": "quel jour tombe pâques", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"event_name\": \"pâques\"}}"}
+{"id": 8035, "prompt": "rappelle moi de faire changer l'huile", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8042, "prompt": "combien de personnes assistent à ma prochaine réunion", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"réunion\"}}"}
+{"id": 8055, "prompt": "effacer mon rendez vous pour le sept mars", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"rendez vous\", \"date\": \"le sept mars\"}}"}
+{"id": 8056, "prompt": "ai- je un rendez-vous vendredi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"vendredi\"}}"}
+{"id": 8058, "prompt": "ai-je une réunion de vente aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\", \"event_name\": \"réunion de vente\"}}"}
+{"id": 8073, "prompt": "planifie une réunion de vente pour le mercredi à onze heures du matin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion de vente\", \"date\": \"mercredi\", \"time\": \"onze heures du matin\"}}"}
+{"id": 8079, "prompt": "programme un rappel dans une heure pour mon pain à cuire", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"pain à cuire\", \"time\": \"une heure\"}}"}
+{"id": 8140, "prompt": "définir un rappel pour le treizième que je déjeune avec dale", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"treizième\", \"meal_type\": \"déjeune\"}}"}
+{"id": 8148, "prompt": "est-ce que je me suis laissé des rappels", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 8150, "prompt": "ai-je un rappel pour une fête d’anniversaire", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"d’anniversaire\"}}"}
+{"id": 8245, "prompt": "j'aurais besoin d'être informé des services religieux les dimanches à onze heures du matin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"services religieux\", \"date\": \"les dimanches\", \"time\": \"onze heures du matin\"}}"}
+{"id": 8260, "prompt": "s'il vous plaît prévenez-moi un jour avant l' anniversaire de jeff", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"anniversaire\", \"date\": \"un jour avant\", \"person\": \"de jeff\"}}"}
+{"id": 8261, "prompt": "envoyez-moi une alerte et une heure avant mon prochain rendez-vous", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"rendez-vous\", \"time\": \"une heure avant\"}}"}
+{"id": 8302, "prompt": "supprimer la réunion de lundi prochain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"réunion\", \"date\": \"lundi prochain\"}}"}
+{"id": 8343, "prompt": "on est mercredi", "history": [], "cat": "datetime", "reference": "{\"tool\": \"datetime_query\", \"arguments\": {\"date\": \"mercredi\"}}"}
+{"id": 8388, "prompt": "je veux faire la lessive à huit heure du soir créer un rappel", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"time\": \"huit heure du soir\"}}"}
+{"id": 8390, "prompt": "rappelle-moi ma réunion le", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\"}}"}
+{"id": 8409, "prompt": "supprimer mon dîner demain", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"date\": \"demain\", \"meal_type\": \"dîner\"}}"}
+{"id": 8442, "prompt": "veuillez modifier mon calendrier avec cet événement", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8460, "prompt": "montre moi mes événements", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 8469, "prompt": "ce qui est prévu sur mon calendrier aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 8494, "prompt": "à quoi ressemble mon emploi du temps aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 8520, "prompt": "ajouter un événement à l'application de calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8539, "prompt": "rappelle-moi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8541, "prompt": "rappelle moi s'il te plait", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8568, "prompt": "enverrez-vous une invitation de calendrier à james et alice pour le brunch mardi à onze heures du matin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"brunch\", \"date\": \"mardi\", \"time\": \"onze heures\", \"person\": \"james et alice\"}}"}
+{"id": 8579, "prompt": "quelles informations dois-je savoir pour mes réunions d'aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"d'aujourd'hui\", \"event_name\": \"réunions\"}}"}
+{"id": 8598, "prompt": "rappelez-moi de récupérer mark à l'aéroport à six heure l'après midi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"récupérer mark\", \"time\": \"six heure l'après midi\", \"place_name\": \"l'aéroport\"}}"}
+{"id": 8631, "prompt": "effacer ça de mon calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {}}"}
+{"id": 8640, "prompt": "je veux mettre une note sur mon calendrier pour l'événement de demain à la bibliothèque", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"demain\", \"place_name\": \"la bibliothèque\"}}"}
+{"id": 8642, "prompt": "ajouter une conférence téléphonique à quatre heure à mes rappels pour aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"conférence téléphonique\", \"date\": \"aujourd'hui\", \"time\": \"quatre heure\"}}"}
+{"id": 8651, "prompt": "m'informer de l'événement dans mon agenda", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8667, "prompt": "au cours des trois derniers mois combien de réunions ai-je eues avec mr. richards", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"réunions\", \"time\": \"trois derniers mois\", \"person\": \"mr. richards\"}}"}
+{"id": 8694, "prompt": "l'événement comprendra walter et gemma", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"person\": \"walter, gemma\"}}"}
+{"id": 8731, "prompt": "définir une alarme de rappel répétitive pour l'événement facebook auquel je dois assister le sept avril", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"date\": \"le sept avril\", \"media_type\": \"facebook\"}}"}
+{"id": 8741, "prompt": "définir une alerte pour deux p. m.", "history": [], "cat": "alarm", "reference": "{\"tool\": \"alarm_set\", \"arguments\": {\"time\": \"deux p. m.\"}}"}
+{"id": 8767, "prompt": "c'est l'anniversaire de jessica le douze avril", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"le douze avril\", \"person\": \"jessica\"}}"}
+{"id": 8822, "prompt": "info sur les évènements à venir", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {}}"}
+{"id": 8824, "prompt": "qu'est-ce que j'ai prévu pour le dix-neuf à quatorze heures", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"le dix-neuf\", \"time\": \"quatorze heures\"}}"}
+{"id": 8846, "prompt": "ai-je quelque chose de prévu pour le quatre juillet de cette année", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"le quatre juillet de cette année\"}}"}
+{"id": 8853, "prompt": "effacer ma prochaine activité", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {}}"}
+{"id": 8907, "prompt": "mentionne un événement dans le calendrier avec d'autres", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 8912, "prompt": "donnez-moi les événements du calendrier de aujourd'hui après six heures du soir", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"aujourd'hui\", \"time\": \"après six heures du soir\"}}"}
+{"id": 8914, "prompt": "à quelle heure est mon rendez vous le quatre avril", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"le quatre avril\", \"event_name\": \"rendez vous\"}}"}
+{"id": 8916, "prompt": "quel est mon programme de la journée", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"la journée\"}}"}
+{"id": 8978, "prompt": "faites-moi savoir les réunions importantes avec mon patron toute la semaine", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunions importantes avec mon patron\", \"time\": \"toute\"}}"}
+{"id": 9009, "prompt": "supprimer évènement anniversaire de mon calendrier", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"anniversaire\"}}"}
+{"id": 9014, "prompt": "s'il vous plaît définir une notification le vingt trois octobre au sujet de la réunion avec mon collègue", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\", \"date\": \"vingt trois octobre\", \"relation\": \"collègue\"}}"}
+{"id": 9030, "prompt": "retirer du calendrier mon rendez-vous médical d' aujourd'hui", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"rendez-vous médical\", \"date\": \"aujourd'hui\"}}"}
+{"id": 9053, "prompt": "définir un rappel d'événement de réunion avec mona le mardi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"event_name\": \"réunion\", \"date\": \"mardi\", \"person\": \"mona\"}}"}
+{"id": 9059, "prompt": "m'alerter au moment de l'événement", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 9062, "prompt": "peux-tu mettre l' anniversaire de lee le vingt deux juin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {\"date\": \"vingt deux juin\"}}"}
+{"id": 9103, "prompt": "y a-t-il une réunion sur mon calendrier cet après-midi", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"réunion\", \"timeofday\": \"cet après-midi\"}}"}
+{"id": 9107, "prompt": "à quelle heure commence le concert de sally nyollo le trois juin", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"date\": \"trois juin\", \"event_name\": \"concert de sally nyollo\"}}"}
+{"id": 9121, "prompt": "quels jours ai-je réservé", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {}}"}
+{"id": 9149, "prompt": "à quelle heure le dîner de gala cravate noire est-il censé commencer", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_query\", \"arguments\": {\"event_name\": \"dîner de gala cravate noire\"}}"}
+{"id": 9182, "prompt": "annuler mes plans pour aller prendre mes parents à l'aéroport", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"prendre\", \"place_name\": \"l'aéroport\"}}"}
+{"id": 9193, "prompt": "s'il vous plaît fixer cette date pour répéter", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 9202, "prompt": "joue ma station radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9216, "prompt": "joue ma station de radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9236, "prompt": "va sur le canal cent six virgule neuf", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"cent six virgule neuf\"}}"}
+{"id": 9250, "prompt": "je veux écouter la radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9270, "prompt": "joue seulement la frequence neuf cent trente sept nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9284, "prompt": "mets fm", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9291, "prompt": "mettre", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9301, "prompt": "joue f. m.", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9305, "prompt": "écoute nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"nrj\"}}"}
+{"id": 9316, "prompt": "joue au nrj pour moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"nrj\"}}"}
+{"id": 9317, "prompt": "commence la radio maintenant", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9323, "prompt": "commencer pandora", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"app_name\": \"pandora\"}}"}
+{"id": 9341, "prompt": "alexa change la station radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9353, "prompt": "ecouter quelques musique qui joue à la radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9358, "prompt": "démarre la chaîne radio nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9380, "prompt": "je veux que tu part à la radio nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9384, "prompt": "jouer radio c. n. n.", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9394, "prompt": "salut olly mets la radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9408, "prompt": "commencer à allumer la radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9438, "prompt": "peux-tu me jouer une chanson de rap à la radio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"music_genre\": \"rap\"}}"}
+{"id": 9457, "prompt": "joue la chanson ne me quitte pas", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {}}"}
+{"id": 9460, "prompt": "jouer le hip-hop des années quatre-vingt-dix", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"hip-hop des années quatre-vingt-dix\"}}"}
+{"id": 9494, "prompt": "pourrais-tu s'il te plaît mettre la station fm qui joue des chansons pop", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"fm\", \"music_genre\": \"pop\"}}"}
+{"id": 9506, "prompt": "olly écoutons nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"nrj\"}}"}
+{"id": 9520, "prompt": "mets l'émission de radio le dernier docteur", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"media_type\": \"l'émission\"}}"}
+{"id": 9524, "prompt": "captes le programme de nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9528, "prompt": "allume n. p. r. et joue-les sur mes haut-parleurs", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"n. p. r.\", \"device_type\": \"haut-parleurs\"}}"}
+{"id": 9568, "prompt": "jouer les séries concert en live de lorie pester", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9591, "prompt": "joue au programme bhuli bisri yaadien sur nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {}}"}
+{"id": 9601, "prompt": "joue nrj", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"radio_name\": \"nrj\"}}"}
+{"id": 9619, "prompt": "jour prairie maison dans la radio de la voiture", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"device_type\": \"la radio de la voiture\"}}"}
+{"id": 9620, "prompt": "puis-je avoir ça peut vous arriver à la radio dans la chambre", "history": [], "cat": "play", "reference": "{\"tool\": \"play_radio\", \"arguments\": {\"house_place\": \"chambre\"}}"}
+{"id": 9718, "prompt": "reprends l'agent secret", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"reprends\", \"audiobook_name\": \"l'agent secret\"}}"}
+{"id": 9720, "prompt": "reprends l'agent secret", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"reprends\", \"audiobook_name\": \"l'agent secret\"}}"}
+{"id": 9738, "prompt": "pourrais-tu jouer la musique classique pour moi s'il te plaît", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"music_genre\": \"classique\"}}"}
+{"id": 9761, "prompt": "pause", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"pause\"}}"}
+{"id": 9795, "prompt": "reprend savoir aimer", "history": [], "cat": "play", "reference": "{\"tool\": \"play_music\", \"arguments\": {\"song_name\": \"savoir aimer\", \"player_setting\": \"reprend\"}}"}
+{"id": 9844, "prompt": "continuer le dernier chapitre du livre audio que j'écoutais", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"continuer\", \"media_type\": \"livre audio\"}}"}
+{"id": 9853, "prompt": "alexa commence à partir de ma dernière session de joes book", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"audiobook_name\": \"joes book\"}}"}
+{"id": 9857, "prompt": "mon choix d'écouter un audio du début", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {}}"}
+{"id": 9875, "prompt": "lis-moi encore un peu plus le livre de michel houellebecq", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"lis-moi\", \"media_type\": \"livre\", \"audiobook_author\": \"michel houellebecq\"}}"}
+{"id": 9881, "prompt": "ouvre mon livre audio", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"media_type\": \"livre audio\"}}"}
+{"id": 9896, "prompt": "commence le chapitre cinq de l'etranger", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"commence le chapitre cinq\", \"audiobook_name\": \"l'etranger\"}}"}
+{"id": 9897, "prompt": "rejoue victor hugo les misérables", "history": [], "cat": "play", "reference": "{\"tool\": \"play_audiobook\", \"arguments\": {\"player_setting\": \"rejoue\", \"audiobook_name\": \"les misérables\", \"audiobook_author\": \"victor hugo\"}}"}
+{"id": 9918, "prompt": "comment faire une pizza", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"pizza\"}}"}
+{"id": 9924, "prompt": "dis moi la recette de", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {}}"}
+{"id": 9931, "prompt": "olly combien de temps dois-je faire bouillir œuf", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"œuf\", \"cooking_type\": \"bouillir\"}}"}
+{"id": 9941, "prompt": "comment faire cuire du poulet au beurre", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"poulet au beurre\", \"cooking_type\": \"cuire\"}}"}
+{"id": 9952, "prompt": "donne moi un tutoriel de cuisine", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {}}"}
+{"id": 9956, "prompt": "par quoi puis-je remplacer le beurre", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"ingredient\": \"beurre\"}}"}
+{"id": 9962, "prompt": "quelle est la meilleur façon de cuisiner des pasta al dente", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"pasta al dente\"}}"}
+{"id": 9986, "prompt": "bouillir", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"cooking_type\": \"bouillir\"}}"}
+{"id": 10019, "prompt": "s'il vous plaît dites-moi comment je fais cuire douze biscuits à l'avoine", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"biscuits à l'avoine\"}}"}
+{"id": 10023, "prompt": "que ai-je besoin pour faire de l'agneau pathia", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"l'agneau pathia\"}}"}
+{"id": 10055, "prompt": "quelle est la recette du poulet frit", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"poulet frit\"}}"}
+{"id": 10061, "prompt": "que dois-je faire pour le dîner", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"meal_type\": \"dîner\"}}"}
+{"id": 10072, "prompt": "temps de cuisson du poulet au four", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"poulet\", \"device_type\": \"four\"}}"}
+{"id": 10076, "prompt": "pouvez-vous remplacer la bicarbonate de soude pour levure chimique", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"ingredient\": \"bicarbonate de soude pour levure chimique\"}}"}
+{"id": 10077, "prompt": "trouver une recette pour le dîner de ce soir", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"meal_type\": \"dîner\", \"timeofday\": \"ce soir\"}}"}
+{"id": 10090, "prompt": "puis-je obtenir une recette de thon", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"thon\"}}"}
+{"id": 10105, "prompt": "combien de temps dois-je cuire un steak pour obtenir une cuisson mi-saignante", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"steak\"}}"}
+{"id": 10107, "prompt": "j'ai besoin d'une recette de pulao aux légumes", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"pulao aux légumes\"}}"}
+{"id": 10132, "prompt": "combien de temps dois-je cuire un steak pour qu'il soit moyen", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"steak\"}}"}
+{"id": 10150, "prompt": "comment faire des taco", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"taco\"}}"}
+{"id": 10164, "prompt": "combien de temps je fais cuire les macaronis", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {}}"}
+{"id": 10206, "prompt": "comment est préparé le riz", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"riz\"}}"}
+{"id": 10213, "prompt": "liste des célèbres recettes de biryani", "history": [], "cat": "cooking", "reference": "{\"tool\": \"cooking_recipe\", \"arguments\": {\"food_type\": \"biryani\"}}"}
+{"id": 10260, "prompt": "joue scrabble avec moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"scrabble\"}}"}
+{"id": 10286, "prompt": "s'il te plaît commence clash of clans", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"clash of clans\"}}"}
+{"id": 10335, "prompt": "olly jouer au poker avec moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"poker\"}}"}
+{"id": 10339, "prompt": "s'il te plait ouvre le jeux les échecs je veux jouer avec toi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"les échecs\"}}"}
+{"id": 10355, "prompt": "jouer les échecs", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"les échecs\"}}"}
+{"id": 10365, "prompt": "jouer une partie de contra en tant que second joueur", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"contra\"}}"}
+{"id": 10399, "prompt": "s'il te plait ouvre et joue aux chess avec moi", "history": [], "cat": "play", "reference": "{\"tool\": \"play_game\", \"arguments\": {\"game_name\": \"chess\"}}"}
+{"id": 10451, "prompt": "qu'est-ce que je vais faire aujourd'hui", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 10455, "prompt": "qu'est-ce qu'il y a sur ma liste de choses à faire", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"à faire\"}}"}
+{"id": 10494, "prompt": "retirer le crayon de la papeterie", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"papeterie\"}}"}
+{"id": 10501, "prompt": "ajouter le brocoli à ma liste d' épicerie", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"épicerie\"}}"}
+{"id": 10513, "prompt": "je veux faire la liste de course de cette semaine", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"course\"}}"}
+{"id": 10523, "prompt": "supprimer de la liste de lecture mon ancienne liste de chansons en anglais", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"ancienne, anglais\"}}"}
+{"id": 10525, "prompt": "supprimer mon paiement de voiture sur mon calendrier", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10527, "prompt": "supprimer la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10534, "prompt": "comment est la liste des choses à faire pour aujourd'hui", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 10563, "prompt": "peux-tu créer pour moi une liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10570, "prompt": "vérifier ma liste de choses à faire", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"faire\"}}"}
+{"id": 10577, "prompt": "donne-moi toutes mes listes", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 10600, "prompt": "veuillez mettre à jour ma liste d' épicerie avec un gallon de lait à deux pour cent", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"épicerie\"}}"}
+{"id": 10636, "prompt": "crée une liste qui soit disponible", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10640, "prompt": "ajouter du détergent à la liste des choses que je dois acheter", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"choses que je dois acheter\"}}"}
+{"id": 10655, "prompt": "supprimer la liste appelée l'heure de la fête", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"l'heure de la fête\"}}"}
+{"id": 10709, "prompt": "ajoutez ceci à la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10718, "prompt": "pouvez-vous supprimer cet élément de la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10731, "prompt": "lire ce qui est sur ma liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 10743, "prompt": "supprimer cet objet", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10756, "prompt": "vider la liste de course", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"course\"}}"}
+{"id": 10759, "prompt": "lis-moi ma liste de course", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"course\"}}"}
+{"id": 10760, "prompt": "dis-moi cette liste que j'ai écrite il y a deux jours", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"date\": \"deux jours\"}}"}
+{"id": 10772, "prompt": "supprime de mon emploi du temps de la journée mon rendez-vous chez le dentiste", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_remove\", \"arguments\": {\"event_name\": \"rendez-vous chez le dentiste\", \"date\": \"de la journée\"}}"}
+{"id": 10786, "prompt": "effacer ma liste d' activités pour aujourd'hui", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"activités\", \"date\": \"aujourd'hui\"}}"}
+{"id": 10790, "prompt": "supprimer un objet de la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10792, "prompt": "j'ai besoin de faire une liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10804, "prompt": "lire ma liste d' épicerie", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"épicerie\"}}"}
+{"id": 10816, "prompt": "crée une liste de lecture", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10843, "prompt": "retirer le lait de ma liste d' épicerie", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"épicerie\"}}"}
+{"id": 10858, "prompt": "nouvelle liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10887, "prompt": "supprimer ma liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10893, "prompt": "crée une liste de courses s'il te plaît", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"courses\"}}"}
+{"id": 10895, "prompt": "supprimer un objet de ma liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {}}"}
+{"id": 10898, "prompt": "s'il vous plaît ajouter une liste de choses à acheter pour la fête", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"event_name\": \"fête\"}}"}
+{"id": 10915, "prompt": "commencer une nouvelle liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 10940, "prompt": "faire une nouvelle liste de course", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"course\"}}"}
+{"id": 10954, "prompt": "combien de listes ai- je dans les contacts", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 10956, "prompt": "quelles groupes sont répertoriés dans mes contacts", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 10990, "prompt": "sur ma liste de choses à faire enlever vadrouille cuisine", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"à faire\"}}"}
+{"id": 11075, "prompt": "combien de listes ai- je", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 11098, "prompt": "se débarrasser de la liste des taxes à partir de dix-neuf quatre-vingt-dix", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"taxes\", \"date\": \"dix-neuf quatre-vingt-dix\"}}"}
+{"id": 11107, "prompt": "quelle est ma liste actuelle", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"actuelle\"}}"}
+{"id": 11124, "prompt": "lister des objets sur ma liste de travail", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"travail\"}}"}
+{"id": 11125, "prompt": "donnez-moi les détails sur le bon de commande", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 11133, "prompt": "supprimer la liste d' invité que j'ai créée la semaine dernière", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_remove\", \"arguments\": {\"list_name\": \"invité\", \"date\": \"la semaine dernière\"}}"}
+{"id": 11140, "prompt": "fais la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 11146, "prompt": "ajouter des contacts professionnels à la liste de contacts", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {\"list_name\": \"liste de contacts\"}}"}
+{"id": 11157, "prompt": "s'il te plaît créer une nouvelle liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 11189, "prompt": "trouver la liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 11215, "prompt": "liste", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 11250, "prompt": "relisez-moi ma liste d' épicerie", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {\"list_name\": \"épicerie\"}}"}
+{"id": 11259, "prompt": "passe au prochain podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"prochain podcast\"}}"}
+{"id": 11261, "prompt": "suivant", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11270, "prompt": "lire le prochain podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"le prochain podcast\"}}"}
+{"id": 11296, "prompt": "charger tout mon podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11303, "prompt": "joue le podcast plus belle la vie", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_name\": \"plus belle la vie\"}}"}
+{"id": 11306, "prompt": "joue ce podcast que j'écoutais hier", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"j'écoutais hier\"}}"}
+{"id": 11318, "prompt": "lis le prochain épisode d'un podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"prochain épisode\"}}"}
+{"id": 11331, "prompt": "montre moi le meilleur podcast de chansons rock ayant une bonne note", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"chansons rock ayant une bonne note\"}}"}
+{"id": 11339, "prompt": "joue mon podcast le plus regardé", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"le plus regardé\"}}"}
+{"id": 11349, "prompt": "olly recommence le podcast que j'ai commencé hier soir", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"commencé hier soir\"}}"}
+{"id": 11361, "prompt": "joue ce podcast mariage spécial", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_name\": \"mariage spécial\"}}"}
+{"id": 11366, "prompt": "revenir à l' épisode précédent du podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"épisode précédent\"}}"}
+{"id": 11376, "prompt": "je veux écouter podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11418, "prompt": "lance le dernier podcast de jacques brel", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"person\": \"jacques brel\"}}"}
+{"id": 11426, "prompt": "liste la plus consultée", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_query\", \"arguments\": {}}"}
+{"id": 11438, "prompt": "s'il te plaît va au prochain épisode du podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_descriptor\": \"prochain épisode\"}}"}
+{"id": 11451, "prompt": "je veux écouter le dernier podcast le point belge", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11453, "prompt": "commence les podcasts sur r. t. l.", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_name\": \"r. t. l.\"}}"}
+{"id": 11455, "prompt": "passe à la section suivante", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"player_setting\": \"passe à\"}}"}
+{"id": 11476, "prompt": "jouer le précédent podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11505, "prompt": "rejoue mon dernier podcast joué", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"player_setting\": \"rejoue\"}}"}
+{"id": 11514, "prompt": "olly pouvons-nous écouter la réponse à tous les podcasts", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11515, "prompt": "écoutons le podcast touche pas à mon poste", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"podcast_name\": \"touche pas à mon poste\"}}"}
+{"id": 11536, "prompt": "ajouter et démarre ton podcast préféré à la playlist", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"player_setting\": \"démarre\"}}"}
+{"id": 11539, "prompt": "commence le podcast suivant", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {\"player_setting\": \"commence\"}}"}
+{"id": 11546, "prompt": "jouer tous les c'cauet de la semaine précédente", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11554, "prompt": "je veux que tu joues le podcast", "history": [], "cat": "play", "reference": "{\"tool\": \"play_podcasts\", \"arguments\": {}}"}
+{"id": 11570, "prompt": "que se passe t-il dans ma ville", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"ville\"}}"}
+{"id": 11598, "prompt": "veuillez me faire savoir que les expositions canines se déroulent dans ma ville natale", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"ville natale\", \"event_name\": \"expositions canines\"}}"}
+{"id": 11610, "prompt": "donne-moi la liste des spectacles de cirque qui se déroulent dans la ville en ce moment", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"ville\", \"event_name\": \"cirque\"}}"}
+{"id": 11612, "prompt": "quelles expositions d'armes à feu se déroulent à rohn d'alp", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"rohn d'alp\", \"event_name\": \"expositions d'armes à feu\"}}"}
+{"id": 11628, "prompt": "ou se trouve la pharmacie du leavenworth", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"pharmacie\", \"place_name\": \"leavenworth\"}}"}
+{"id": 11636, "prompt": "quels films sont diffusés dans le coin", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {}}"}
+{"id": 11643, "prompt": "quels événements se produisent bientôt", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"time\": \"bientôt\"}}"}
+{"id": 11644, "prompt": "montre-moi les évènements à paris", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 11685, "prompt": "je serais heureux si vous me teniez au courant des événements qui se déroulent dans notre région", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {}}"}
+{"id": 11700, "prompt": "montrez-moi les critiques de mon aire de restauration la plus proche", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"aire de restauration\", \"place_name\": \"la plus proche\"}}"}
+{"id": 11706, "prompt": "quels sont les magasins par ici", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"place_name\": \"par ici\"}}"}
+{"id": 11733, "prompt": "comment est le nouveau film de swat", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {\"movie_name\": \"swat\"}}"}
+{"id": 11770, "prompt": "tous les événements ce weekend à rhône-alpes", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"rhône-alpes\", \"date\": \"ce weekend\"}}"}
+{"id": 11773, "prompt": "trouver un film nominé aux oscars", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {}}"}
+{"id": 11778, "prompt": "où est un bon bar à vin près de chez moi", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"bar à vin\"}}"}
+{"id": 11782, "prompt": "des évènements spéciaux ont-ils lieu près de chez moi ce weekend", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"date\": \"ce weekend\"}}"}
+{"id": 11802, "prompt": "y a-t-il de bonnes pizzerias par ici", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"pizzerias\"}}"}
+{"id": 11825, "prompt": "cherchez un centre commercial à montpelier pour les vêtements pour femmes", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"centre commercial\", \"place_name\": \"montpelier\"}}"}
+{"id": 11841, "prompt": "y a-t-il des foires d'artisanat dans le coin", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"event_name\": \"foires d'artisanat\"}}"}
+{"id": 11844, "prompt": "quelque chose d'intéressant à marseille", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"marseille\"}}"}
+{"id": 11845, "prompt": "olly hit dis - moi quels sont les événements passionnants dans la région de la baie", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"place_name\": \"la région de la baie\"}}"}
+{"id": 11861, "prompt": "quel est le film le mieux noté actuellement sorti", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {}}"}
+{"id": 11871, "prompt": "recommander un film à l'affiche dans ma région", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {}}"}
+{"id": 11875, "prompt": "y a-t-il un festival de la gastronomie dans le coin", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"event_name\": \"festival de la gastronomie\"}}"}
+{"id": 11904, "prompt": "que se passe-t-il ici ce weekend", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"date\": \"ce weekend\"}}"}
+{"id": 11905, "prompt": "olly dis - moi des activités dans ma région ce weekend", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"date\": \"ce weekend\"}}"}
+{"id": 11911, "prompt": "quelque chose de bien se passe ce week end dans la région", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"date\": \"ce week end\"}}"}
+{"id": 11947, "prompt": "quels sont les restaurants près de chez moi", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"restaurants\"}}"}
+{"id": 11953, "prompt": "où se trouve le walmart le plus proche", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_name\": \"walmart\"}}"}
+{"id": 11987, "prompt": "chercher des films proche de moi", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {}}"}
+{"id": 11990, "prompt": "y a-t-il un film diffusé dans les cinémas qui ne soit pas nu", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_movies\", \"arguments\": {\"place_name\": \"cinémas\"}}"}
+{"id": 11999, "prompt": "dis-moi tous les événements dans ma ville aujourd'hui", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 12019, "prompt": "trouve une pâtisserie sans gluten à proximité", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"pâtisserie sans gluten\"}}"}
+{"id": 12070, "prompt": "quand le centre commercial polygone ouvre t il", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"business_name\": \"polygone\"}}"}
+{"id": 12098, "prompt": "montrez-moi les événements musicaux à proximité", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_events\", \"arguments\": {\"event_name\": \"événements musicaux\"}}"}
+{"id": 12127, "prompt": "je dois aller à mouscron à cinq heures du matin le dimanche en train", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"mouscron\", \"date\": \"dimanche\", \"time\": \"cinq heures du matin\"}}"}
+{"id": 12160, "prompt": "pouvez-vous réserver un uber demain", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_agency\": \"uber\", \"date\": \"demain\"}}"}
+{"id": 12161, "prompt": "pouvez-vous réserver un uber après mon départ pour le bureau", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_agency\": \"uber\"}}"}
+{"id": 12162, "prompt": "pouvez-vous réserver un billet de train", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\"}}"}
+{"id": 12189, "prompt": "comment puis-je me rendre à la gare pour un billet", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"gare\"}}"}
+{"id": 12212, "prompt": "appelle le taxi de la ville à l'aéroport", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi\", \"place_name\": \"l'aéroport\"}}"}
+{"id": 12235, "prompt": "veuillez acheter un billet de train pour ce week-end", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"time\": \"week-end\"}}"}
+{"id": 12256, "prompt": "comment est la circulation actuellement près de route du parc central", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {\"place_name\": \"route du parc central\"}}"}
+{"id": 12281, "prompt": "veuillez réserver un billet de train de paris à marseille", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"paris, marseille\"}}"}
+{"id": 12291, "prompt": "billet pour paris", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 12294, "prompt": "montrez-moi les horaires des trains pour l' opéra métropolitain", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"opéra métropolitain\", \"transport_type\": \"trains\"}}"}
+{"id": 12310, "prompt": "donne moi la liste des billets de train de marseille à nice disponibles", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"marseille, nice\", \"transport_type\": \"train\"}}"}
+{"id": 12329, "prompt": "appelle le taxi jaune", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi jaune\"}}"}
+{"id": 12339, "prompt": "réserve un billet de train pour un aller simple pour ce mardi à neuf heures", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"date\": \"mardi\", \"time\": \"neuf heures\", \"transport_descriptor\": \"aller simple\"}}"}
+{"id": 12340, "prompt": "peux-tu s'il te plaît réserver des billets de train pour deux pour ce vendredi", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"date\": \"vendredi\"}}"}
+{"id": 12376, "prompt": "quel est le premier métro à paris", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"paris\", \"transport_type\": \"métro\"}}"}
+{"id": 12383, "prompt": "trouver un taxi à réserver", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi\"}}"}
+{"id": 12402, "prompt": "quand part de ici le prochain train circulant dans la ville", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"transport_type\": \"train\"}}"}
+{"id": 12409, "prompt": "où se trouve la station de gaz la plus proche", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"station de gaz\"}}"}
+{"id": 12413, "prompt": "quelle est la situation actuelle du trafic", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {}}"}
+{"id": 12419, "prompt": "l'itinéraire le plus rapide vers lyon", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"lyon\"}}"}
+{"id": 12442, "prompt": "quelle est la situation de la circulation sur l'autoroute de montpelier", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {\"place_name\": \"montpelier\"}}"}
+{"id": 12468, "prompt": "trouver un billet de train pour paris", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"paris\"}}"}
+{"id": 12511, "prompt": "réserver un billet de train pour voyager", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\"}}"}
+{"id": 12536, "prompt": "réserve moi un ticket de train pour marseille s'il te plait", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"marseille\"}}"}
+{"id": 12548, "prompt": "j'ai besoin d'un retour à la maison", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"place_name\": \"la maison\"}}"}
+{"id": 12553, "prompt": "réservez-moi un taxi pour aller à la localisation", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi\"}}"}
+{"id": 12558, "prompt": "s'il vous plaît réservez-moi un taxi uber", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi\", \"transport_agency\": \"uber\"}}"}
+{"id": 12581, "prompt": "quand est-ce que le f. le train circule aujourd'hui", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"transport_type\": \"train\", \"date\": \"aujourd'hui\"}}"}
+{"id": 12606, "prompt": "j'ai besoin d'obtenir un billet en train pour paris à partir de lyon", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"paris à partir de lyon\"}}"}
+{"id": 12618, "prompt": "combien coûte un billet de train aller-retour pour aller à marseille", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"marseille\", \"transport_type\": \"train\"}}"}
+{"id": 12675, "prompt": "est-ce que le traffic est léger", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {}}"}
+{"id": 12693, "prompt": "à quoi ressemble le trafic sur mon itinéraire habituel pour me rendre au travail", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {}}"}
+{"id": 12710, "prompt": "appelle un taxi", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_taxi\", \"arguments\": {\"transport_type\": \"taxi\"}}"}
+{"id": 12722, "prompt": "commande un billet de train pour boston", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"boston\"}}"}
+{"id": 12835, "prompt": "à quelle heure part le train pour passer", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"transport_type\": \"train\"}}"}
+{"id": 12838, "prompt": "comment est le trafic en le moment", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_traffic\", \"arguments\": {\"time\": \"le moment\"}}"}
+{"id": 12851, "prompt": "montre moi la direction de ma maison", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"maison\"}}"}
+{"id": 12856, "prompt": "directions s'il te plaît", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {}}"}
+{"id": 12883, "prompt": "réserve un billet de train le weekend du vingt-six de montréal au quebec", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"transport_type\": \"train\", \"place_name\": \"montréal, quebec\", \"date\": \"weekend du vingt-six\"}}"}
+{"id": 12951, "prompt": "quel est le plus haut batiment du monde", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"monde\"}}"}
+{"id": 12987, "prompt": "pouvez-vous suivre mes émotions en fonction de façon de je parle", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 12999, "prompt": "quel âge a mariah carey", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"mariah carey\"}}"}
+{"id": 13031, "prompt": "quelle est la pizzeria la plus proche", "history": [], "cat": "recommendation", "reference": "{\"tool\": \"recommendation_locations\", \"arguments\": {\"business_type\": \"pizzeria\"}}"}
+{"id": 13043, "prompt": "je veux une tarte aux patates douces provenant d'une boulangerie locale", "history": [], "cat": "lists", "reference": "{\"tool\": \"lists_createoradd\", \"arguments\": {}}"}
+{"id": 13064, "prompt": "explique moi la physique quantique dans un langage que je comprends", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13069, "prompt": "quelles sont les définitions de l'orange", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"l'orange\"}}"}
+{"id": 13077, "prompt": "quel est l'anniversaire de jean dujardin", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13078, "prompt": "dis moi l' adresse d' omar sy", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13101, "prompt": "combien font un plus un", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 13124, "prompt": "quelle est la taille du cosmos", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13175, "prompt": "vérifier la célébrité où se trouve", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13186, "prompt": "je dois parler à maman", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"relation\": \"maman\"}}"}
+{"id": 13215, "prompt": "quel est le moyen le plus rapide pour mon travail au centre-ville sans confronter le trafic", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"centre-ville\"}}"}
+{"id": 13242, "prompt": "quelle est la meilleure recette de cookies aux pépites de chocolat", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13252, "prompt": "quel était le premier novembre de george eliot", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"de george eliot\"}}"}
+{"id": 13255, "prompt": "s'il vous plaît donnez-moi des informations sur françois mitterand", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"françois mitterand\"}}"}
+{"id": 13298, "prompt": "que fait la célébrité", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13310, "prompt": "combien font deux plus deux", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 13330, "prompt": "quelle taille fait un cachalot", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13340, "prompt": "j'aimerais qu'il puisse calculer la réponse à partir des résultats de recherche comme le fait wolfram alpha", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13346, "prompt": "juste bavardage inactif", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13361, "prompt": "quelle est la définition de la ponctualité", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"ponctualité\"}}"}
+{"id": 13372, "prompt": "à quelle heure sont les matchs de hockey ce soir", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"timeofday\": \"ce soir\"}}"}
+{"id": 13404, "prompt": "quel magasin a des soldes demain", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"demain\"}}"}
+{"id": 13451, "prompt": "j aimerai que mon robot nourrisse and caresse mon chien quand je ne suis pas à la maison", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13457, "prompt": "dites-moi quand je dois partir pour un événement programmé afin que je sois à l'heure", "history": [], "cat": "calendar", "reference": "{\"tool\": \"calendar_set\", \"arguments\": {}}"}
+{"id": 13459, "prompt": "combien font douze divisé par quatre", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 13486, "prompt": "pouvez-vous me montrer une liste de toutes mes commandes récentes", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 13494, "prompt": "donner la définition de la motivation", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"motivation\"}}"}
+{"id": 13513, "prompt": "combien de pattes a un chien", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13548, "prompt": "j'aimerais que vous allumiez la télévision", "history": [], "cat": "iot", "reference": "{\"tool\": \"iot_wemo_on\", \"arguments\": {}}"}
+{"id": 13552, "prompt": "qu'est-ce que six divisé par deux", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 13554, "prompt": "quelle est la taille de michael lonsdale", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"michael lonsdale\"}}"}
+{"id": 13567, "prompt": "convertisseur de devises s'il te plaît", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {}}"}
+{"id": 13607, "prompt": "pourriez-vous s'il vous plaît confirmer si robert est marié", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"robert\"}}"}
+{"id": 13616, "prompt": "où fréquentent la plupart des célébrités", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13618, "prompt": "dis-moi quelque chose que je peux faire pour aider ma communauté aujourd'hui", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 13681, "prompt": "dans combien de pièces gerard depardieu a-t-il joué", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"gerard depardieu\"}}"}
+{"id": 13689, "prompt": "qu'est-ce qu'une chaise", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"chaise\"}}"}
+{"id": 13693, "prompt": "où est le premier méridien", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13714, "prompt": "qu'est-ce qu'une mangue", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"mangue\"}}"}
+{"id": 13722, "prompt": "liste des informations de taux de change pour la journée pour dollar à euro", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"dollar, euro\"}}"}
+{"id": 13740, "prompt": "quel est le taux de change de la chine", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"place_name\": \"chine\"}}"}
+{"id": 13758, "prompt": "quel âge a colette magny", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"colette magny\"}}"}
+{"id": 13761, "prompt": "qu'est-ce qu'un parsec", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13798, "prompt": "combien de miles carrés est le pays moyen sur terre", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 13819, "prompt": "ce qui est arrivé au dow jones aujourd'hui", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"date\": \"aujourd'hui\"}}"}
+{"id": 13847, "prompt": "quel est le taux de change de l'argent du mexique", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"mexique\"}}"}
+{"id": 13855, "prompt": "quelles sont les chansons les plus populaires de lorie pester", "history": [], "cat": "music", "reference": "{\"tool\": \"music_query\", \"arguments\": {\"artist_name\": \"lorie pester\"}}"}
+{"id": 13871, "prompt": "comment décririez-vous un joyeux anniversaire", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"joyeux anniversaire\"}}"}
+{"id": 13888, "prompt": "quelle est la température à paris", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 13895, "prompt": "pouvez-vous me parler de wayne gretszky", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"wayne gretszky\"}}"}
+{"id": 13934, "prompt": "comment va le stock en général", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {}}"}
+{"id": 13966, "prompt": "que vaut l'euro", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"l'euro\"}}"}
+{"id": 13983, "prompt": "subir des conséquences", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {}}"}
+{"id": 13997, "prompt": "combien coûte une maison lambda", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14025, "prompt": "un plus deux égale à combien", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 14026, "prompt": "si un crayon coûte quatre dollars et un livre coûte dix dollars combien je devrais payer si j'achète deux crayons et trois livres", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 14029, "prompt": "quel est le taux de change du dollar américain et de l'euro", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"dollar américain, l'euro\"}}"}
+{"id": 14063, "prompt": "quel était l'anniversaire d'elvis presley", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"d'elvis presley\", \"event_name\": \"l'anniversaire\"}}"}
+{"id": 14071, "prompt": "dis moi ce que je portais hier", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {\"date\": \"hier\"}}"}
+{"id": 14090, "prompt": "cours actuel de l'action facebook", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"business_name\": \"facebook\"}}"}
+{"id": 14096, "prompt": "où sont des montagnes rocheuses", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14130, "prompt": "quel est le prix actuel de googs", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"business_name\": \"googs\"}}"}
+{"id": 14147, "prompt": "définir la couverture", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"couverture\"}}"}
+{"id": 14170, "prompt": "est-ce que anne lauvergeon porte des converse", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"anne lauvergeon\"}}"}
+{"id": 14239, "prompt": "combien vaut le dollar américain par rapport à la livre sterling", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"dollar, livre sterling\"}}"}
+{"id": 14272, "prompt": "hé qu'est-ce qu'un livre", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"livre\"}}"}
+{"id": 14316, "prompt": "quelle est la taille de nantes", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14330, "prompt": "où est né steve jobs", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"steve jobs\"}}"}
+{"id": 14347, "prompt": "qu'est-ce qu'une hypothèse", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"hypothèse\"}}"}
+{"id": 14367, "prompt": "y aura-t-il une quatrième guerre mondiale", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 14412, "prompt": "décrire les nouvelles règles du jeu de football", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 14417, "prompt": "quel océan touche à notre continent", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14419, "prompt": "est-ce qu' angeline a un nouveau film cette année", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"angeline\"}}"}
+{"id": 14449, "prompt": "angèle a-t-elle un nouveau bébé", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"angèle\"}}"}
+{"id": 14465, "prompt": "directions à disneyland", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_query\", \"arguments\": {\"place_name\": \"disneyland\"}}"}
+{"id": 14475, "prompt": "détail du cours de l'action", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {}}"}
+{"id": 14498, "prompt": "donnez-moi la description sur smartphone", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"smartphone\"}}"}
+{"id": 14505, "prompt": "qui est l'actuel premier ministre de la russie", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"russie\"}}"}
+{"id": 14526, "prompt": "quel est le prix du dollar", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"dollar\"}}"}
+{"id": 14530, "prompt": "prévenez-moi quand euro à dollar américain taux comme je m'y attendais", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"euro, dollar américain\"}}"}
+{"id": 14544, "prompt": "s'il vous plaît découvrir le prix de l'action de microsoft dans le nasdaq", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"business_name\": \"microsoft\"}}"}
+{"id": 14553, "prompt": "dis moi si le réchauffement climatique est vrai", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 14567, "prompt": "quel est le plus grand volcan actif sur terre", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"terre\"}}"}
+{"id": 14591, "prompt": "donnez-moi la description d'un circuit de téléviseur", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"circuit de téléviseur\"}}"}
+{"id": 14597, "prompt": "quelle est la population de paris", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14622, "prompt": "décrire ce qu'est une sphère", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"sphère\"}}"}
+{"id": 14644, "prompt": "prix des actions en bourse", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {}}"}
+{"id": 14646, "prompt": "parle-moi des tarifs des vols les moins chers vers mouscron aujourd'hui", "history": [], "cat": "transport", "reference": "{\"tool\": \"transport_ticket\", \"arguments\": {\"place_name\": \"mouscron\", \"date\": \"aujourd'hui\"}}"}
+{"id": 14661, "prompt": "quelle est l'année de naissance de françois hollande", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"françois hollande\"}}"}
+{"id": 14668, "prompt": "décris l'item xy", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {}}"}
+{"id": 14690, "prompt": "ok google qu'est-ce qu'un président", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"président\"}}"}
+{"id": 14700, "prompt": "qu'est ce qu est exactement un obturation en résine des dents", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"obturation en résine des dents\"}}"}
+{"id": 14701, "prompt": "décrivez le jeu de cartes en pierre de coeur", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"jeu de cartes en pierre de coeur\"}}"}
+{"id": 14705, "prompt": "ok google où vit cécile de france", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"cécile de france\"}}"}
+{"id": 14757, "prompt": "divise soixante-seize en deux parties", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_maths\", \"arguments\": {}}"}
+{"id": 14761, "prompt": "donne moi la définition du mot pontificat", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"pontificat\"}}"}
+{"id": 14767, "prompt": "comment décririez-vous une balle", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {\"definition_word\": \"balle\"}}"}
+{"id": 14822, "prompt": "comparer chez les gens", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {}}"}
+{"id": 14874, "prompt": "vérifier le prix de l'action pour les petits beignets", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_stock\", \"arguments\": {\"business_name\": \"petits beignets\"}}"}
+{"id": 14889, "prompt": "s'il te plaît décris cet objet pour moi", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_definition\", \"arguments\": {}}"}
+{"id": 14912, "prompt": "où est né le président grévy", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"grévy\"}}"}
+{"id": 14933, "prompt": "dites-moi les informations sur la géographie de l'inde", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"de l'inde\"}}"}
+{"id": 14963, "prompt": "internet s'il te plait", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 15010, "prompt": "combien vaut un dollar américain en angleterre", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {\"currency_name\": \"dollar américain, angleterre\"}}"}
+{"id": 15039, "prompt": "olly où commencent les montagnes rocheuses", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"les montagnes rocheuses\"}}"}
+{"id": 15056, "prompt": "quel âge a celine dion nouveau petit ami", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"person\": \"celine dion\"}}"}
+{"id": 15095, "prompt": "dans quelle région se trouve paris", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_factoid\", \"arguments\": {\"place_name\": \"paris\"}}"}
+{"id": 15109, "prompt": "siri s'il te plaît vérifie les taux de change", "history": [], "cat": "qa", "reference": "{\"tool\": \"qa_currency\", \"arguments\": {}}"}
+{"id": 15113, "prompt": "quelle est la géologie de cette localisation", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 15137, "prompt": "devenir un hélicoptère", "history": [], "cat": "general", "reference": "{\"tool\": \"general_quirky\", \"arguments\": {}}"}
+{"id": 15155, "prompt": "pouvez-vous télécharger mon dernier selfie sur mon compte facebook", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"compte facebook\"}}"}
+{"id": 15177, "prompt": "merci de retweeter ce post sur twitter", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"retweeter\"}}"}
+{"id": 15187, "prompt": "partage dans la publication d'amis", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {}}"}
+{"id": 15199, "prompt": "qu'est-ce qui se passe", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {}}"}
+{"id": 15203, "prompt": "nouvelles mises à jour", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {}}"}
+{"id": 15225, "prompt": "montre moi les dernières notifications", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {}}"}
+{"id": 15229, "prompt": "y a-t-il un message de mon ami paul sur facebook", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {\"media_type\": \"facebook\", \"person\": \"paul\", \"relation\": \"ami\"}}"}
+{"id": 15271, "prompt": "poste ceci sur mon facebook l. o. l.", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"facebook\"}}"}
+{"id": 15296, "prompt": "lis moi un nouveau post sur mon flux", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {}}"}
+{"id": 15345, "prompt": "s'il te plaît vérifie les sujets tendances sur twitter", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {\"media_type\": \"twitter\"}}"}
+{"id": 15348, "prompt": "qui fait le direct sur facebook maintenant", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {\"media_type\": \"direct sur facebook\"}}"}
+{"id": 15350, "prompt": "je ne suis pas satisfait de tesco s'il vous plaît aidez-moi", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"business_name\": \"tesco\"}}"}
+{"id": 15364, "prompt": "et vous faites savoir à amazon que cette nouvelle coque de téléphone est indésirable", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"business_name\": \"amazon\"}}"}
+{"id": 15382, "prompt": "pouvez-vous contacter samsung et dire que ma laveuse est en feu", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"business_name\": \"samsung\"}}"}
+{"id": 15387, "prompt": "tweeter ma position actuelle", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\"}}"}
+{"id": 15409, "prompt": "ouvrir twitter taper ma réclamation et la poster sur aux service client", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"twitter\", \"business_name\": \"aux service client\"}}"}
+{"id": 15445, "prompt": "dis moi ce qui se passe sur instagram", "history": [], "cat": "social", "reference": "{\"tool\": \"social_query\", \"arguments\": {\"media_type\": \"instagram\"}}"}
+{"id": 15454, "prompt": "tweete à air france je suis en colère vous avez perdu mes sacs", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweete\", \"business_name\": \"air france\"}}"}
+{"id": 15457, "prompt": "j'ai eu un problème avec mon hamburger peux-tu tweeter bk", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\", \"business_name\": \"bk\"}}"}
+{"id": 15459, "prompt": "envoie une plainte twitter", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"twitter\"}}"}
+{"id": 15472, "prompt": "tweeter une plainte pour la librairie en ligne", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\", \"business_name\": \"librairie en ligne\"}}"}
+{"id": 15487, "prompt": "tweeter des kohls sur la propreté de leur magasin", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\", \"business_name\": \"kohls\"}}"}
+{"id": 15508, "prompt": "siri ouvre twitter tweet à potus sucks", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\"}}"}
+{"id": 15554, "prompt": "veuillez tweeter sur le service dell pour les services de retard", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\", \"business_name\": \"service dell\"}}"}
+{"id": 15587, "prompt": "ouvrir la galerie après le nom de la photo", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"galerie\"}}"}
+{"id": 15592, "prompt": "tweet se plaindre à comcast", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\", \"business_name\": \"à comcast\"}}"}
+{"id": 15598, "prompt": "ouvre le nom de la compagnie et recherche les réclamations", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"business_name\": \"le nom de la compagnie\"}}"}
+{"id": 15610, "prompt": "poster un tweet comme suit très mauvais suivi par a. b. c. entreprise non satisfaite sur mon compte", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\"}}"}
+{"id": 15618, "prompt": "tweeter esurance et leur dire qu'ils sont nuls", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweeter\", \"business_name\": \"esurance\"}}"}
+{"id": 15634, "prompt": "ok google tweet quel crétin le propriétaire est à la station-service", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\"}}"}
+{"id": 15647, "prompt": "tweet la plainte à", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\"}}"}
+{"id": 15652, "prompt": "aide à la plainte au service de consommateurs", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"business_name\": \"service de consommateurs\"}}"}
+{"id": 15655, "prompt": "tweete au service client google mon nouveau téléphone nexus arrête de fonctionner à l'aide s'il vous plaît", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweete\"}}"}
+{"id": 15707, "prompt": "envoyons un tweet", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweet\"}}"}
+{"id": 15708, "prompt": "déposer une plainte concernant le service a", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {}}"}
+{"id": 15732, "prompt": "tweetez samsung et dites-leur d'arrêter de tuer des gens avec leurs produits", "history": [], "cat": "social", "reference": "{\"tool\": \"social_post\", \"arguments\": {\"media_type\": \"tweetez\", \"business_name\": \"samsung\"}}"}
+{"id": 15747, "prompt": "ajoute e-mail de cette personne", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {\"personal_info\": \"e-mail\"}}"}
+{"id": 15756, "prompt": "envoie un email à mon équipe s.t.p.", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"équipe\"}}"}
+{"id": 15789, "prompt": "olly est-ce que j'ai de nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 15828, "prompt": "voici une nouvelle adresse e-mail à ajouter aux contacts", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 15841, "prompt": "compose un nouvel e-mail à ray", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"ray\"}}"}
+{"id": 15845, "prompt": "comment ça nous arrive", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 15857, "prompt": "s'il te plaît envoie à la nouvelle adresse e-mail indiquée", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 15880, "prompt": "merci de vérifier mes mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 15948, "prompt": "ouvre les contacts et appelle jean dupont", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"jean dupont\"}}"}
+{"id": 15950, "prompt": "répond aux e-mail de jean dupont", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"jean dupont\"}}"}
+{"id": 15963, "prompt": "ai je de quelconque nouveaux e-mails de kellogg", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"kellogg\"}}"}
+{"id": 15966, "prompt": "envoie une réponse si c'est très important", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 15971, "prompt": "quelle etait le dernier email venant du travail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 15982, "prompt": "donne moi le numéro de téléphone de petey", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"petey\", \"personal_info\": \"numéro de téléphone\"}}"}
+{"id": 15987, "prompt": "ajoute ce nouvel e-mail avec contact", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {}}"}
+{"id": 15994, "prompt": "envoie un e-mail à john pour lui rencontre à quelle heure fonctionne la réunion", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"john\", \"event_name\": \"rencontre\"}}"}
+{"id": 16002, "prompt": "vérifie les nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16028, "prompt": "hey siri commence un e-mail à un collaborateur", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"collaborateur\"}}"}
+{"id": 16029, "prompt": "s'il te plait rédige un nouvel e-mail à un collègue", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"collègue\"}}"}
+{"id": 16052, "prompt": "vérifie outlook", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16056, "prompt": "répond à un e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16061, "prompt": "ai-je reçu des e-mails au cours des dix dernières minutes", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"time\": \"dix dernières minutes\"}}"}
+{"id": 16075, "prompt": "affiche l' e-mail récent de john", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"john\"}}"}
+{"id": 16096, "prompt": "est ce que annie m'a envoyé de nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"annie\"}}"}
+{"id": 16098, "prompt": "vérifie les e-mails non lus de amy", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"amy\"}}"}
+{"id": 16100, "prompt": "s'il vous plaît vérifier que e mail contient une liste d'emplois", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16103, "prompt": "envoyer un e-mail à mon frère et dire anniversaire de mariage", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"frère\", \"event_name\": \"anniversaire de mariage\"}}"}
+{"id": 16158, "prompt": "souviens-toi de cet e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {}}"}
+{"id": 16166, "prompt": "pouvez-vous répondre à charlotte que je vais être occupé avec les projets pour les prochain trois semaines", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"charlotte\", \"time\": \"prochain trois semaines\"}}"}
+{"id": 16170, "prompt": "ouvre la boîte de réception pour vérifier les e-mails non lus", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"email_folder\": \"boîte de réception\"}}"}
+{"id": 16183, "prompt": "consulter e-mail concernant mon travail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16201, "prompt": "s'il vous plaît charger un nouvel e-mail pour bruce et envoyer un message maintenant", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"bruce\"}}"}
+{"id": 16221, "prompt": "tire e-mail de kate et écrivez que je lui ferai savoir", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"kate\"}}"}
+{"id": 16225, "prompt": "ouvre les contacts", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {}}"}
+{"id": 16228, "prompt": "est-ce que je connais quelqu'un dont l' anniversaire ce mois-ci", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"event_name\": \"anniversaire\", \"date\": \"ce mois-ci\"}}"}
+{"id": 16248, "prompt": "regarde mes mail s il te plaît", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16266, "prompt": "écris un e-mail à ma famille en disant je vous aime tous", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"famille\"}}"}
+{"id": 16271, "prompt": "actualise ma boîte de réception et informe-moi des nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"email_folder\": \"boîte de réception\"}}"}
+{"id": 16273, "prompt": "comment puis je atteindre sarah", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"sarah\", \"personal_info\": \"atteindre\"}}"}
+{"id": 16275, "prompt": "lance le sondage pour un nouvel e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16314, "prompt": "envoyer un email à margaret", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"margaret\"}}"}
+{"id": 16318, "prompt": "répondre à mes mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16320, "prompt": "je veux réplique à e-mail de bob smith", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"bob smith\"}}"}
+{"id": 16357, "prompt": "tom m'a envoyé un e-mail au sujet des munitions", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"tom\"}}"}
+{"id": 16376, "prompt": "alexa s'il vous plaît envoyez un e-mail à maman", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"maman\"}}"}
+{"id": 16377, "prompt": "envoie un e-mail à maman maintenant", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"maman\"}}"}
+{"id": 16399, "prompt": "ai- je reçu de nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16410, "prompt": "écrire un e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16419, "prompt": "s'il vous plaît envoyez un email à oncle john avec ceci oui je peux le faire", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"john\", \"relation\": \"oncle\"}}"}
+{"id": 16446, "prompt": "s'il te plait vérifie les emails récents sur les études de cet expéditeur", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16461, "prompt": "ai- je des e-mails non lus", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16496, "prompt": "envoi un message de rediffusion", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16501, "prompt": "s'il vous plaît envoyez un mail à mon ami divya comment allez-vous", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"divya\", \"relation\": \"ami\"}}"}
+{"id": 16559, "prompt": "envoie une réponse à michael comme réponse quatre cent trente de son e-mail de ce matin", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"michael\", \"timeofday\": \"matin\"}}"}
+{"id": 16563, "prompt": "olly vérifie mes e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16583, "prompt": "mon employé a-t-il un numéro de téléphone à domicile", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"personal_info\": \"numéro de téléphone à domicile\", \"relation\": \"employé\"}}"}
+{"id": 16589, "prompt": "qui est le contact qui m'a appelé en dernier", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {}}"}
+{"id": 16603, "prompt": "que dit l'e-mail envoyé par maman il y a trente minutes", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"relation\": \"maman\", \"time\": \"trente minutes\"}}"}
+{"id": 16605, "prompt": "écrire et envoyer un e mail à mon patron", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"patron\"}}"}
+{"id": 16624, "prompt": "besoin d'un e-mail à envoyer à comcastcom au sujet de mes problèmes de service", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"business_name\": \"comcastcom\"}}"}
+{"id": 16627, "prompt": "vérifie les e-mails les plus récents", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16648, "prompt": "s'il vous plaît vérifier mes e-mails pour moi", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16711, "prompt": "mes contacts sont-ils plus des hommes ou des femmes", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {}}"}
+{"id": 16713, "prompt": "s'il te plait vérifie mes e-mails et informe moi s'il y a un nouvel e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16729, "prompt": "répond à mon e-mail de bob en lui faisant savoir que je le verrai demain", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"bob\", \"date\": \"demain\"}}"}
+{"id": 16763, "prompt": "e-mails au cours des dix dernières minutes", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"time\": \"dix dernières minutes\"}}"}
+{"id": 16772, "prompt": "affiche tous les e-mails concernant la violation", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16780, "prompt": "envoie un e-mail à juanpedro at gmail point com", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"email_address\": \"juanpedro at gmail point com\"}}"}
+{"id": 16781, "prompt": "ajoute cette adresse e-mail à mes contacts et envoie lui un e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {}}"}
+{"id": 16801, "prompt": "estce que cassie m'a envoyé de nouveaux emails au sujet de tom", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"cassie, tom\"}}"}
+{"id": 16838, "prompt": "pouvez-vous envoyer e-mail au nouveau id de messagerie", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16846, "prompt": "s'il vous plaît ajoutez un e-mail pour john doe à mes contacts johndoe at yahoo point com", "history": [], "cat": "email", "reference": "{\"tool\": \"email_addcontact\", \"arguments\": {\"email_address\": \"johndoe at yahoo point com\", \"person\": \"john doe\"}}"}
+{"id": 16851, "prompt": "notifications d'e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16874, "prompt": "combien de numéros de téléphone ai-je pour brenden", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"brenden\", \"personal_info\": \"numéros de téléphone\"}}"}
+{"id": 16886, "prompt": "merci de répondre à ce courrier électronique", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16888, "prompt": "qu'en est-il du nouveau courrier", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16890, "prompt": "ce que dit le nouvel e mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16891, "prompt": "envoie un e-mail à jean dupont", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"jean dupont\"}}"}
+{"id": 16907, "prompt": "le numéro de téléphone de justin", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"justin\", \"personal_info\": \"numéro de téléphone\"}}"}
+{"id": 16916, "prompt": "hey repond a un mail que j'ai recu", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 16930, "prompt": "montre moi le dernier email", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 16974, "prompt": "s'il te plait vérifie tous les nouveaux e-mails du service des impôts", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"business_name\": \"service des impôts\"}}"}
+{"id": 16992, "prompt": "est-ce que jane doe m'a envoyé un e-mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"jane doe\"}}"}
+{"id": 16995, "prompt": "envoie un e-mail à jessica", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"jessica\"}}"}
+{"id": 17005, "prompt": "regarde si il y a de nouveaux email", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17011, "prompt": "peux-tu envoyer un e-mail à", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 17043, "prompt": "envoie un e-mail à tim arobas hotmail point com", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"email_address\": \"tim arobas hotmail point com\"}}"}
+{"id": 17052, "prompt": "cherche nancie", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17081, "prompt": "créer un e-mail pour mon travailleur de l'entreprise avec mes documents récemment enregistrés", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"travailleur de l'entreprise\"}}"}
+{"id": 17087, "prompt": "vérifie pour moi les nouveaux e-mails reçus de sara", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"person\": \"sara\"}}"}
+{"id": 17098, "prompt": "montre -moi tous les e-mails reçus au cours de la dernière heure", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"time\": \"dernière heure\"}}"}
+{"id": 17107, "prompt": "vérifie si il y a des nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17108, "prompt": "donne moi mon dernier mail", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17111, "prompt": "détails du contact de paul", "history": [], "cat": "email", "reference": "{\"tool\": \"email_querycontact\", \"arguments\": {\"person\": \"paul\", \"personal_info\": \"détails du contact\"}}"}
+{"id": 17115, "prompt": "lire la liste des nouveaux e-mails", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17116, "prompt": "affiche la liste des e-mails récent", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17123, "prompt": "envoie le formulaire par email au vice président regional", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"relation\": \"vice président regional\"}}"}
+{"id": 17142, "prompt": "qu'est ce qu'il y a dans ma boîte de réception depuis la dernière fois que nous avons regardé", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {\"email_folder\": \"réception\"}}"}
+{"id": 17144, "prompt": "hé vérifie le courrier", "history": [], "cat": "email", "reference": "{\"tool\": \"email_query\", \"arguments\": {}}"}
+{"id": 17148, "prompt": "alexa répond au courrier avec le contenu suivant bonjour", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {}}"}
+{"id": 17151, "prompt": "mon ami john m'a envoyé une carte d'invitation à sa maison nouvellement achetée remercie-le dans son identifiant de messagerie", "history": [], "cat": "email", "reference": "{\"tool\": \"email_sendemail\", \"arguments\": {\"person\": \"john\", \"relation\": \"ami\"}}"}

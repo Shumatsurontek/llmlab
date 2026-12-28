@@ -156,7 +156,7 @@ export function Replay({ title, game, names, picks, children }: { title: string;
           <output aria-live="off">Turn {turn} of {last}</output>
           <Button data-back aria-label="Previous turn" disabled={turn === 0} onClick={() => go(turn - 1)}><Glyph name="right" size={16} /></Button>
           <Button aria-label="Next turn" disabled={turn === last} onClick={() => go(turn + 1)}><Glyph name="right" size={16} /></Button>
-          <Button kind="main" onClick={play}>{running ? "Pause" : turn === last ? "Replay" : "Play"}</Button>
+          <Button onClick={play}>{running ? "Pause" : turn === last ? "Replay" : "Play"}</Button>
         </div>
       </div>
       {sides.length > 1 && <div className="switch which" role="group" aria-label="Model">{sides.map(({ side, name }) => <button key={side} type="button" aria-pressed={side === which} onClick={() => setWhich(side)}>{name}</button>)}</div>}

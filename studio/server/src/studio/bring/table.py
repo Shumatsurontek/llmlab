@@ -42,7 +42,7 @@ def _masked_answers(source: Source) -> Source:
 
 def _answer(source: Source) -> dict:
     """What these columns teach, without the rows."""
-    answer, _, _ = summary.one(_masked_answers(source), source.chosen)
+    answer, *_ = summary.one(_masked_answers(source), source.chosen)
     if answer["hills_are"] == teach.A_LABEL and len(answer["keeps"]) == MOST_LABELS:
         hidden = _masked([hill["name"] for hill in answer["hills"]])
         answer["hills"] = [
@@ -60,14 +60,17 @@ def of(path: Path, name: str, *, only_whole: bool, chosen: dict | None) -> dict:
     known = {column.name for column in held}
     blank = [column for column in rows[0] if isinstance(column, str) and column not in known]
     chosen = chosen or columns.guess(held)
-    firsts = [summary.first_of(column, rows[0]) for column in held]
+    shown = [
+        [text for _, text in _masked([summary.first_of(column, row) for column in held])]
+        for row in rows[: summary.FIRST_ROWS]
+    ]
     told = {
         "columns": [
             *(
-                {"name": column.name, "kind": column.kind, "first": shown}
-                for column, (_, shown) in zip(held, _masked(firsts), strict=True)
+                {"name": column.name, "kind": column.kind, "firsts": [row[place] for row in shown]}
+                for place, column in enumerate(held)
             ),
-            *({"name": column, "kind": OTHER, "first": EMPTY} for column in blank),
+            *({"name": column, "kind": OTHER, "firsts": [EMPTY]} for column in blank),
         ],
         "chosen": chosen,
         "rows": len(rows),

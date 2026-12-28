@@ -23,7 +23,7 @@ class Job:
     inside: the model, method, adapter, system, rows, shown, done.
     activations: the model, method, adapter, system, messages.
     benchmark: server, parts, tasks, subjects.
-    swarm: server, subject, agents, said, seed, most_messages, most_seconds.
+    swarm: server, subject, agents, said, changes, seed, most_messages, most_seconds.
     """
 
     id: str
@@ -97,6 +97,11 @@ class Trainer(Protocol):
         ...
 
     def poll(self, job: Job, call_id: str, cursor: int) -> Update: ...
+
+    def tell(self, job: Job, asked: list[dict]) -> None:
+        """What the person asks of a conversation that runs on this Mac: who joins and who leaves. It may be
+        sent again, so each has a number."""
+        ...
 
     def cancel(self, job: Job, call_id: str | None) -> Ended | None:
         """Nothing when the machine isn't confirmed to be gone."""

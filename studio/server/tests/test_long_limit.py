@@ -31,7 +31,8 @@ def priced(connection, rows, *, gpu="L4", **settings) -> dict:
         model=catalogue.DEFAULT_MODEL,
         settings=chosen,
         rows=rows,
-        scoring_seconds=60,
+        system="",
+        scoring=estimate.Span.exactly(60),
     )
 
 
@@ -103,3 +104,76 @@ def test_three_hours_on_the_dearest_cards_pass_the_limit_alone(studio, gpu):
 def test_the_guard_of_the_longest_training_fits_in_modal_s_own_limit():
     longest = most_paid_seconds(TRAIN_LONGEST_SECONDS) + guard.PATIENCE_SECONDS + GUARD_SPARE_SECONDS
     assert longest < MODAL_LONGEST_SECONDS
+
+
+def at_the_price(studio, **asked) -> str:
+    pipeline_id = studio.create(gpu="mac", examples=75, **asked)
+    studio.advance(pipeline_id)
+    studio.approve_examples(pipeline_id)
+    studio.advance(pipeline_id)
+    return pipeline_id
+
+
+def slow_reading(monkeypatch, *, seconds_a_pass: int) -> None:
+    """The real plan, with the time of a slower Mac."""
+    real = estimate.plan
+
+    def slower(*given, settings, **named):
+        plan = real(*given, settings=settings, **named)
+        train = plan["jobs"][0]
+        train.update(expected_seconds=settings.epochs * seconds_a_pass, max_seconds=TRAIN_MAX_SECONDS)
+        fits = train["expected_seconds"] <= TRAIN_MAX_SECONDS
+        return {**plan, "train_seconds": train["expected_seconds"], "fits": fits}
+
+    monkeypatch.setattr(estimate, "plan", slower)
+
+
+@pytest.mark.parametrize(
+    ("seconds_a_pass", "passes", "said"),
+    [
+        (1927, 2, "3 passes would take about 96 minutes, and a training has 90 at most here. Use 2 passes."),
+        (1801, 2, "3 passes would take about 91 minutes, and a training has 90 at most here. Use 2 passes."),
+        (4000, 1, "3 passes would take about 200 minutes, and a training has 90 at most here. Use 1 pass."),
+        (6000, 0, "3 passes would take about 300 minutes, and a training has 90 at most here. "
+                  "Use fewer examples."),
+    ],
+)  # fmt: skip
+def test_a_training_too_long_is_refused_with_its_time_and_what_would_fit(
+    studio, monkeypatch, seconds_a_pass, passes, said
+):
+    pipeline_id = at_the_price(studio)
+    slow_reading(monkeypatch, seconds_a_pass=seconds_a_pass)
+    settings = TrainSettings.model_validate(studio.step(pipeline_id, "price")["outputs"]["settings"])
+    asked = settings.model_copy(update={"epochs": 3})
+
+    def offered(epochs: int) -> dict:
+        chosen = asked.model_copy(update={"epochs": epochs})
+        return engine.preview(studio.connection, studio.paths, studio.trainer, pipeline_id, chosen)
+
+    refused = offered(3)
+    assert (refused["allowed"], refused["passes_that_fit"], refused["refusal"]) == (False, passes, said)
+    if passes:
+        assert offered(passes)["allowed"], "the number of passes it offers must be accepted"
+        assert not offered(passes + 1)["allowed"], "it offers the most that fits"
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        ("score", "Scoring this version would take about 120 minutes, with 60 at most."),
+        ("benchmark", "The benchmarks would take about 120 minutes, with 60 at most. Choose fewer."),
+    ],
+)
+def test_scoring_that_is_too_long_never_blames_the_passes(studio, monkeypatch, kind, said):
+    pipeline_id = at_the_price(studio)
+    real = estimate.plan
+
+    def long_scoring(*given, **named):
+        plan = real(*given, **named)
+        plan["jobs"][-1].update(kind=kind, expected_seconds=7200, max_seconds=3600)
+        return {**plan, "fits": False}
+
+    monkeypatch.setattr(estimate, "plan", long_scoring)
+    settings = TrainSettings.model_validate(studio.step(pipeline_id, "price")["outputs"]["settings"])
+    refused = engine.preview(studio.connection, studio.paths, studio.trainer, pipeline_id, settings)
+    assert (refused["passes_that_fit"], refused["refusal"]) == (0, said)

@@ -1,0 +1,115 @@
+name = "Question to SQL"
+goal = "A model that turns a question about a database into the one SQL query that answers it."
+
+[aim]
+says = "Turns a question about a database into a query."
+test = "Spider"
+low = 0.70
+high = 0.74
+who = "Qwen3.5 0.8B and 2B"
+link = "https://huggingface.co/EuricoGVP/Qwen3.5-2B_text2sql"
+published_questions = 1034
+differs = 0.31
+epochs = 1
+gain_most = 0.07
+more = [
+    ["Example", "Which students attended a course?"],
+    ["Scored by", "Running both queries and comparing the rows. A wrong query can be right by luck."],
+    ["Careful", "Spider is from 2018, so the model may have read it. A gain stays fair, but the score isn't one for your own database."],
+    ["Kept out", "Training questions almost the same as a test question are removed."],
+    ["Close models", "They started at 37 and 58%, and learned from 17,132 examples of four sources, by their author's own count."],
+]
+
+[source]
+id = "Spider"
+link = "https://huggingface.co/datasets/EuricoGVP/spider_sql_complete"
+revision = "b5a1b94bd35163ea8eea94fe298f9597fca1626b"
+licence = { line = "Commercial use is allowed. If you share the data, keep the same licence.", name = "CC BY-SA 4.0", link = "https://creativecommons.org/licenses/by-sa/4.0/" }
+
+[writing]
+examples = 1000
+languages = ["English"]
+instructions = """
+You write training examples for a small language model that turns a question about a database into ONE SQLite query.
+The message is the question, then an empty line, then "Database name:" and its tables. The answer is the query alone, on one line.
+"""
+themes = []
+topics = [
+    { name = "one table", label = "One table", share = 36, exact = true },
+    { name = "several tables", label = "Several tables", share = 28, exact = true },
+    { name = "groups", label = "Groups", share = 21, exact = true },
+    { name = "query in a query", label = "Query in a query", share = 15, exact = true },
+]
+
+[limits]
+question_chars = 2500
+answer_chars = 600
+tokens = 1024
+
+[form]
+name = "sql"
+databases = "databases.zip"
+
+[answer]
+max_tokens = 2048
+temperature = 0.0
+top_k = 1
+repetition_penalty = 1.0
+
+[training]
+system_prompt = """Write one SQLite query that answers the question. Reply with the query alone, on one line.
+Use only the tables and columns given, with their exact names. Return only the columns that the question asks for, in its order."""
+
+[baselines]
+system_prompt = """Write one SQLite query that answers the question. Reply with the query alone, on one line.
+Use only the tables and columns given, with their exact names. Return only the columns that the question asks for, in its order."""
+grammar = "sql.gbnf"
+thinking_tokens = 4096
+examples = [
+    ["List the official name and status of the city with the largest population.\n\nDatabase farm:\ncity(City_ID, Official_Name, Status, Area_km_2, Population, Census_Ranking)\nfarm(Farm_ID, Year, Total_Horses, Working_Horses, Total_Cattle, Oxen, Bulls, Cows, Pigs, Sheep_and_Goats)\nfarm_competition(Competition_ID, Year, Theme, Host_city_ID, Hosts)\ncompetition_record(Competition_ID, Farm_ID, Rank)\nfarm_competition.Host_city_ID = city.City_ID\ncompetition_record.Farm_ID = farm.Farm_ID\ncompetition_record.Competition_ID = farm_competition.Competition_ID", "SELECT Official_Name , Status FROM city ORDER BY Population DESC LIMIT 1"],
+    ["Which department has more than 1 head at a time? List the id, name and the number of heads.\n\nDatabase department_management:\ndepartment(Department_ID, Name, Creation, Ranking, Budget_in_Billions, Num_Employees)\nhead(head_ID, name, born_state, age)\nmanagement(department_ID, head_ID, temporary_acting)\nmanagement.head_ID = head.head_ID\nmanagement.department_ID = department.Department_ID", "SELECT T1.department_id , T1.name , count(*) FROM management AS T2 JOIN department AS T1 ON T1.department_id = T2.department_id GROUP BY T1.department_id HAVING count(*) > 1"],
+    ["what is id of students who registered some courses but the least number of courses in these students?\n\nDatabase student_assessment:\nAddresses(address_id, line_1, line_2, city, zip_postcode, state_province_county, country)\nPeople(person_id, first_name, middle_name, last_name, cell_mobile_number, email_address, login_name, password)\nStudents(student_id, student_details)\nCourses(course_id, course_name, course_description, other_details)\nPeople_Addresses(person_address_id, person_id, address_id, date_from, date_to)\nStudent_Course_Registrations(student_id, course_id, registration_date)\nStudent_Course_Attendance(student_id, course_id, date_of_attendance)\nCandidates(candidate_id, candidate_details)\nCandidate_Assessments(candidate_id, qualification, assessment_date, asessment_outcome_code)\nStudents.student_id = People.person_id\nPeople_Addresses.address_id = Addresses.address_id\nPeople_Addresses.person_id = People.person_id\nStudent_Course_Registrations.course_id = Courses.course_id\nStudent_Course_Registrations.student_id = Students.student_id\nStudent_Course_Attendance.student_id = Student_Course_Registrations.student_id\nStudent_Course_Attendance.course_id = Student_Course_Registrations.course_id\nCandidates.candidate_id = People.person_id\nCandidate_Assessments.candidate_id = Candidates.candidate_id", "SELECT student_id FROM student_course_registrations GROUP BY student_id ORDER BY count(*) LIMIT 1"],
+    ["List the official names of cities that have not held any competition.\n\nDatabase farm:\ncity(City_ID, Official_Name, Status, Area_km_2, Population, Census_Ranking)\nfarm(Farm_ID, Year, Total_Horses, Working_Horses, Total_Cattle, Oxen, Bulls, Cows, Pigs, Sheep_and_Goats)\nfarm_competition(Competition_ID, Year, Theme, Host_city_ID, Hosts)\ncompetition_record(Competition_ID, Farm_ID, Rank)\nfarm_competition.Host_city_ID = city.City_ID\ncompetition_record.Farm_ID = farm.Farm_ID\ncompetition_record.Competition_ID = farm_competition.Competition_ID", "SELECT Official_Name FROM city WHERE City_ID NOT IN (SELECT Host_city_ID FROM farm_competition)"],
+]
+
+[baselines.labels]
+original = "Original, no prompt"
+prompt = "Plain prompt"
+grammar = "Forced format"
+examples = "Examples, forced format"
+thinking = "Examples, forced format, thinking"
+
+[[tests]]
+id = "spider"
+name = "Spider test"
+file = "tests/spider.jsonl"
+note = "972 questions on 19 databases that no example uses. Published Spider scores count 1,034: one database of 62 questions is too large to keep here."
+caution = "A wrong query can find the right rows by luck: in 435 of the 972 questions, the right answer is a single value or no row at all."
+
+[[tests]]
+id = "renamed"
+name = "Renamed tables"
+file = "tests/renamed.jsonl"
+note = "300 questions of the Spider test, with every table and column renamed. A lower score here means that the model knew the names, and that it reads the tables less well."
+caution = "A wrong query can find the right rows by luck here too."
+
+[score]
+meaning = "exact"
+main = "success"
+main_test = "spider"
+columns = ["runs", "right_content"]
+rule_version = 2
+correction = "On 27 December the scoring rule changed for every set-up: a query now ends at the first ? or </think>, and what the model writes after it isn't read. No answer was asked again."
+rule = "The query runs on a copy of the database, which it can only read. It ends at the first ? or </think> outside quotes. It counts when it finds the same rows as the right query. Their order counts only when the right query sorts them, and the order of the columns never does. No model judges. Runs counts the queries that work on the database. Right content also counts a right query with other text around it."
+
+[score.categories]
+one = "One table"
+several = "Several tables"
+groups = "Groups"
+nested = "Query in a query"
+
+[score.labels]
+success = "Right rows"
+right_form = "One query alone"
+runs = "Runs"
+right_content = "Right content"

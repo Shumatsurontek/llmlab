@@ -15,7 +15,7 @@ from types import ModuleType, SimpleNamespace
 
 import modal.exception as errors
 from studio.trainer import Job
-from studio.trainer.modal_gpu import SHARED_APP, ModalTrainer
+from studio.trainer.modal_gpu import SHARED_APP, ModalTrainer, own_app
 from studio_gpu import guard, modal_job
 
 from studio import catalogue, db, engine, gpu_job, ledger, together
@@ -186,6 +186,7 @@ JOB = Job(
     max_seconds=1800,
     download_gb=0.0,
     spec={"resume": []},
+    app=own_app("job"),
 )
 
 
@@ -246,14 +247,18 @@ class World:
         def stop() -> None:
             self.reach("stop app")
             self.stopped.add(name)
+            self.ended(name)
             for call in self.calls.values():
                 if call.app == name and not call.over:
-                    call.cancelled = call.over = True
+                    call.answer, call.over = (errors.RemoteError(""), None), True
 
         self.reach("look up app")
         if name in self.stopped:
             raise errors.NotFoundError("no such app")
         return SimpleNamespace(stop=stop)
+
+    def ended(self, app: str) -> None:
+        """A test can watch which apps are stopped."""
 
     def _listed(self) -> list:
         """Those that `modal run` opens have no name."""
@@ -285,7 +290,7 @@ class World:
             name=name,
             sent=sent,
             over=False,
-            cancelled=False,
+            hears=True,
             answer=None,
             ended_at=None,
         )
@@ -304,7 +309,7 @@ class World:
         plan = scene.training if call.name == "train" else scene.guard
         wait(plan.queue, lambda: call.over)
         while not call.over:
-            since = self.clock.now
+            since, call.hears = self.clock.now, False
             self.up[call.app, call.name] += 1
             wait(plan.startup, lambda: call.over)
             if not call.over and not plan.crashes:
@@ -320,7 +325,7 @@ class World:
         if call.name == "train" and plan.ends_with is not None:
             run = self._breaks
         code = self.clock.spawn(lambda: run(call.sent), host="modal", call=call.id, job=call.sent["id"])
-        since = self.clock.now
+        since, call.hears = self.clock.now, True
         moved = min((START + at for at in plan.moved_at if START + at > since), default=FOREVER)
         dies = since + getattr(plan, "dies_after", FOREVER)
         limit = since + (call.sent["max_seconds"] if call.name == "train" else FOREVER)
@@ -334,6 +339,7 @@ class World:
                 call.answer, call.over = (errors.FunctionTimeoutError("too long"), None), True
         else:
             code.dead = True
+        call.hears = False
 
     def _breaks(self, sent: dict) -> None:
         raise self.of(sent["id"]).training.ends_with
@@ -386,18 +392,20 @@ class Call:
             raise TimeoutError
         if world.clock.now - (call.ended_at or world.clock.now) > RESULT_KEPT:
             raise errors.OutputExpiredError
-        if call.cancelled:
-            raise errors.InputCancellation
         error, value = call.answer
         if error is not None:
             raise error
         return value
 
     def cancel(self, *, terminate_containers: bool) -> None:
+        """Seen on the real Modal on 27 December 2026: a call that crashes while starting takes a cancel
+        without an error, and is started again all the same. It ends when its app does."""
         assert terminate_containers, "otherwise its machine goes on"
         self._world.reach("cancel")
         call = self._world.calls[self.object_id]
-        call.cancelled = call.cancelled or not call.over
+        if call.over or not call.hears:
+            return
+        call.answer = (errors.RemoteError("Function call was cancelled by user or a failure."), None)
         call.over = True
 
 

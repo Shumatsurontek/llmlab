@@ -24,15 +24,8 @@ from studio.trainer.answering import run
 LETTERS = "ABCD"
 ORDERS = 2
 NOTHING = "(none)"
+TIMING = "First answers of each prompt, to tell the time"
 PLACES = re.compile(r"\{(reply|[ABCD])\}")
-GENERAL_QUESTION = """{question}
-
-A. {o[0]}
-B. {o[1]}
-C. {o[2]}
-D. {o[3]}
-
-Answer with one letter."""
 
 
 def meaning_options(row: dict, order: int) -> list[str]:
@@ -131,16 +124,22 @@ def follow(
     return broken, reused
 
 
-def general(server: LlamaServer, rows: list[dict], shown: list[dict]) -> int:
-    def asked(row: dict) -> str:
-        return GENERAL_QUESTION.format(question=row["question"], o=row["options"])
+def choose(server: LlamaServer, task: dict, lines: Lines, gate: Gate) -> dict:
+    """One letter each time a question is asked, after the solved ones. Letters already on disk are kept."""
+    shown = tuple((asked, right) for asked, right in task["shown"])
+    known = {line["index"]: line["letter"] for line in lines.found}
+    started, paused = time.monotonic(), gate.paused_seconds
 
-    solved = tuple((asked(row), row["right"]) for row in shown)
+    def one(index: int) -> None:
+        gate.wait()
+        letter = server.choose(task["questions"][index]["prompt"], LETTERS, shown)
+        known[index] = letter
+        lines.add({"index": index, "letter": letter})
 
-    def right(row: dict) -> bool:
-        return server.choose(asked(row), LETTERS, solved) == row["right"]
-
-    return sum(in_parallel(right, rows))
+    in_parallel(one, [index for index in range(len(task["questions"])) if index not in known])
+    seconds = time.monotonic() - started - (gate.paused_seconds - paused)
+    answers = [{"answer": known[index], "finished": True} for index in range(len(task["questions"]))]
+    return {"answers": answers, "seconds": round(seconds, 2)}
 
 
 class Parts:
@@ -163,8 +162,9 @@ class Parts:
         return Lines(self._folder / f"{name}.jsonl")
 
 
-def _answer(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate) -> dict:
-    """Continues after the answers already on disk. The time counts neither pauses nor time between runs."""
+def _ask(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate, *, most: int) -> None:
+    """Continues after the answers already on disk, up to the first `most` questions. The time counts neither
+    pauses nor time between runs."""
     run = 1 + max((line["run"] for line in lines.found), default=0)
     have = {line["index"] for line in lines.found}
     started, paused = time.monotonic(), gate.paused_seconds
@@ -175,7 +175,11 @@ def _answer(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate:
         seconds = time.monotonic() - started - (gate.paused_seconds - paused)
         lines.add({"index": index, "run": run, "seconds": seconds, "reply": reply})
 
-    in_parallel(ask, [index for index in range(len(task["questions"])) if index not in have])
+    in_parallel(ask, [index for index in range(min(most, len(task["questions"]))) if index not in have])
+
+
+def _answer(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate) -> dict:
+    _ask(server, task, sampling, lines, gate, most=len(task["questions"]))
     replies = {line["index"]: line["reply"] for line in lines.found}
     longest: dict[int, float] = {}
     for line in lines.found:
@@ -202,7 +206,7 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
         subject = "trained" if trained else "original"
         own = [task for task in spec["tasks"] if task["variant"]["trained"] == trained]
         left = [task for task in own if parts.load(f"{task['part']}-answers") is None]
-        general_part = f"{spec['general']['keys'][subject]}-general"
+        general_part = f"{spec['general']['keys'][subject]}-answers"
         wants_general = subject in spec["general"]["subjects"]
         known = parts.load(general_part) if wants_general else None
         if left or (wants_general and known is None):
@@ -210,6 +214,12 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
             server = serve(model)
             try:
                 server.warm_up()
+                if first := spec.get("timed_first", 0):
+                    gate.phase(TIMING)
+                    for task in left:
+                        lines = parts.lines(f"{task['part']}-answers")
+                        _ask(server, task, spec["sampling"], lines, gate, most=first)
+                        lines.close()
                 for task in left:
                     gate.phase(f"{task['variant']['label']}: {task['label']}")
                     lines = parts.lines(f"{task['part']}-answers")
@@ -221,13 +231,15 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
                     )
                 if wants_general and known is None:
                     gate.phase(f"General questions: {subject} model")
-                    known = {"right": general(server, spec["general"]["rows"], spec["general"]["shown"])}
+                    lines = parts.lines(general_part)
+                    known = choose(server, spec["general"]["task"], lines, gate)
+                    lines.close()
                     parts.save(general_part, known)
             finally:
                 server.close()
         if wants_general:
             assert known is not None, "the general questions have just been answered"
-            checked[subject] = known["right"]
+            checked[subject] = known
 
     _judge_all(spec, parts, report, gate, serve)
     measured = []

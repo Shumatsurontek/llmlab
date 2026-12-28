@@ -5,20 +5,10 @@ import sqlite3
 
 import made_up
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.errors import Refused, StudioError
 from studio.traces import drops, names, naming, shown
 
-ORIGIN = "http://127.0.0.1:4600"
 REAL = ("Mulan", "Ottoline", "Brackwater")
-
-
-@pytest.fixture
-def client(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as opened:
-        yield opened
 
 
 @pytest.fixture

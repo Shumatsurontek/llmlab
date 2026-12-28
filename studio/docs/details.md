@@ -1,6 +1,6 @@
 # Studio, in detail
 
-Start with the [README](../README.md).
+Start with the [README](../README.md). The scores are in [Results](results.md).
 
 ## The page
 
@@ -12,9 +12,11 @@ Start with the [README](../README.md).
 | Judge | For free answers only: your rules, and your check of the judge |
 | Training | The runs. Each has five parts: examples, price, training, score, next version |
 | Answers | Every answer of a version next to another, mistakes first |
-| Benchmark | Every version against every way to prompt the original, then the versions between them |
+| Benchmark | A version against the ways to prompt the original and what it lost or gained elsewhere, then the versions between them |
 | Models | The model files on this Mac, a chat next to the original, how each was trained, and what the training changed inside |
 | Agents | Two to four of your models that talk together in one thread |
+| New use case | Public datasets, your file, your conversations, a sentence for Claude, the examples of the studio and the known benchmarks |
+| Settings | What was spent at Modal and with Claude, and the Claude account |
 
 ## Command line
 
@@ -30,6 +32,11 @@ cd studio/server
 
 A run started in one place can be followed, stopped and resumed in the other. A training in progress goes on when the
 studio is closed. The studio doesn't restart with the Mac.
+
+- **A copy to look around:** `STUDIO_HOME=<a copy of your data> make start ARGS="--preview --port 4610"` opens it with Claude,
+  Modal and training off. A line at the top says so on every page.
+- **The tests** use the simulated trainer and can't reach Modal or Claude. The server's share up to 8 processes. To look for
+  a fault in a single one: `cd studio/server && uv run --frozen pytest`, with the name of a file or a test after it.
 
 ## Where things run
 
@@ -51,8 +58,8 @@ receives the tests, so it can't choose on them.
 | Checks during training | How many times it is tested. More checks find the best step more closely, and take time | 8 |
 | Time limit | Ends by itself in time to save its best step. On Modal it also lowers the most you can pay | The studio's own |
 
-- **A stop loses little.** The training is saved at each check. **Resume** goes on from there, with the same curve, on this
-  Mac or on another machine. It starts from zero if the examples, the model or a setting that changes the learning are not
+- **A stop loses little.** The training is saved at each check. **Resume** goes on from there, on this Mac or on another
+  machine. The curve is close to the one without the stop, not the same to the last digit. It starts from zero if the examples, the model or a setting that changes the learning are not
   the same.
 - A full fine-tuning isn't saved on the way: each save would take several times the size of the model. After a stop, it
   starts from zero, and the page says so before you stop.
@@ -94,16 +101,45 @@ Mac and on Modal, and all give one GGUF file.
 | LoRA+ | LoRA whose second half learns 16 times faster | 0.0001 |
 | DoRA | LoRA that also learns how strong each change is, in about twice the time | 0.0002 |
 | QLoRA | LoRA on a model squeezed to 4 bits, for the least memory | 0.0002 |
-| Full fine-tuning | Changes every weight. It needs the most memory and can forget other skills | 0.00002 |
+| Full fine-tuning | Changes every weight. It needs the most memory and can score lower elsewhere | 0.00002 |
 
 Noise (NEFTune) and the seed are settings of any method, in **Settings, Learning**. Times and memory in the page come from your own
 runs. Until there is one, the page says "about" and uses short tests.
+
+**Inside the model**, on the same form, shows how the chosen model is built, next to another one if you want: its blocks, how
+far back each one looks, its size, the longest text it reads, the memory it needs, and what the method would train.
+
+- The values come from the configuration file of each model, at a fixed revision, and are part of the studio: nothing is asked
+  of Hugging Face. The parameters counted from them are those of the real weights, for the four models.
+- The memory to train is the one of the method table. The memory to run is an estimate that no run has checked.
 
 **Measure the prompts first**, on the form of a new version, scores the original and its prompts before any training,
 free, on this Mac. It reads up to 200 messages kept aside and never a test, so the test can still judge a version. It
 says that training has room to help when the whole 95% range of the best prompt stays ten points or more below 100%, and
 shows the best prompt, ready to copy. The best of several prompts looks a little better than it is on the messages that
 chose it. The first time, it may have to download and convert the original.
+
+The price step repeats what was measured, beside the price: the best prompt's score, what is left to win, the score a
+version has to reach before the test can show a real gain, and the two times when the best prompt thinks first. While the
+measure runs, it gives the time left from the answers already written, and the button says "without waiting". It never
+blocks. A dataset that a benchmark here comes from shows what the original models already get on it.
+
+**After a training,** the run scores the new version and the plain prompt, and stops there. The page then says "Better than
+the plain prompt, not yet compared with the best prompt", with no gap in points. On 27 December 2026, nine versions out of
+nine beat the plain prompt on their main test, and four of them really beat the best one.
+
+- **The best prompt** is chosen next, on up to 200 messages kept aside from training, and never on a test. Every prompt
+  answers the same messages, one prompt after the other, the slowest last. Under 20 messages, no best prompt is named.
+- **Only the chosen prompt meets the tests,** with the best one that doesn't think. The version is then compared with both.
+  Another prompt could score higher on the test by luck: it doesn't change the choice.
+- **What you start goes first:** a training, a conversation or a benchmark takes the Mac at once, and the prompt goes on
+  later from its last answer. Closing the studio loses nothing that was finished. After **Stop**, it waits for your click,
+  even after another run.
+- **The choice stays** when you add examples. It starts again when a prompt or the judge's rules change. The next versions
+  of the same model are compared at once.
+- **Results read before 28 December 2026** chose the best prompt on the test, which helps the prompt and never the version.
+  They stay as they were, marked "Best prompt chosen on the test", until the prompts are measured again: with **Choose the
+  best prompt again**, with **Measure** in Goals, or after a new version of the same model.
 
 To compare methods without teaching yourself the tests, score each version on the messages kept aside only
 (`--without-tests`, or **Score it on** in **Settings, Benchmarks**). **Benchmark, Between versions** compares them, and one button
@@ -124,8 +160,15 @@ then shows the tests to the version you choose.
 - Two set-ups are compared message by message. A gap is real when its 95% range excludes zero, otherwise the page
   says "could be chance". The size of gap that a test usually detects is only shown as help: it decides nothing.
 - The more versions you compare, the more likely one wins by luck. The page says so from the second version.
-- 200 general questions show whether the model lost other abilities. Both models first see the same 8 solved
+- 200 general questions show whether the model scores lower outside its use case. Both models first see the same 8 solved
   questions, so that neither loses points on the form of its answer. They say nothing about conversation or French.
+- Each question with four choices is asked four times, so that its right answer stands once at A, B, C and D. A model
+  that got into the habit of one letter gains nothing from it. The four answers give one score for the question, so 200
+  questions still count as 200. It takes about 30 seconds more for each model and benchmark, and the original is asked once.
+- Until 27 December 2026 each was asked once. On the same 200 questions in French, one version then showed no loss, and
+  a sure loss of 5.6 points when asked four times. The two ways are never compared: a version measured the old way says
+  so, and its scores page offers to measure it again, free.
+- "Could be chance" doesn't mean that nothing was lost. The page says under which gap a loss can go unseen.
 - When the right answer is a number and the answer is one too, the two are compared exactly and the judge has no say.
   This holds for the tests and for the messages kept aside.
 - In the factual topics of the messages kept aside (`exact` in `project.toml`), the wrong meanings come from the same
@@ -152,7 +195,7 @@ message and no saved answer changed. Only the harder test moves: on the first te
 | Version 3, trained on Modal | 72.7% | 71.3% |
 | Examples, forced emoji | 60.0% | 60.0% |
 | Forced emoji | 57.3% | 57.0% |
-| Prompt only | 41.7% | 41.7% |
+| Plain prompt | 41.7% | 41.7% |
 | Original, no prompt | 2.0% | 2.0% |
 | Reference answers | 97.7% | 97.7% |
 
@@ -172,6 +215,13 @@ version, and scores made with two rules are never compared. The studio keeps the
 
 ## The judge of free answers
 
+- You write one to six short sentences. An answer counts when it follows them all. The first one is there from the start: it
+  says the same thing as the right answer.
+- **You check the judge on 20 answers:** would you send this one? You see its opinion at the end. It needs 17 of 20. Below
+  that, nothing can be started, resumed or scored with these rules. After a rule changes, you check 10 new ones, and it needs 9.
+- Ten of the 20 passed and ten didn't, so the count checks the judge. It isn't its accuracy on ordinary answers.
+- A run can start without a first check, and each score then says that the judge isn't checked yet. If versions already have
+  scores, the judge reads their saved answers again, and all the scores change together.
 - The rules of a use case are in its folder, in `rules.json`, with the result of your check. Any change of a rule gives
   other scores, so two sets of rules never meet in one table.
 - The judge answers one closed question per rule, with a letter. Asked for “yes” or “no”, it said no to almost
@@ -201,8 +251,9 @@ version, and scores made with two rules are never compared. The studio keeps the
   first is sent. Each has its own machine, guard and stop, so one that fails never touches the others.
 - If the highest price rises after your approval and before anything is sent, nothing leaves and the page asks again. For
   versions side by side, the sum decides.
-- Versions side by side are compared on the messages kept aside, never on the tests. When the gap could be
-  chance, the studio keeps the cheapest, or the best score at the same price. Each method is trained once, so this
+- **Side by side:** on the page of a new version, choose Modal, then two or three methods. They learn from the same examples, and
+  are compared on the messages kept aside, never on the tests. You keep one, and only that one takes the tests. When the gap
+  could be chance, the studio keeps the cheapest, or the best score at the same price. Each method is trained once, so this
   compares versions, not methods.
 - Before it sends anything, the studio asks Modal which apps named `llmlab-studio` or `llmlab-studio-…` have a machine or
   wait for one. If one isn't in its own ledger, or if Modal doesn't answer, nothing leaves. Copies of the studio take
@@ -211,6 +262,8 @@ version, and scores made with two rules are never compared. The studio keeps the
   at its last moment, even when this Mac is off. So no training is ever at Modal without its guard.
 - If no card is free within 10 minutes, the run stops. A machine that crashes while starting can't be told apart from
   that wait, so it is stopped too. The studio counts that time as an estimate, because Modal doesn't bill a wait.
+- Modal starts a machine that crashes at each start again and again, and a cancel doesn't end that. So when a cancel isn't
+  confirmed, the studio and the guard stop the app of that training. Each training has its own app, so nothing else ends.
 - If Modal refuses to stop a machine, the guard tries again for up to 6 hours, and the page says so. The highest price
   can't hold during that time.
 - One rare case can pass the highest price: a machine that crashes again and again while starting, and a guard that Modal
@@ -220,7 +273,22 @@ version, and scores made with two rules are never compared. The studio keeps the
   judges the time. Modal keeps a result for 7 days.
 - The studio says that a machine is off only when Modal says so. Until then the full reservation stays counted, new GPU
   jobs at Modal are refused, and the studio asks again every minute.
-- The guard has run once for real. What is not proven at Modal yet is listed in the [README](../README.md#what-it-costs).
+- **Each copy of the studio counts its own $15.** A copy refuses to send while another one has a training at Modal, and that is
+  all it knows of it: two copies can spend $30 in turn, and each sees one Modal environment only. Only a **Workspace budget**
+  set at https://modal.com/settings/usage limits the whole account.
+- **Tried at Modal on 27 December 2026.** The guard ended a real machine that crashed at each start, with this Mac silent, about
+  100 seconds after the training was sent. The stop button ended another in 14 seconds. Four short trainings, for $0.15 in
+  all, tried stopping early, going on from a saved step with the same errors to four digits, and two trainings side by side.
+  A second copy of the studio was refused.
+- **Long examples at Modal:** LFM3 1.7B with LoRA, on games of up to 2,337 tokens, used 7.8 GB of an L4 where the studio
+  announced 9.7, and cost $0.09.
+- **Examples are read in groups at Modal.** When a use case has long texts, or examples that teach several answers, a training
+  there reads the examples of a step together by length, up to 2,048 tokens at once. A longer one is read alone, and this Mac
+  always reads them one at a time. What is learned is the same. With Qwen3 1.7B on an L4 and SQL examples of 255 tokens, a step
+  of 8 examples took 1.2 seconds in groups and 4.5 seconds one at a time, over the first 125 steps of the same training. The card
+  was busy 100% of the time instead of 20%, and the memory went from 4.6 GB to 5.6 GB.
+- **Not tried at Modal yet:** three trainings at once, and longer examples, up to the limit of 4,096 tokens. Their memory is
+  an estimate.
 
 The studio only counts its own jobs. Everything of the studio on Modal is named `llmlab-studio`.
 
@@ -250,7 +318,7 @@ that needs Claude is refused before anything is spent. A run you already approve
   No message and no answer. A tool or a label that the goal doesn't name is only given a number.
 - The button comes from a closed list and only opens a page, filled in when it is a new version. The server refuses
   anything else, so an answer can't start, spend, approve or delete.
-- When an answer names a version that surely lost general abilities, the studio adds the loss below it.
+- When an answer names a version that surely scores lower outside its use case, the studio adds the loss below it.
 - She remembers the last 3 questions of a conversation. Conversations stay in the studio's database, on your Mac.
 
 ## Traces
@@ -265,12 +333,17 @@ that needs Claude is refused before anything is spent. A run you already approve
 An unknown format is refused. A file that was cut asks before its whole lines are used. The page counts everything
 that is left out, and why.
 
+- **A table of messages and answers** comes in by **Add a file**, in CSV, JSONL or Parquet. **Use your conversations** reads the
+  other formats. Both stay on this Mac: training runs here only, and Claude never reads them.
+- OpenAI, Anthropic and Google limit training on their models' answers. The page names the terms that apply to your files.
 - **Limits:** 10 files, 100 MB per file, 5,000 conversations per import. An example, with what was said before it, must
-  fit in 1,023 tokens. When one passes 255, the whole use case trains in smaller groups, with the same settings.
+  fit in 4,095 tokens. A longer conversation is cut after its last answer that fits, and the page says how many were. When
+  an example passes 255, the whole use case trains in smaller groups, with the same settings.
 - **Private details:** patterns find emails, phone and card numbers, bank accounts, addresses, order numbers, keys and
   passwords. The language model that comes with macOS, and the words around them, find names. Each is replaced by an
   invented one, the same all through a conversation. The page shows the invented one. A detail in an unusual form, a
-  nickname, a name in lower case or a name that stands alone can stay: mask it by hand.
+  nickname, a name in lower case or a name that stands alone can stay: mask it by hand. On 41 names in made-up messages, it
+  found 31.
 - **Taken for a person by mistake:** a film or a city can be masked as a name, and the model would learn from the invented
   one. In Private details, press a name to see the real one and up to three places where it would show again. Then say
   that it isn't a person, or keep it masked. The names that come back in many conversations can be read one after the
@@ -284,12 +357,18 @@ that is left out, and why.
   a fixed draw when some have no date. A conversation that asks almost the same as the test is left out.
 - **An answer can follow a person or the result of a tool.** The test takes one answer from each of its conversations,
   drawn once.
+- **Every answer of a conversation is learned,** in one example, and only what the model said: your messages and the results
+  of the tools are read, never learned. The Data page says how many answers there are.
 - **The test's answers come from the traces.** Nobody checked them one by one, so some can be wrong.
 - The conversations are in `traces/` and the use case in `projects/`, both in `~/.llmlab-studio`, outside the repository.
   Deleting an import deletes its conversations, and keeps the use case.
 
 ## A use case from a sentence
 
+- **What it makes:** labels or tool calls, never free answers. Claude proposes them with six solved messages, and one doubtful
+  message that you decide: your answer becomes a rule. Nothing else is written until you click, with the highest price shown.
+- **The same author writes the examples and the test,** so real messages may score lower. You can add your own to the test: they
+  never go to Claude or to Modal.
 - **Bounds:** 20 drafts, 1,000 examples and 300 test messages in each, 50 messages for one call to Claude.
 - **What Claude receives:** your sentence, then the goal, the rules, the labels and the six messages. To write examples it
   also gets the examples already written, to avoid repeating them, and never a test message.
@@ -298,6 +377,10 @@ that is left out, and why.
 - **Stop:** ends the writing between two calls. What is written stays, and what Claude used is counted.
 
 ## Changing the examples
+
+**Data, Change the data** takes a sentence, such as "leave out the messages with a placeholder" or "at most 60 of each type". The
+steps are leave out, replace, limit each type and keep a number. You see the examples before and after. One click applies the
+change, and another one undoes it. Sets that already trained a version never change, and the tests are never touched.
 
 `changes/ops.py` holds the four steps, with at most four in one change. Claude (`changes/voice.py`) only chooses among them:
 its answer passes a schema, then the page shows what the steps would do to the real examples. `changes/desk.py` applies them
@@ -310,10 +393,28 @@ only if the examples are still the ones that were shown.
 
 ## Public datasets
 
+- **Ten datasets to start from,** checked by the studio, two for each thing a model learns: sort, extract, answer, call tools or write.
+- **Trending** is the order of Hugging Face: what is popular, not what is good. Each line says what a model would learn from
+  the dataset, or why the studio can't use it. The list is read when New use case opens, at most every 6 hours, and the last
+  one stays on this Mac. These requests say nothing about you.
+- **Search:** Hugging Face only compares your words with the names of datasets. So the studio also tries fewer words, English
+  ones and the language you name. These lists are in `hub_words.py`: no model reads your search.
+- **Parts:** when a dataset has several, the studio opens the one in the language you asked for or in English, shows the others
+  beside it, and asks when it can't tell.
+- **Choosing rows:** by the values of a column, by length (1,024, 2,048 or 4,096 tokens), only the tries that passed, and with or
+  without the reasoning written before an answer. Every row left out is counted, with its reason. A column that seems to
+  judge the rows is a question to you, never a guess. Below, the studio shows the training these rows would need. This page
+  opens when there is something to choose, and never to sort messages by label.
+- **The licence** is on the **Data** page once the rows are taken, and on the page of the dataset at Hugging Face before that.
+  Its sentence is a summary, not legal advice. The studio says when a copy it knows has another licence than its original.
+- **No account:** a dataset behind terms can't be opened, and no program that comes with a dataset ever runs.
+- **Scored by** code for labels (50 at most), numbers and tool calls, and by a judge on this Mac for free answers.
 - **Read from:** the public search of huggingface.co, and the Parquet copy that datasets-server.huggingface.co keeps.
 - **Bounds:** 4,000 rows to learn from, 400 read for the test, 250 MB and 180 seconds for a sample. Over one of them, the
   import stops and says so. A large dataset is read by pieces, from at most 4 of its files.
 - **Same rows twice:** the draw is fixed by the name of the dataset, and the revision is kept with the use case.
+- **Kept on this Mac:** the rows that were read, by revision, up to 300 MB in all, so that a restart downloads nothing
+  again. The least used go first. They are in `datasets/rows`, and you can delete that folder.
 - **Test:** the first part named test, validation or dev whose answers are not hidden. Without one, rows are drawn and set
   aside. Near copies of a test message, and of the general questions, are left out of the training.
 - **Columns:** guessed from their names, and you can change each one. Several choices become letters.
@@ -321,21 +422,36 @@ only if the examples are still the ones that were shown.
 - **Labels:** a label with fewer than 5 test messages counts in the score, and shares a line in its details.
 - **Numbers:** right as agreed, and right in any form, are two scores.
 
+## Goals
+
+**Known benchmarks**, at the bottom of New use case, lists the use cases that say how far close models went, in the `[aim]`
+table of their `project.toml`: Question to SQL, with 4,000 examples from Spider, and French request to action, with 4,000 from
+MASSIVE.
+
+- **Now** is measured with **Measure**, or absent: never guessed. It is the best prompt of the untrained model on 200 messages
+  kept aside. The test stays closed until a version is trained, then the page compares the two on the whole test.
+- **Close models reached** always has its source, and says when they answered more questions than there are here.
+- **Smallest gain,** in the details of a line: the fewest points that the test can tell from chance, from its number of
+  questions and from how often two models differ on one. That share is a guess until a version is trained.
+- **Under 20%, over 75%, or close to what those models reached,** one sentence says why little may move. The button stays.
+- **Train for this** brings the examples, still to be approved, and opens the run with the number of passes that fits a Mac.
+
 ## Benchmarks outside the use case
 
 - **What they are:** 200 public questions each: broad knowledge, reading in French, arithmetic and following instructions.
   You choose them before a run or after its scores. They never choose a setting or an example.
 - **Compared with** the original model, on the same questions, with no instruction. The more benchmarks a version takes, the
   clearer a gap must be to count.
-- **Time** for LFM3 or Qwen3 1.7B on an M-series Mac: 5 to 9 s for each of the first two, 40 to 90 s for the other two.
+- **Time** for LFM3 or Qwen3 1.7B on an M-series Mac: 40 to 90 s for arithmetic and for instructions. The first two took 5 to
+  9 s when each question was asked once, and take about 30 s more now that it is asked four times.
 - **A fall is a loss,** and the sentence at the top names it. One exception: on the two that need a written answer, a fall
   is *expected* when at least half of the version's answers have the form of its use case, such as only emoji. The page
   counts them, because a model that learnt emoji can still answer these questions in words, and get more of them wrong.
 
 ## A game with tools
 
-`projects/crafting/` is an example to look at, not a use case to train. A model must make an item from others, with three
-tools, and find the recipes by itself.
+`projects/crafting/` shows a model that must make an item from others, with three tools, and find the recipes by itself.
+You can look at the result, and train your own on the same kind of game.
 
 - **What it shows:** what training adds on one game. It doesn't rank untrained models, and the trained model isn't a better
   agent in general. It learned by copying a perfect player, on 3,000 games made by code with other names.
@@ -343,9 +459,18 @@ tools, and find the recipes by itself.
   The 73 games never choose a setting.
 - **Where the numbers come from:** the calls of both models are saved in `games/`. The server plays them again with the rules
   of the game each time, and counts.
+- **Trained by the studio:** 46 of 60 games won, against 5 for the original and 55 for the version trained outside. These are
+  other games than the 73, so never compare the two lists. [The figures and what they don't tell](results.md#a-game-with-tools).
+  The calls are saved in `through-the-studio/`, and the server plays them again too.
 - **The version** was trained outside the studio, with the same method. Its file isn't in this repository. If you have it, put
   it in `outside/crafting/model.gguf`: the page then offers to add it, checks it is the right one, and copies 1.8 GB.
-- **What is missing:** the studio teaches one answer per example, and a game has up to 28 calls to learn.
+- **Your own training:** the Data page makes a use case from 500, 1,000 or 2,000 new games, played by the same perfect
+  player. One game is one example, and every call in it is learned. It is free, and you approve the games before any
+  training. A game too close to a test question stays out.
+- **Two scores for it:** the next call, on moments of 100 other games, and the benchmark *Crafting game*, 60 whole games
+  the model has to win. The benchmark is chosen for you, and you can remove it.
+- **A difference to know:** the benchmark shows two solved games before each game, to every model, because the best prompt
+  needs them. The training games don't have them.
 
 ## Inside the model
 
@@ -391,21 +516,26 @@ tools, and find the recipes by itself.
 
 Every version on this Mac and every original is an agent with a name and an animal, which you can change. An original
 has a character. A trained version has none until you write one, since its training already decides how it speaks. The
-lists show the originals and the newest version of each use case, with the older ones folded. How it speaks comes from
-its training: words, only emoji, a tool call or a label. The animal is its family. The color is its own, given once. Two
-of a group never wear the same one, nor two that are hard to tell apart for somebody who confuses red and green: one of
-them then changes for that conversation.
+older versions of a use case come after the others. How it speaks comes from its training: words, only emoji, a tool call
+or a label. The animal is its family. The color is its own, given once. Two of a group with the same animal never wear the
+same color, and up to three never wear two that are hard to tell apart for somebody who confuses red and green. The one
+who comes last changes for that conversation, never the ones already there.
 
 - **What each agent reads.** One that has words reads who it is, who else is there with their characters, the subject, and
   up to 10 of the last messages, with names. A tool call is told to them as something the agent wants to do, because nothing is ever
   run. A specialist reads one message, the latest in words, with the prompt of its training.
   So nobody remembers more than the subject and 10 messages.
+- **Joining and leaving.** Drag an agent in or out while they talk, or click it. It is made between two messages, and the
+  thread keeps a line that the others read: "Vivi joined the group". Someone who joins reads the subject and the last 10
+  messages, and speaks next unless somebody was just named. Its model opens while the others go on. If it doesn't fit in
+  memory or doesn't open, the page says why and the others go on. The model of one who leaves closes, unless another uses
+  the same file. While they are paused, changes wait for "Go on". 2 to 4 agents, and 40 changes in one conversation.
 - **Who speaks next.** Whoever has been silent for long, then whoever was just named, then a draw with better odds for
   whoever waited longest. Never the same agent twice in a row.
 - **What the studio steers.** Small models agree politely until something makes them move. So code gives each speaker with
-  words one instruction before its message: disagree, give a detail, ask someone, tease, change the topic, or come back to
-  the subject. A disagreement is often one that was asked for. The dots beside a name show the instruction, why this agent
-  spoke, and the tries that were refused.
+  words one instruction before its message: disagree, give a detail, ask someone, tease or change the topic. A
+  disagreement is often one that was asked for. The dots beside a name show the instruction, why this agent spoke, and
+  the tries that were refused.
 - **What is refused.** A message that repeats, that is empty, that isn't in the form of its training, that speaks as an AI
   or that says the instruction aloud. It gets 4 tries, then someone else speaks. A message that goes in circles is cut,
   shown as cut, and the others never read the loop.
@@ -434,18 +564,29 @@ A use case is a folder in `projects/`.
 | `*.gbnf` | The grammar that forces the form, for the baselines |
 | `examples.jsonl` | Optional: examples that come with the use case |
 
-The form is one of five, in `server/src/studio/forms/`: `emoji`, `tool_call`, `tool_calls`, `number`, or `text`, with a list of labels
+The form is one of six, in `server/src/studio/forms/`: `emoji`, `tool_call`, `tool_calls`, `number`, `sql`, or `text`, with a list of labels
 or free. It checks one example, compares two answers, says why one is wrong, and names what can be counted inside the
 model. `privacy.stays_here` keeps a use case on this Mac.
 
+**SQL answers are run, so they are locked in.** A model writes the query, and the studio treats it as hostile text:
+
+- Each comparison has its own process, with no environment, no file name and no right to write a file or start a program.
+- It gets a copy of the database in memory. The files in `databases.zip` are never opened by a query.
+- SQLite's own authorizer only allows reading the tables, with a list of known functions. Opening a file, changing a setting,
+  loading an extension and reading the schema are refused.
+- One SELECT, 2 seconds of processor, 10,000 rows, 128 MB for SQLite, then the process is killed after 30 seconds.
+
+`server/src/studio/forms/sql_reader.py` is that process, and `server/tests/test_sql.py` attacks it.
+
 ## Change the look
 
-Colours, type, spacing and motion are in `web/theme/tokens.css`, and the look of each part in `web/theme/studio.css`.
-`web/theme/additions.css` holds the few rules that the design files don't cover. Pages only use the parts of
-`web/components/` and hold no style.
+Colours, type, spacing and motion are in `web/theme/tokens.css`, and the look of the common parts in `web/theme/studio.css`. The
+other files of `web/theme/` each belong to one page or one part. Pages only use the parts of `web/components/` and hold no
+style.
 
 The painting is drawn by `web/lib/paint.ts` from the curves of a real training, with the colours of
-`web/theme/palettes.ts`. Without a version there is no painting. Set `--painting` to 0 in `tokens.css` to remove it.
+`web/theme/palettes.ts`. The hills of a dataset are drawn by `web/lib/hills.ts` from its number of examples of each type. Set
+`--painting` to 0 in `tokens.css` to remove the painting of a version.
 
 ## Known limits
 

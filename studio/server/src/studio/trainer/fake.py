@@ -13,7 +13,7 @@ from studio.trainer.local import LocalTrainer
 SPEED_VARIABLE = "STUDIO_FAKE_SPEED"
 FAULT_VARIABLE = "STUDIO_FAKE_FAULT"
 DEFAULT_SPEED = 12.0
-FAULTS = ("", "crash", "hang", "unstoppable")
+FAULTS = ("", "crash", "hang", "unstoppable", "full")
 OFFLINE_NAME = "offline"
 
 

@@ -20,6 +20,7 @@ from studio.trainer import Ended, Job, Update
 
 CANCELLED = "cancelled"
 BOOT_NAME = "boot"
+ASKED_NAME = "asked.json"
 BOOT_SECONDS = 5
 RESTARTED = "This Mac restarted before the job could finish."
 ERROR_CHARS = 400
@@ -54,6 +55,12 @@ def alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     return True
+
+
+def asked_in(folder: Path) -> list[dict]:
+    """What the studio asked of a running job, the oldest first."""
+    path = folder / ASKED_NAME
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
 
 class LocalTrainer:
@@ -139,6 +146,12 @@ class LocalTrainer:
             reason=reason,
             more=end < len(lines),
         )
+
+    def tell(self, job: Job, asked: list[dict]) -> None:
+        """The whole list each time, put in place at once, so the job never reads half of it."""
+        partial = self.folder(job) / f"{ASKED_NAME}.partial"
+        partial.write_text(json.dumps(asked), encoding="utf-8")
+        partial.replace(self.folder(job) / ASKED_NAME)
 
     def cancel(self, job: Job, call_id: str | None) -> Ended | None:
         folder = self.folder(job)

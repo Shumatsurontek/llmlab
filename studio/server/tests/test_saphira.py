@@ -8,8 +8,6 @@ from types import SimpleNamespace
 
 import made_up
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
 from studio.benchmarks import results
 from studio.claude_cli import ClaudeFailed
 from studio.db import initialise, now
@@ -20,7 +18,6 @@ from studio.traces import drops, shown
 from studio import advice, inside, ledger, library, limits, measure, saphira, tools
 
 SONNET = "claude-sonnet-5-6"
-ORIGIN = "http://127.0.0.1:4600"
 WINS = {
     "look": [],
     "lead": "It wins.",
@@ -102,6 +99,7 @@ def everything(connection) -> dict:
 def finished(studio) -> str:
     pipeline_id = studio.to_training()
     assert studio.advance(pipeline_id) == "done"
+    studio.score_every_prompt()
     return pipeline_id
 
 
@@ -305,11 +303,14 @@ def test_the_run_of_another_use_case_or_of_no_answer_is_not_found(studio, ask):
         advice.read(studio.connection, studio.project, "nothing", writer="claude")
 
 
-def _moves(line: dict, *, gain: float, certain: bool, on: str = "General questions") -> dict:
+def _moves(
+    line: dict, *, gain: float, certain: bool, on: str = "General questions", once: bool = False
+) -> dict:
     """What a version looks like when one benchmark outside its use case moved by this much."""
-    gap = {"gain": gain, "certain": certain}
+    gap = {"gain": gain, "certain": certain, "detectable": 0.045}
     name = measure.GENERAL_TEST if on == "General questions" else on
     taken = [{"id": name, "name": on, "before": 0.9, "after": 0.9 + gain, "gap": gap, "guessing": False}]
+    taken[0] |= {"once": once, "ranges": [[0.85, 0.95], [0.85 + gain, 0.95 + gain]]}
     return {**line, "general_gap": gap, "outside": taken, "lost": results.lost(taken)}
 
 
@@ -319,8 +320,6 @@ def _reading(studio, monkeypatch, *, gain: float, certain: bool, more: tuple[dic
         connection=studio.connection, paths=studio.paths, project=studio.project, writer="claude"
     )
     line = desk.trained()[1]
-    after = desk.lines()[0]["general"] + gain
-    line |= {"general": after, "general_range": [after - 0.05, after + 0.05]}
     line |= _moves(line, gain=gain, certain=certain)
     desk.lines().extend({**_moves(line, gain=0.0, certain=False), **other} for other in more)
     return advice.reading(desk, 1)
@@ -539,7 +538,7 @@ def test_the_simulation_really_looks_and_says_that_it_is_one(ask, finished):
     assert "simulation" in turn["answer"]["lead"] and turn["sent"].startswith("Nothing")
     assert [step["title"] for step in turn["looked"]] == [
         "Chose what to read",
-        "Read version 1: settings, curve and scores",
+        "Read version 1: its settings, curve and scores",
         "Wrote the answer",
     ]
     assert turn["answer"]["rows"], "it repeats the verdicts that it read"
@@ -569,30 +568,29 @@ def test_the_questions_asked_before_her_become_conversations_once(studio):
     assert studio.connection.execute("SELECT COUNT(*) AS n FROM questions").fetchone()["n"] == 1
 
 
-def test_the_page_asks_and_finds_the_conversation_again(paths, trainer, finished):
-    app, address = create_app(paths, trainer, None, with_worker=False), "/api/projects/emoji/talk"
+def test_the_page_asks_and_finds_the_conversation_again(client, finished):
+    address = "/api/projects/emoji/talk"
     about = {"page": "benchmark", "version": 1, "in_training": False}
     body = {"talk": None, "question": "Write more examples", "about": about, "model": SONNET, "max_usd": 0.0}
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
-        shown = client.get("/api/studio").json()["claude"]
-        assert (shown["limit_usd"], shown["ask_usd"][SONNET]) == (10.0, 0.0)
-        assert client.get(address).json() == {
-            "id": None,
-            "answering": None,
-            "turns": [],
-            "earlier": [],
-            "busy": False,
-        }
-        answered = client.post(address, json=body).json()
-        opened = client.get(f"/api/projects/emoji/advice/{answered['turns'][-1]['id']}").json()
-        assert (opened["new_examples"], opened["follows"]) == (150, 1)
-        assert client.get(address, params={"talk": answered["id"]}).json() == answered
-        assert client.get("/api/projects/tool-call/talk").json()["earlier"] == [], "each use case has its own"
-        assert client.get("/api/projects/tool-call/talk", params={"talk": answered["id"]}).status_code == 400
-        assert client.post(f"{address}/stop", json={}).status_code == 200
-        assert client.post(address, json={**body, "question": "x" * 501}).status_code == 422
-        assert client.post(address, json={**body, "approve": True}).status_code == 422
-        assert client.post(address, json=body, headers={"origin": "null"}).status_code == 403
+    shown = client.get("/api/studio").json()["claude"]
+    assert (shown["limit_usd"], shown["ask_usd"][SONNET]) == (10.0, 0.0)
+    assert client.get(address).json() == {
+        "id": None,
+        "answering": None,
+        "turns": [],
+        "earlier": [],
+        "busy": False,
+    }
+    answered = client.post(address, json=body).json()
+    opened = client.get(f"/api/projects/emoji/advice/{answered['turns'][-1]['id']}").json()
+    assert (opened["new_examples"], opened["follows"]) == (150, 1)
+    assert client.get(address, params={"talk": answered["id"]}).json() == answered
+    assert client.get("/api/projects/tool-call/talk").json()["earlier"] == [], "each use case has its own"
+    assert client.get("/api/projects/tool-call/talk", params={"talk": answered["id"]}).status_code == 400
+    assert client.post(f"{address}/stop", json={}).status_code == 200
+    assert client.post(address, json={**body, "question": "x" * 501}).status_code == 422
+    assert client.post(address, json={**body, "approve": True}).status_code == 422
+    assert client.post(address, json=body, headers={"origin": "null"}).status_code == 403
 
 
 def test_what_the_examples_should_cover_reaches_the_writer_and_never_a_test_message(studio):

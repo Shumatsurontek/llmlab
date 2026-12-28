@@ -157,4 +157,3 @@ export function CardTable({ studio, estimates, value, tried, onChange }: { studi
   );
 }
 export const WaitForACard = ({ minutes, budget }: { minutes: number; budget: string }) => <Note>If no card is free within {minutes} minutes, the run stops. Only <OutLink href={budget}>a budget set at Modal</OutLink> is a hard limit.</Note>;
-export const UntriedOnModal = () => <Note>Stopping early and going on from a saved step have worked on this Mac. They haven’t been tried yet on a real Modal machine. The time limit, and so the highest price, doesn’t depend on them.</Note>;

@@ -7,7 +7,6 @@ import json
 import threading
 
 import pytest
-from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.claude_cli import ClaudeFailed
 from studio.drafts import desk, idea, make
@@ -19,7 +18,6 @@ from studio import examples, ledger, limits
 from studio.projects import load_project
 
 SONNET = "claude-sonnet-5-6"
-ORIGIN = "http://127.0.0.1:4600"
 SENTENCE = "Sort customer emails by reason, in French and English"
 AGREED = ["delivery", "refund", "size", "size", "other", "delivery"]
 
@@ -404,31 +402,29 @@ def test_a_sentence_about_actions_makes_tool_calls(table):
     assert project.form.name == "tool_call" and "turn a light on" in project.baseline_prompt
 
 
-def test_the_page_can_do_the_whole_way_in_the_simulation(paths, trainer):
-    app = create_app(paths, trainer, None, with_worker=False)
-    with TestClient(app, base_url=ORIGIN, headers={"origin": ORIGIN}) as client:
+def test_the_page_can_do_the_whole_way_in_the_simulation(client, paths):
 
-        def post(path: str, body: dict | None = None) -> dict:
-            reply = client.post(f"/api/drafts{path}", json=body or {})
-            assert reply.status_code == 200, reply.text
-            for thread in threading.enumerate():
-                if "carry_out" in thread.name:
-                    thread.join(10)
-            return reply.json()
+    def post(path: str, body: dict | None = None) -> dict:
+        reply = client.post(f"/api/drafts{path}", json=body or {})
+        assert reply.status_code == 200, reply.text
+        for thread in threading.enumerate():
+            if "carry_out" in thread.name:
+                thread.join(10)
+        return reply.json()
 
-        price = {"model": SONNET, "max_usd": 0.0}
-        draft = post("", {"sentence": SENTENCE, "again": None, **price})["id"]
-        path = f"/{draft}"
-        found = client.get(f"/api/drafts{path}").json()
-        assert found["state"] == "proposed"
-        post(f"{path}/open", {"answers": AGREED})
-        post(f"{path}/write", {"part": "examples", "count": 100, **price})
-        post(f"{path}/write", {"part": "test", "count": 50, **price})
-        post(f"{path}/test/read")
-        made = post(f"{path}/use-case")
-        listed = client.get("/api/studio").json()["projects"]
-        assert made["project"] in {project["id"] for project in listed}
-        assert client.get("/api/drafts").json() == {"drafts": []}
+    price = {"model": SONNET, "max_usd": 0.0}
+    draft = post("", {"sentence": SENTENCE, "again": None, **price})["id"]
+    path = f"/{draft}"
+    found = client.get(f"/api/drafts{path}").json()
+    assert found["state"] == "proposed"
+    post(f"{path}/open", {"answers": AGREED})
+    post(f"{path}/write", {"part": "examples", "count": 100, **price})
+    post(f"{path}/write", {"part": "test", "count": 50, **price})
+    post(f"{path}/test/read")
+    made = post(f"{path}/use-case")
+    listed = client.get("/api/studio").json()["projects"]
+    assert made["project"] in {project["id"] for project in listed}
+    assert client.get("/api/drafts").json() == {"drafts": []}
 
 
 def test_the_schema_given_to_claude_has_the_same_bounds():

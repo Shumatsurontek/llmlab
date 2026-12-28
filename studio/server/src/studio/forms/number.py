@@ -156,6 +156,7 @@ def build(options: dict) -> dict:
         "notices": lambda rows: [],
         "shown": str.strip,
         "score": score,
+        "content": lambda row: row["passed"] or NOT_AS_AGREED in row["why"],
         "settled": settled,
         "same_request": lambda reference, answer: False,
     }

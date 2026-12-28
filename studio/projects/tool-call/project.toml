@@ -95,7 +95,7 @@ examples = [
 
 [baselines.labels]
 original = "Original, no prompt"
-prompt = "Prompt only"
+prompt = "Plain prompt"
 grammar = "Forced format"
 examples = "Examples, forced format"
 thinking = "Examples, forced format, thinking"

@@ -2,18 +2,14 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { LiveTalk, OldTalk } from "@/components/talk-live";
 
-function FromQuery() {
-  const query = useSearchParams();
-  const router = useRouter();
-  const [id, swarm] = [query.get("id"), query.get("swarm")];
-  const nothing = !id && !swarm;
-  useEffect(() => { if (nothing) router.replace("/agents/"); }, [nothing, router]);
-  if (id) return <LiveTalk key={id} id={id} />;
-  return swarm ? <OldTalk key={swarm} id={swarm} /> : null;
+/** The old address of a conversation. The list, the start and the conversation are one page now. */
+function Moved() {
+  const [router, query] = [useRouter(), useSearchParams().toString()];
+  useEffect(() => router.replace(query ? `/agents/?${query}` : "/agents/"), [router, query]);
+  return null;
 }
 
-export default function Talk() {
-  return <Suspense><FromQuery /></Suspense>;
+export default function OldAddress() {
+  return <Suspense><Moved /></Suspense>;
 }

@@ -36,8 +36,8 @@ from studio.limits import (
     SAPHIRA_LOOKS,
     TALKS_LISTED,
 )
+from studio.pipeline.context import CONFIG_DIR_SETTING
 from studio.projects import Project
-from studio.steps import CONFIG_DIR_SETTING
 from studio.traces import card, drops
 
 FOCUS_CHARS, ASKS_CHARS = 300, 90
@@ -62,6 +62,11 @@ REFUSED = "Saphira also suggested something she may not do. The studio ignored i
 NOTHING_SENT = "nothing"
 READ_TEST_TYPES = "Read the settings, curve and scores of version"
 LEFT_OUT = "Left out: it used scores by type of a frozen test, which must not steer what comes next."
+READ_ONCE = re.compile(r"Read version \d+: settings, curve and scores")
+ASKED_ONCE = (
+    "Left out: it may hold figures from questions asked once, which can't be compared with questions asked "
+    "four times. Look at the version again."
+)
 FILES_DROPPED = (
     "The person dropped files of conversations. They stay on this Mac: you only have these counts."
 )
@@ -142,8 +147,11 @@ When the question is what one version gained, lost or is worth, look at that ver
 `reading`. The studio then draws two scores under your `lead`: this version against the best prompt on the
 same model, and against its original on the general questions. It also writes what is real, what could be
 chance, what wasn't measured and what can't be proven as a cause. So `lead` weighs these two results, and
-names every loss that `real_loss` holds, whenever it is there. Leave `rows` empty, and use `text` or
+names every loss that `real_loss` holds, whenever it is there. Say that a version scores lower, never that
+it forgot, and never that nothing was lost: a small loss can go unseen. Leave `rows` empty, and use `text` or
 `next` for what to do with this version. Otherwise put 0.
+When a version has `compared_so_far`, its best prompt isn't known yet. Say these words and nothing stronger:
+no gap in points, no gain, no success. The benchmark page finds the best prompt, on messages kept aside.
 """.strip()
 
 
@@ -547,7 +555,17 @@ def _said(turn: dict) -> dict:
         return {"question": FILES_DROPPED, "found_by_code": turn["about"]["counts"]}
     if any(step["title"].startswith(READ_TEST_TYPES) for step in turn["looked"]):
         return {"question": turn["question"], "your_answer": LEFT_OUT}
-    return {"question": turn["question"], "your_answer": {k: v for k, v in turn["answer"].items() if v}}
+    if any(READ_ONCE.fullmatch(step["title"]) for step in turn["looked"]):
+        return {"question": turn["question"], "your_answer": ASKED_ONCE}
+    return {"question": turn["question"], "your_answer": _without_figures_drawn(turn["answer"])}
+
+
+def _without_figures_drawn(answer: dict) -> dict:
+    """The reading is drawn by code and may hold figures of questions asked once: she gets its version."""
+    said = {name: value for name, value in answer.items() if value}
+    if "reading" in said:
+        said["reading"] = said["reading"]["version"]
+    return said
 
 
 def _earlier(connection: sqlite3.Connection, talk_id: str, turn_id: str) -> list[dict]:
@@ -695,6 +713,7 @@ def _converse(
         summary = prompt["summary"]
         if (
             chosen not in summary["best_prompt_measured_for_each_original_model"]
+            and chosen not in summary.get("prompts_not_scored_yet_so_the_best_is_unknown", {})
             and chosen not in summary["prompts_measured_before_training_on_messages_kept_aside"]
         ):
             notes.append(PROMPT_FIRST.format(model=catalogue.model(chosen).name))

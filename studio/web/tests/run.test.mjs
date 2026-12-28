@@ -13,7 +13,7 @@ registerHooks({
   load: (url, from, next) => (url === "test:react" ? { format: "module", source: REACT, shortCircuit: true } : next(url, from)),
 });
 const { useRun } = await import("../lib/use-run.ts");
-const { moneyOf } = await import("../lib/format.ts");
+const { moneyOf, priceTitle } = await import("../lib/format.ts");
 
 const EVENTS = [{ seq: 1, type: "phase" }, { seq: 2, type: "metric" }];
 /** The page as it is drawn after each change, on a studio that answers `events`. */
@@ -64,4 +64,15 @@ test("the amounts of a price are told while it waits, and only the limit once it
   assert.equal(moneyOf(plan, "done", false), "The limit you approved was $0.70.");
   assert.equal(moneyOf(plan, "stopped", false), "", "a run cancelled at its price approved nothing");
   assert.equal(moneyOf({ ...plan, worst_usd: 0 }, "done", false), "Nothing to pay.");
+});
+
+test("the price of a run says that its version was trained only once it was", () => {
+  assert.equal(priceTitle("waiting", "todo", 1251, 80), "Ready to train on 1,251 examples and check on 80 others");
+  for (const training of ["todo", "running"]) assert.equal(priceTitle("done", training, 251, 80), "Approved to train on 251 examples and check on 80 others");
+  assert.equal(priceTitle("done", "done", 251, 80), "Trained on 251 examples, checked on 80 others");
+  assert.equal(priceTitle("done", "done", 251, 0), "Trained on 251 examples");
+  for (const early of ["stopped", "failed"]) {
+    assert.equal(priceTitle("done", early, 251, 80), "The training on 251 examples did not finish");
+    assert.equal(priceTitle(early, "todo", 251, 80), "This version was not trained: the run ended at its price");
+  }
 });

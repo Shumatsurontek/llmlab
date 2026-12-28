@@ -2,16 +2,16 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
-from studio.api import create_app
+from conftest import MODEL
 from studio.benchmarks import desk, followed, offered, results
 from studio.errors import Refused
 from studio.forms.number import last_number
 from studio.trainer.fake import FAULT_VARIABLE
 
-from studio import engine, ledger, library, measure
+from studio import engine, ledger, library, llama, local_job, measure
 from studio.projects import read_lines
 
 VERDICTS = Path(__file__).parent / "files" / "ifeval-verdicts.jsonl"
@@ -22,6 +22,7 @@ CHOSEN = ("mmlu", "ifeval")
 def trained(studio):
     pipeline_id = studio.to_training()
     assert studio.advance(pipeline_id) == "done"
+    studio.score_every_prompt()
     return pipeline_id
 
 
@@ -65,7 +66,10 @@ def test_an_empty_answer_breaks_every_rule():
     assert followed.broken(" \n", [{"rule": "punctuation:no_comma"}]) == ["It uses a comma"]
 
 
-@pytest.mark.parametrize("benchmark", offered.BENCHMARKS, ids=lambda one: one.id)
+QUESTIONS = [one for one in offered.BENCHMARKS if one.kind != "game"]
+
+
+@pytest.mark.parametrize("benchmark", QUESTIONS, ids=lambda one: one.id)
 def test_a_benchmark_has_200_different_questions_with_an_answer(paths, benchmark):
     asked = offered.rows(paths.projects, benchmark)
     assert len(asked) == len({row["question"] for row in asked}) == 200
@@ -96,7 +100,7 @@ def test_a_number_counts_however_it_is_written_and_a_cut_answer_never_does():
 def test_a_question_that_the_training_holds_does_not_count(paths):
     asked = offered.rows(paths.projects, offered.one("gsm8k"))
     copied = {"question": asked[7]["question"].upper() + "!"}
-    assert offered.studied(asked, [{"question": "Pizza"}, copied]) == [7]
+    assert offered.studied(offered.one("gsm8k"), asked, [{"question": "Pizza"}, copied]) == [7]
 
 
 def test_with_several_checks_each_needs_a_clearer_gap():
@@ -115,6 +119,7 @@ def test_a_run_takes_the_checks_it_was_asked_for_before_claude_reads(studio):
     assert [job["kind"] for job in jobs] == ["train", "export", "score", "benchmark"]
     assert jobs[-1]["worst_usd"] == 0 and jobs[-1]["expected_seconds"] > 0
     assert studio.advance(pipeline_id) == "done"
+    studio.score_every_prompt()
     found = rows(studio, pipeline_id)
     assert set(found) == {"second", "first", measure.GENERAL_TEST, *CHOSEN}
     assert studio.step(pipeline_id, "compare")["outputs"]["general"]["checks"] == 3
@@ -137,6 +142,7 @@ def test_a_check_that_fails_leaves_the_scores_and_can_start_again(studio, monkey
 
     monkeypatch.setattr(studio.trainer, "submit", submit)
     assert studio.advance(pipeline_id) == "done"
+    studio.score_every_prompt()
     told = table(studio, pipeline_id)
     assert told["job"]["status"] == "stopped" and "out of memory" in told["job"]["reason"]
     assert "second" in rows(studio, pipeline_id)
@@ -259,6 +265,36 @@ def test_one_that_waits_leaves_the_queue_at_once_and_keeps_what_was_measured(stu
     assert "mmlu" in rows(studio, trained) and "gsm8k" not in rows(studio, trained)
 
 
+def in_a_run(studio, pipeline_id, *names, should_stop=lambda: False, say=lambda _: None) -> str:
+    on = (studio.connection, studio.paths, studio.trainer, studio.project)
+    return desk.in_a_run(*on, pipeline_id, 1, list(names), should_stop=should_stop, say=say)
+
+
+@pytest.mark.parametrize("by", ["the page", "its run"])
+def test_a_stop_is_heard_while_a_check_runs(studio, trained, monkeypatch, by):
+    real, run_stops = studio.trainer.submit, []
+
+    def submit(job):
+        run_stops.append(True) if by == "its run" else desk.stop(studio.connection, trained, 1)
+        return real(job)
+
+    monkeypatch.setattr(studio.trainer, "submit", submit)
+    assert in_a_run(studio, trained, "mmlu", should_stop=lambda: bool(run_stops)) == local_job.STOPPED
+    assert "mmlu" not in rows(studio, trained)
+    assert all(entry["state"] == "settled" for entry in studio.ledger()), "the Mac is free again"
+
+
+def test_a_check_with_a_missing_result_is_never_called_done(studio, trained, monkeypatch):
+    monkeypatch.setattr(desk, "_keep", lambda *_: None)
+    assert in_a_run(studio, trained, "mmlu") == desk.ENDED
+
+
+def test_a_run_shows_what_its_check_does(studio, trained):
+    said = []
+    assert in_a_run(studio, trained, "mmlu", say=said.append) == ""
+    assert said and all(said)
+
+
 def test_a_run_goes_before_a_check_that_waits(studio, trained):
     ask(studio, trained, "mmlu")
     second = another(studio)
@@ -293,16 +329,14 @@ def test_claude_gets_scores_and_verdicts_and_no_answer(studio, trained):
     assert not any(row["question"] in text for row in asked)
 
 
-def test_the_page_adds_checks_and_reads_both_answers(studio, trained):
-    app = create_app(studio.paths, studio.trainer, None, with_worker=False)
-    with TestClient(app, base_url="http://127.0.0.1", headers={"origin": "http://127.0.0.1"}) as page:
-        place = f"/api/pipelines/{trained}/loops/1/checks"
-        assert [one["id"] for one in page.get(place).json()["left"]] == list(offered.IDS)
-        assert page.post(place, json={"wanted": ["swe"]}).status_code == 422
-        assert page.post(place, json={"wanted": ["mmlu"]}).json()["job"]["status"] in ("waiting", "running")
-        work(studio)
-        read = page.get(f"{place}/mmlu").json()
-        assert len(read["rows"]) == 200 and {"before", "after", "right"} <= set(read["rows"][0])
+def test_the_page_adds_checks_and_reads_both_answers(client, studio, trained):
+    place = f"/api/pipelines/{trained}/loops/1/checks"
+    assert [one["id"] for one in client.get(place).json()["left"]] == list(offered.IDS)
+    assert client.post(place, json={"wanted": ["swe"]}).status_code == 422
+    assert client.post(place, json={"wanted": ["mmlu"]}).json()["job"]["status"] in ("waiting", "running")
+    work(studio)
+    read = client.get(f"{place}/mmlu").json()
+    assert len(read["rows"]) == 200 and {"before", "after", "right"} <= set(read["rows"][0])
 
 
 def test_results_measured_on_a_copy_say_so_with_their_own_date(studio, trained):
@@ -317,3 +351,81 @@ def test_results_measured_on_a_copy_say_so_with_their_own_date(studio, trained):
         )
     told = table(studio, trained)["copied"]
     assert told.startswith("Arithmetic and following instructions: measured on 4 March 2026 on a copy")
+
+
+def test_a_dataset_that_a_benchmark_comes_from_shows_what_originals_already_get(studio, trained):
+    of = (studio.connection, studio.paths)
+    (known,) = results.untrained(*of, "allenai/ai2_arc")
+    assert known["benchmark"] == "General questions" and known["low"] <= known["score"] <= known["high"]
+    assert results.untrained(*of, "openai/gsm8k") == [], "nobody measured it, so nothing is said"
+    assert results.untrained(*of, "someone/else") == []
+
+
+def test_a_benchmark_says_how_many_of_its_questions_are_in_the_test_of_the_use_case(studio):
+    maths = offered.one("gsm8k")
+    asked = [row["question"].upper() for row in offered.rows(studio.paths.projects, maths)[:19]]
+    twin = SimpleNamespace(test_prompts=lambda: [*asked, "Something else"])
+    shared = {
+        entry["id"]: entry["in_your_test"]
+        for entry in desk.offers(studio.connection, studio.paths, MODEL, twin)
+    }
+    assert shared["gsm8k"] == 19 and sum(shared.values()) == 19
+    alone = desk.offers(studio.connection, studio.paths, MODEL)
+    assert {entry["in_your_test"] for entry in alone} == {0}
+
+
+def test_a_score_whose_answers_were_cut_says_so_where_it_is_read(studio, trained):
+    """Saved scores are recounted as they are read, so old ones say it too."""
+
+    def line(kind: str) -> dict:
+        told = library.benchmark(studio.connection, studio.paths, studio.project)
+        return next(one for one in told["lines"] if one["kind"] == kind)
+
+    main, limit = studio.project.main_test, studio.project.answer["max_tokens"]
+    best = line("trained")["verdicts"][main]["best"]
+    held = line(best)["tests"][main]
+    answers = measure.find(studio.connection, held["key"])["answers"]
+    few = int(measure.FEW_CUT * len(answers))
+
+    def stop_early(count: int) -> None:
+        told = [{**answer, "finished": at >= count} for at, answer in enumerate(answers)]
+        studio.connection.execute(
+            "UPDATE measurements SET answers = ? WHERE key = ?", (json.dumps(told), held["key"])
+        )
+
+    stop_early(few)
+    assert line(best)["tests"][main]["cut"] is None, "a few cut answers don't change how a score is read"
+    stop_early(few + 1)
+    said = f"{few + 1} answers were cut at {limit} pieces of text and count as wrong"
+    assert line(best)["tests"][main]["cut"] == {"count": few + 1, "said": said}
+    assert line(best)["tests"][main]["stopped"] == few + 1
+    assert f"The best prompt: {said}." in table(studio, trained)["line"]
+
+
+def test_a_thought_cut_by_its_limit_is_written_down_and_counted(studio, monkeypatch):
+    server = object.__new__(llama.LlamaServer)
+    monkeypatch.setattr(server, "_prompt", lambda messages, *, thinking: "", raising=False)
+    ends = {"thought": "limit"}
+
+    def post(path: str, body: dict) -> dict:
+        thinks = "stop" in body
+        return {"content": "4", "stop_type": ends["thought"] if thinks else "eos"}
+
+    monkeypatch.setattr(server, "_post", post, raising=False)
+    asked = {"prompt": "2 + 2", "history": []}
+    way = {"system": "", "examples": [], "thinking_tokens": 8, "after_thinking": "", "grammar": ""}
+    sampling = {"temperature": 0, "top_k": 1, "repetition_penalty": 1.0, "max_tokens": 4}
+    cut = server.ask(way, asked, sampling)
+    assert cut == {"answer": "4", "finished": True, "thought_cut": True}, "the answer looks finished"
+    ends["thought"] = "word"
+    whole, plain = (
+        server.ask(way, asked, sampling),
+        server.ask({**way, "thinking_tokens": 0}, asked, sampling),
+    )
+    assert whole["thought_cut"] is False and "thought_cut" not in plain
+    test = studio.project.tests[0]
+    questions = measure.questions(test)
+    half = [cut if at % 2 else whole for at in range(len(questions))]
+    _, kept = measure.grade(studio.project, questions, half, [0.0] * len(half), [[]] * len(half))
+    assert measure.thoughts_cut(kept) == len(half) // 2
+    assert measure.thoughts_cut([{**kept[0]}, {"answer": "old", "finished": True}]) is None, "not known"

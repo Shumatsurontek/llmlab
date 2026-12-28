@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 
@@ -11,6 +12,7 @@ from studio.traces.conversation import Message
 from studio.traces.messages import Unreadable, read_messages
 
 TEXT, NUMBER, LABEL, MESSAGES, CHOICES, OTHER = "text", "number", "label", "messages", "choices", "other"
+TOOLS = "tools"
 READABLE = (TEXT, NUMBER, LABEL, CHOICES)
 QUESTION, ANSWER, MORE, SYSTEM = "question", "answer", "more", "system"
 ROLES = (QUESTION, ANSWER, MORE, CHOICES, SYSTEM, MESSAGES)
@@ -72,6 +74,8 @@ ANSWERS = (
 EXTRAS = ("context", "input", "passage", "schema", "tools", "background", "sql_context")
 CHOICE_NAMES = ("choices", "options", "endings")
 TALK_KEYS = ({"role", "content"}, {"from", "value"})
+TALK_NAMES = ("messages", "conversations", "conversation")
+TOOL_NAMES = ("tools", "functions")
 NUMBERS = ("int", "uint", "float", "double", "bool", "decimal")
 
 
@@ -98,9 +102,18 @@ def _is_text(described: object) -> bool:
     return isinstance(described, dict) and "string" in str(described.get("dtype"))
 
 
+def _is_json(described: object) -> bool:
+    return isinstance(described, dict) and described.get("_type") == "Json"
+
+
 def described(name: str, kind: object) -> Column:
-    """A column from its type on Hugging Face."""
+    """A column from its type on Hugging Face. The type of a list of free objects doesn't say what they hold:
+    only its name does."""
     inner = _inner(kind)
+    if _is_json(inner) and name.casefold() in TALK_NAMES:
+        return Column(name=name, kind=MESSAGES)
+    if name.casefold() in TOOL_NAMES and isinstance(inner, dict) and not _is_text(inner):
+        return Column(name=name, kind=TOOLS)
     if isinstance(inner, dict) and any(keys <= set(inner) for keys in TALK_KEYS):
         return Column(name=name, kind=MESSAGES)
     if _is_text(inner):
@@ -155,7 +168,7 @@ def guess(columns: list[Column]) -> dict[str, str | list[str]]:
     found: dict[str, str | list[str]] = {role: "" for role in ROLES} | {MORE: []}
     talk = [column.name for column in columns if column.kind == MESSAGES]
     if talk:
-        tools = _named(columns, ("tools",), (TEXT, CHOICES))
+        tools = _named(columns, TOOL_NAMES, (TOOLS, TEXT, CHOICES))
         system = _named(columns, ("system", "system_prompt"), (TEXT,))
         return {**found, MESSAGES: talk[0], SYSTEM: system, MORE: [tools] if tools else []}
     question = _named(columns, QUESTIONS, (TEXT,))
@@ -197,9 +210,23 @@ def refusal(columns: list[Column], chosen: dict[str, str | list[str]]) -> str:
     return f"The studio can't read {wrong} as text" if wrong else ""
 
 
+def _opened(value: object) -> object:
+    """What a file keeps as text because its shape is free, as an object again, without its empty fields."""
+    if isinstance(value, str) and value[:1] in ("{", "["):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    if isinstance(value, dict):
+        return {name: _opened(held) for name, held in value.items() if held is not None}
+    return [_opened(item) for item in value] if isinstance(value, list) else value
+
+
 def _text(column: Column, value: object) -> str:
     if value is None:
         return ""
+    if column.kind == TOOLS:
+        return json.dumps(_opened(value), ensure_ascii=False) if value else ""
     if column.kind == LABEL:
         if not isinstance(value, int) or not 0 <= value < len(column.labels):
             raise Unreadable("Its label is hidden or missing")
@@ -263,9 +290,10 @@ def messages(row: dict, columns: dict[str, Column], chosen: dict) -> tuple[Messa
     """One row as the messages of a conversation."""
     if chosen[MESSAGES]:
         system = row.get(chosen[SYSTEM]) if chosen[SYSTEM] else None
-        said = tuple(
-            _answered(message) for message in read_messages(row.get(chosen[MESSAGES]), system=system)
-        )
+        held = row.get(chosen[MESSAGES])
+        if isinstance(held, list):
+            held = [_opened(message) if isinstance(message, str) else message for message in held]
+        said = tuple(_answered(message) for message in read_messages(held, system=system))
         return _with_more(said, [_text(columns[name], row.get(name)) for name in chosen[MORE]])
     parts = [_text(columns[name], row.get(name)) for name in (chosen[QUESTION], *chosen[MORE])]
     if not parts[0]:

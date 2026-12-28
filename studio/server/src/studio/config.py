@@ -64,6 +64,16 @@ class Paths:
         """What was read about public datasets, so that one opens again at once and offline."""
         return self.home / "datasets"
 
+    @property
+    def dataset_rows(self) -> Path:
+        """The rows drawn from public datasets, so that a studio that starts again downloads nothing twice."""
+        return self.datasets / "rows"
+
+    @property
+    def trending(self) -> Path:
+        """The last list of trending datasets, with its date."""
+        return self.home / "trending.json"
+
     def base_gguf(self, model_id: str, revision: str) -> Path:
         return self.home / "models" / f"{model_id.split('/')[-1]}-{revision[:8]}-q8.gguf"
 

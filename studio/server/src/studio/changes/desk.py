@@ -24,8 +24,8 @@ from studio.db import dumps, get_setting, now, session, transaction
 from studio.errors import Refused, Stopped, StudioError
 from studio.examples import STAND_IN
 from studio.limits import CLAUDE_ASK_USD, MAX_QUESTION_CHARS
+from studio.pipeline.context import CONFIG_DIR_SETTING
 from studio.projects import Project, load_project
-from studio.steps import CONFIG_DIR_SETTING
 
 CENT = 0.01
 SAMPLES_SENT, SAMPLES_SHOWN, SAMPLE_CHARS, CHANGES_LISTED = 8, 8, 300, 10
@@ -135,22 +135,6 @@ def _drop_proposals(connection: sqlite3.Connection, project: Project) -> None:
     )
 
 
-def by_hand(connection: sqlite3.Connection, project: Project, *, steps: list[Step], writer: str) -> str:
-    """Steps that the person chose. Free: nothing is sent."""
-    if not _rows(connection, project, writer):
-        raise Refused("There is no example to change yet")
-    change_id = uuid.uuid4().hex
-    wanted = {"steps": [step.model_dump() for step in steps], "note": "", "new_examples": 0, "focus": ""}
-    with transaction(connection):
-        _drop_proposals(connection, project)
-        connection.execute(
-            """INSERT INTO changes (id, project, said, model, state, wanted, created_at)
-               VALUES (?, ?, '', '', 'proposed', ?, ?)""",
-            (change_id, project.id, dumps(voices.checked(wanted).model_dump()), now()),
-        )
-    return change_id
-
-
 def read(paths: Paths, work: Work, quitting: Callable[[], bool]) -> None:
     """Runs apart from the page, which can be closed."""
     with session(paths.database) as connection:
@@ -208,7 +192,11 @@ def _preview(project: Project, rows: list[dict], done: After) -> dict:
         return {"message": row["question"], "answer": row["answer"]}
 
     broken = sum(
-        bool(checker.problems(new["question"], new["answer"], set(), new["history"]))
+        bool(
+            checker.problems(
+                new["question"], new["answer"], set(), new["history"], first[number].get("learned", ())
+            )
+        )
         and not first[number]["problems"]
         for number, new in done.changed.items()
     )
@@ -380,7 +368,10 @@ def next_set(connection: sqlite3.Connection, project: Project, *, writer: str) -
         "SELECT id FROM changes WHERE project = ? AND state = 'applied' ORDER BY applied_at DESC LIMIT ?",
         (project.id, CHANGES_LISTED),
     ).fetchall()
-    names = ("id", "question", "answer", "topic", "language", "history", "speaker", "problems", "status")
+    names = (
+        *("id", "question", "answer", "topic", "language"),
+        *("history", "learned", "speaker", "problems", "status"),
+    )
     return {
         "rows": [
             {

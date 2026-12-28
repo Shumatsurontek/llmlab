@@ -583,7 +583,7 @@ def _make_job(paths: Paths, trainer: Trainer, project: Project, row: dict, tasks
             "project": project.id,
             "sampling": project.answer,
             "tasks": tasks,
-            "general": {"rows": [], "shown": [], "keys": {"original": "", "trained": ""}, "subjects": []},
+            "general": {"keys": {"original": "", "trained": ""}, "subjects": []},
             "skill": 0.0,
         },
     )
@@ -691,13 +691,12 @@ def _scores(connection: sqlite3.Connection, paths: Paths, project: Project) -> l
     lines = library.benchmark(connection, paths, project)["lines"]
     test, metric = project.main_test, project.main_metric
     last = next(line for line in lines if line["kind"] == measure.TRAINED and test in line["tests"])
-    prompts = [
-        line["tests"][test]["metrics"][metric]
-        for line in lines
-        if line["kind"] in measure.BASELINES and line["model"] == last["model"] and test in line["tests"]
-    ]
     own = (last["label"].lower(), last["tests"][test]["metrics"][metric])
-    return [own, *([("the best prompt", max(prompts))] if prompts else [])]
+    if test not in last["verdicts"]:
+        return [own]
+    kind = last["verdicts"][test]["best"]
+    best = next(line for line in lines if line["kind"] == kind and line["model"] == last["model"])
+    return [own, ("the best prompt", best["tests"][test]["metrics"][metric])]
 
 
 # What the page reads

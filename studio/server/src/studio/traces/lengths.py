@@ -34,7 +34,7 @@ def count(texts: list[str], model_id: str) -> list[int]:
     if tokenizer is None:
         return [math.ceil(len(text) / CHARS_PER_TOKEN) for text in texts]
     found = tokenizer.encode_batch(texts, add_special_tokens=False, padding=None, truncation=None)
-    return [len(encoding.ids) for encoding in found]
+    return [len(encoding) for encoding in found]
 
 
 def most(texts: list[str]) -> list[int]:

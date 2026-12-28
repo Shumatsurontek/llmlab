@@ -9,7 +9,7 @@ import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs } from "@/components/steps/events";
 import { get, messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
-import { count, duration, percent, plural, signed } from "@/lib/format";
+import { count, duration, minutes, percent, plural, signed } from "@/lib/format";
 import type { Benchmark, CheckAnswers, CheckRow, CheckTable, Metrics, Variant } from "@/lib/types";
 import { asideHref } from "@/lib/setups";
 import { useLoaded } from "@/lib/use-loaded";
@@ -30,10 +30,10 @@ function Side({ side, own }: { side: CheckRow["before"]; own: boolean }) {
 const Named = ({ name, tone, strong, children }: { name: string; tone?: "quiet"; strong?: boolean; children: React.ReactNode }) => <td className={["end num", tone, strong && "strong"].filter(Boolean).join(" ")} data-name={name}>{children}</td>;
 
 function Line({ row, version, onRead }: { row: CheckRow; version: number; onRead: (id: string) => void }) {
-  const readable = row.general && row.id !== GENERAL;
+  const readable = row.general && !(row.once && row.id === GENERAL);
   return (
     <Row>
-      <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.general ? "questions" : "messages"}{row.decides && ", decides"}{row.studied > 0 && `, ${count(row.studied)} left out`}</small></PickCell>
+      <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.asked}{row.decides && ", decides"}{row.detail && ", a detail"}{row.studied > 0 && `, ${count(row.studied)} left out`}{row.once && ", each asked once"}</small></PickCell>
       <td><div className="pair" role="img" aria-label={`${row.against} ${percent(row.before.score)}, version ${version} ${percent(row.after.score)}`} data-guess={row.guessing > 0 || undefined}><Side side={row.before} own={false} /><Side side={row.after} own /></div></td>
       <Named name="Compared with" tone="quiet">{percent(row.before.score)}<small>{row.against}</small></Named>
       <Named name={`Version ${version}`} strong>{percent(row.after.score)}</Named>
@@ -53,7 +53,7 @@ function Reading({ path, name, version, onClose }: { path: string; name: string;
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!data) return <Loading />;
   const rows = data.rows.filter((row) => !row.studied && (kind === "all" || row.before.share !== row.after.share));
-  const said = (side: CheckAnswers["rows"][number]["before"]) => <Cell wrap tip={side.answer} tone={side.share ? undefined : "quiet"}><div className="clamped">{side.share ? "Right. " : "Wrong. "}{side.answer || "Empty answer"}</div></Cell>;
+  const said = (side: CheckAnswers["rows"][number]["before"]) => <Cell wrap tip={side.answer} tone={side.share ? undefined : "quiet"}><div className="clamped">{side.given ? `${side.why || "Always right"}. ` : side.share ? "Right. " : "Wrong. "}{side.given ? `Chose ${side.given.join(", ")}` : side.answer || "Empty answer"}</div></Cell>;
   return (
     <Section title={`${data.name}, question by question`} aside={<><Switch label="Which questions" value={kind} onChange={(next) => { setKind(next); setMost(PAGE); }} options={KINDS} /><PlainButton onClick={onClose}>Close</PlainButton></>}>
       <Table label={`Answers on ${data.name}`} least={860} columns={[{ label: "Question" }, { label: "Right answer", width: 176 }, { label: "Original", width: 224 }, { label: `Version ${version}`, width: 224 }]}>
@@ -64,7 +64,7 @@ function Reading({ path, name, version, onClose }: { path: string; name: string;
             {said(row.before)}{said(row.after)}
           </Row>
         ))}
-        {rows.length === 0 && <tr><td className="none" colSpan={4}>No answer went from right to wrong, or from wrong to right.</td></tr>}
+        {rows.length === 0 && <tr><td className="none" colSpan={4}>Every question got the same score from both.</td></tr>}
       </Table>
       {rows.length > most && <More onClick={() => setMost(most + PAGE)}>Show {count(Math.min(PAGE, rows.length - most))} more</More>}
     </Section>
@@ -104,8 +104,9 @@ function Checks({ path, title }: { path: string; title?: string }) {
   };
   if (!data) return error ? <Notice tone="error">{error}</Notice> : <Loading />;
   const { job, version } = data;
-  const taken = new Set(data.rows.map((row) => row.id));
+  const taken = new Set(data.rows.filter((row) => !row.once).map((row) => row.id));
   const missing = (job?.status === "done" ? [] : (job?.asked ?? [])).filter((id) => !taken.has(id));
+  const shown = working ? data.rows.filter((row) => !missing.includes(row.id)) : data.rows;
   const left = data.left.filter((check) => !missing.includes(check.id));
   const guesses = data.rows.some((row) => row.guessing > 0);
   const share = job && job.total > 0 ? job.done / job.total : 0;
@@ -115,10 +116,10 @@ function Checks({ path, title }: { path: string; title?: string }) {
       {error && <Notice tone="error">{error}</Notice>}
       <Section title="">
         <Table label={`Benchmarks, what each is compared with, and version ${version}`} look="score" least={760} columns={[{ label: "Benchmark", width: 188 }, { label: <Axis />, name: "Scores from 0 to 100" }, { label: "Compared with", width: 120, end: true }, { label: `Version ${version}`, width: 96, end: true }, { label: "Change", width: 120, end: true }, { label: <span className="means">What it means</span>, name: "What it means", width: 196 }]}>
-          {data.rows.map((row) => <Line key={row.id} row={row} version={version} onRead={setRead} />)}
+          {shown.map((row) => <Line key={row.id} row={row} version={version} onRead={setRead} />)}
           {missing.map((id, index) => (
             <tr key={id}>
-              <td>{data.left.find((check) => check.id === id)?.name ?? id}</td>
+              <td>{[...data.left, ...data.rows].find((check) => check.id === id)?.name ?? id}</td>
               <td colSpan={4} aria-live="polite">{!working ? <span className="lost">{job!.reason || "Nothing was scored."}</span> : index > 0 || job!.status === "waiting" ? <span className="quiet">Waiting for its turn</span> : <><span className="num">{job!.phase || "Starting"}{job!.total > 0 && `, ${count(job!.done)} of ${count(job!.total)}`}</span><div className="track"><i style={{ width: `${share * 100}%` }} /></div></>}</td>
               <td className="means">{!working ? <PlainButton onClick={() => void act(path, { wanted: missing })}>Try again</PlainButton> : index === 0 && <PlainButton onClick={() => void act(`${path}/stop`, {})}>Stop</PlainButton>}</td>
             </tr>
@@ -127,7 +128,9 @@ function Checks({ path, title }: { path: string; title?: string }) {
         <p className="note key-line"><span data-key="original">What it is compared with</span><span data-key="own">Version {version}</span>{guesses && <span data-key="guess">Guessing, 25%</span>}<span>Bars show the likely range.</span></p>
         {data.general_checks > 1 && <Note>With {data.general_checks} benchmarks outside the use case, one can look real by luck, so each needs a clearer gap to count.</Note>}
         {data.copied && <Note>{data.copied}</Note>}
-        {data.rows.filter((row) => row.caution).map((row) => <Note key={row.id}>{row.name}: {row.caution}</Note>)}
+        {data.rows.filter((row) => row.caution).map((row) => <Note key={row.id}>{row.detail ? row.caution : `${row.name}: ${row.caution}`}</Note>)}
+        {data.again && !working && <Note>{data.again.said}</Note>}
+        {data.again && !working && missing.length === 0 && (data.cannot ? <Note>{data.cannot}</Note> : <Button onClick={() => void act(path, { wanted: data.again!.wanted })}>Measure again, free, about {minutes(data.again.seconds)}</Button>)}
       </Section>
       {read && <Reading key={read} path={path} name={read} version={version} onClose={() => setRead("")} />}
       {left.length > 0 && !working && (

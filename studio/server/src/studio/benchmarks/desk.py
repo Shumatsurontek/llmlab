@@ -7,41 +7,43 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from studio import catalogue, examples, gpu_job, inside, ledger, library, llama, measure
+from studio import catalogue, examples, inside, library, llama, local_job, measure, other_prompts
 from studio.benchmarks import offered
-from studio.benchmarks.offered import BENCHMARKS, Benchmark
+from studio.benchmarks.offered import BENCHMARKS, EVERY, GENERAL, Benchmark
 from studio.benchmarks.results import (
-    GENERAL_DIFFER,
     ORIGINAL,
+    before_a_run,
     estimate,
     form_explains,
     in_one_line,
     keys,
     name_of,
+    pair,
     result,
-    smallest_gap,
+    run_seconds,
 )
+from studio.checks import normalise
 from studio.config import Paths
 from studio.db import dumps, now
 from studio.errors import Refused, StudioError
-from studio.limits import BATTERY_CHECK_SECONDS, BENCHMARK_MAX_SECONDS, BENCHMARKS_WAITING
+from studio.games import opening
+from studio.limits import BENCHMARK_MAX_SECONDS, BENCHMARKS_WAITING
 from studio.measure import TRAINED
 from studio.projects import Project
-from studio.trainer import FINAL_STATES, ConnectionLost, Job, Trainer
+from studio.trainer import Job, Trainer
 
 KIND = "benchmark"
+GAP = ("gain", "low", "high", "detectable", "certain")
 MACHINE = "mac"
 MEMORY_FOR_ANSWERS_GB = 1.5
 NEAR_GUESSING = 0.08
 LOSS, EXPECTED = "Real loss", "Expected loss"
-INSTEAD = {"emoji": "in emoji", "tool_call": "with tool calls"}
+INSTEAD = {"emoji": "in emoji", "tool_call": "with tool calls", "sql": "in SQL"}
 STOPPED = "You stopped it."
 ENDED = "The job ended before it measured everything."
 NO_FILE = "Its model file is no longer on this Mac."
@@ -160,8 +162,10 @@ def next_asked(connection: sqlite3.Connection) -> tuple[str, int, str] | None:
         """SELECT b.pipeline_id, b.loop, p.project FROM benchmark_jobs b
            JOIN pipelines p ON p.id = b.pipeline_id
            WHERE b.status = 'running' OR (b.status = 'waiting'
-               AND NOT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled'))
-           ORDER BY b.status = 'waiting', b.created_at LIMIT 1"""
+               AND NOT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled'
+                               AND step != ?))
+           ORDER BY b.status = 'waiting', b.created_at LIMIT 1""",
+        (other_prompts.STEP,),
     ).fetchone()
     return None if row is None else (row["pipeline_id"], row["loop"], row["project"])
 
@@ -176,7 +180,16 @@ def _end(connection: sqlite3.Connection, version: dict, status: str, reason: str
 
 def _right(benchmark: Benchmark, row: dict) -> str:
     """An answer that the simulation can give. No model ever gets it."""
+    if benchmark.kind == "game":
+        return "\n".join(call for _, call in opening.perfect(row["book"], row["task"]))
     return "Simulated answer without rules" if benchmark.kind == "rules" else row["right"]
+
+
+def rights(benchmark: Benchmark, rows: tuple[dict, ...]) -> list[str]:
+    """What the simulation answers each time a question is asked."""
+    if benchmark.kind == "choice":
+        return [letter for row in rows for letter in offered.right_letters(benchmark, row)]
+    return [_right(benchmark, row) for row in rows]
 
 
 def _make_job(connection, paths: Paths, trainer: Trainer, version: dict, left: dict) -> Job:
@@ -187,7 +200,7 @@ def _make_job(connection, paths: Paths, trainer: Trainer, version: dict, left: d
     for benchmark in offered.chosen({name for held in left.values() for name in held}):
         put = offered.task(paths.projects, benchmark)
         rows = offered.rows(paths.projects, benchmark)
-        tasks.append({**put, **({"right": [_right(benchmark, row) for row in rows]} if simulated else {})})
+        tasks.append({**put, **({"right": rights(benchmark, rows)} if simulated else {})})
     return Job(
         id=f"{version['pipeline_id']}-{version['loop']}-{KIND}-{uuid.uuid4().hex[:6]}",
         kind=KIND,
@@ -205,29 +218,6 @@ def _make_job(connection, paths: Paths, trainer: Trainer, version: dict, left: d
             ],
         },
     )
-
-
-def _start(connection: sqlite3.Connection, trainer: Trainer, version: dict, job: Job) -> dict | None:
-    """Nothing when another job still holds the Mac. This one then keeps its place."""
-    place = version["pipeline_id"], version["loop"]
-    try:
-        ledger.reserve_gpu(
-            connection,
-            account=trainer.account(job),
-            job_id=job.id,
-            pipeline_id=place[0],
-            loop=place[1],
-            step=KIND,
-            worst_usd=0.0,
-        )
-    except Refused:
-        return None
-    held = {"job": {**asdict(job), "spec": {}}, "call_id": None}
-    keep = "UPDATE benchmark_jobs SET status = 'running', job = ? WHERE pipeline_id = ? AND loop = ?"
-    connection.execute(keep, (dumps(held), *place))
-    held["call_id"] = trainer.submit(job)
-    connection.execute(keep, (dumps(held), *place))
-    return held
 
 
 def work_one(connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project, asked) -> None:
@@ -264,82 +254,70 @@ def in_a_run(
 
 def _work(connection, paths, trainer, project, version: dict, should_stop, say) -> None:
     """Runs the chosen benchmarks to their end, or takes back those that a closed studio left running."""
-    row = _row(connection, version["pipeline_id"], version["loop"])
-    if row["status"] == "running":
-        held = json.loads(row["job"]) if row["job"] else None
-    else:
-        left = _left(connection, paths, version, offered.chosen(json.loads(row["wanted"])))
-        if not left:
-            return _end(connection, version, "done", "")
-        refusal = _cannot(connection, paths, trainer, version, original=ORIGINAL in left)
-        refusal = refusal or inside._not_now(trainer, _memory_gb(connection, version))
-        if refusal:
-            return _end(connection, version, "stopped", refusal)
-        try:
-            job = _make_job(connection, paths, trainer, version, left)
-        except (OSError, StudioError) as error:
-            return _end(connection, version, "stopped", str(error))
-        try:
-            held = _start(connection, trainer, version, job)
-        except (OSError, StudioError, ConnectionLost) as error:
-            gpu_job.stop(connection, trainer, job, None)
-            return _end(connection, version, "stopped", f"It could not start: {error}")
-        if held is None:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            return None
-    if held is None or held["call_id"] is None:
-        if held is not None:
-            gpu_job.stop(connection, trainer, gpu_job.stored(held["job"]), None)
-        return _end(connection, version, "stopped", "The studio closed while it was starting.")
-    status, reason = _follow(connection, paths, trainer, project, version, held, should_stop, say)
-    return _end(connection, version, status, reason)
-
-
-def _follow(connection, paths, trainer, project, version: dict, held: dict, should_stop, say):
-    """Saves each benchmark as it comes. Reads the job from its start, so nothing is lost after a restart."""
-    job, call_id = gpu_job.stored(held["job"]), held["call_id"]
     place = version["pipeline_id"], version["loop"]
-    wanted = offered.chosen(json.loads(_row(connection, *place)["wanted"]))
-    cursor, checked = 0, time.monotonic()
-    while True:
-        why = ""
-        if _row(connection, *place)["stop_requested"] or should_stop():
-            why = STOPPED
-        elif time.monotonic() - checked > BATTERY_CHECK_SECONDS:
-            checked, why = time.monotonic(), trainer.interruption(job)
-        if why:
-            confirmed = gpu_job.stop(connection, trainer, job, call_id)
-            return "stopped", why if confirmed else f"{why} {gpu_job.not_confirmed(job)}"
-        try:
-            update = trainer.poll(job, call_id, cursor)
-        except ConnectionLost:
-            time.sleep(gpu_job.POLL_ERROR_BACKOFF_SECONDS)
-            continue
-        cursor = update.cursor
-        for event in update.events:
-            if event["type"] == "phase":
-                say(event["name"])
-                connection.execute(
-                    """UPDATE benchmark_jobs SET phase = ?, done = 0, total = 0
+    row = _row(connection, *place)
+    wanted = offered.chosen(json.loads(row["wanted"]))
+    try:
+        if row["status"] == "running":
+            held = local_job.take_back(connection, trainer, row["job"])
+        else:
+            left = _left(connection, paths, version, wanted)
+            if not left:
+                return _end(connection, version, "done", "")
+            refusal = _cannot(connection, paths, trainer, version, original=ORIGINAL in left)
+            if refusal := refusal or inside._not_now(trainer, _memory_gb(connection, version)):
+                raise local_job.Ended(refusal)
+            try:
+                job = _make_job(connection, paths, trainer, version, left)
+            except (OSError, StudioError) as error:
+                raise local_job.Ended(str(error)) from error
+            held = local_job.start(
+                connection,
+                trainer,
+                job,
+                owner=place[0],
+                loop=place[1],
+                step=KIND,
+                keep=lambda held: connection.execute(
+                    """UPDATE benchmark_jobs SET status = 'running', job = ?
                        WHERE pipeline_id = ? AND loop = ?""",
-                    (event["name"], *place),
-                )
-            elif event["type"] == "progress":
-                connection.execute(
-                    "UPDATE benchmark_jobs SET done = ?, total = ? WHERE pipeline_id = ? AND loop = ?",
-                    (event["done"], event["total"], *place),
-                )
-            elif event["type"] == "measured":
-                _keep(connection, paths, project, version, event)
-        if update.state not in FINAL_STATES:
-            time.sleep(gpu_job.POLL_SECONDS)
-            continue
-        ledger.settle(connection, job.id, spent_usd=0.0, note=update.state)
-        if update.state == "cancelled":
-            return "stopped", update.reason or STOPPED
-        if update.state == "failed":
-            return "stopped", f"The job failed: {update.error}"
-        return ("stopped", ENDED) if _left(connection, paths, version, wanted) else ("done", "")
+                    (dumps(held), *place),
+                ),
+            )
+        if held is None:
+            return None
+        local_job.follow(
+            connection,
+            trainer,
+            held,
+            stopped=lambda: _row(connection, *place)["stop_requested"] or should_stop(),
+            read=lambda events: _read(connection, paths, project, version, events, say),
+        )
+        if _left(connection, paths, version, wanted):
+            raise local_job.Ended(ENDED)
+    except local_job.Ended as error:
+        return _end(connection, version, "stopped", str(error))
+    return _end(connection, version, "done", "")
+
+
+def _read(connection, paths, project, version: dict, events: list[dict], say) -> None:
+    """Saves each benchmark as it comes."""
+    place = version["pipeline_id"], version["loop"]
+    for event in events:
+        if event["type"] == "phase":
+            say(event["name"])
+            connection.execute(
+                """UPDATE benchmark_jobs SET phase = ?, done = 0, total = 0
+                   WHERE pipeline_id = ? AND loop = ?""",
+                (event["name"], *place),
+            )
+        elif event["type"] == "progress":
+            connection.execute(
+                "UPDATE benchmark_jobs SET done = ?, total = ? WHERE pipeline_id = ? AND loop = ?",
+                (event["done"], event["total"], *place),
+            )
+        elif event["type"] == "measured":
+            _keep(connection, paths, project, version, event)
 
 
 def _keep(connection, paths: Paths, project: Project, version: dict, event: dict) -> None:
@@ -348,9 +326,9 @@ def _keep(connection, paths: Paths, project: Project, version: dict, event: dict
     graded = offered.grade(benchmark, rows, event["answers"])
     trained = subject == TRAINED
     seen = []
-    if trained:
+    if trained and benchmark is not GENERAL:
         folder = paths.run_dir(version["pipeline_id"], version["loop"])
-        seen = offered.studied(rows, examples.frozen(folder, "train"))
+        seen = offered.studied(benchmark, rows, examples.frozen(folder, "train"))
     measure.save(
         connection,
         keys(paths, version, benchmark)[subject],
@@ -364,7 +342,7 @@ def _keep(connection, paths: Paths, project: Project, version: dict, event: dict
         metrics={"share": sum(answer["share"] for answer in graded) / len(graded), "studied": seen},
         answers=graded,
         seconds=event["seconds"],
-        rule=offered.GRADING,
+        rule=offered.rule(benchmark),
         at=now(),
     )
 
@@ -372,7 +350,7 @@ def _keep(connection, paths: Paths, project: Project, version: dict, event: dict
 def _meaning(gap: dict, *, score: float, guessing: float) -> dict:
     """What a change means, in words."""
     if not gap["certain"]:
-        return {"tone": "quiet", "word": "Could be chance", "more": ""}
+        return {"tone": "quiet", "word": "Could be chance", "more": measure.unseen(gap["detectable"])}
     if gap["gain"] > 0:
         return {"tone": "good", "word": "Real gain", "more": ""}
     near = guessing and score < guessing + NEAR_GUESSING
@@ -396,8 +374,13 @@ def answers_instead(project: Project) -> str:
     return "with a label" if labels else INSTEAD.get(project.form.name, "")
 
 
+def _ran_on(count: int) -> str:
+    return f"{count} answers ran on to the end of the forced format, so its score may be too low"
+
+
 def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
     """The tests of the use case, against the best prompt of the same model."""
+    game = offered.game_of(project.suggested_benchmarks)
     prompts = {
         other["kind"]: other
         for other in told["lines"]
@@ -409,6 +392,7 @@ def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
         if verdict is None or after is None:
             continue
         before, gap = prompts[verdict["best"]]["tests"][test["id"]], verdict["versus"]
+        whose = ((f"Version {line['version']}", after), ("The best prompt", before))
         sides = [
             {"score": side["metrics"][told["main_metric"]], "low": side["low"], "high": side["high"]}
             for side in (before, after)
@@ -418,58 +402,37 @@ def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
                 "id": test["id"],
                 "name": test["name"],
                 "general": False,
-                "decides": test["id"] == told["main_test"],
+                "asked": "messages",
+                "decides": test["id"] == told["main_test"] and game is None,
+                "detail": test["id"] == told["main_test"] and game is not None,
                 "questions": test["questions"],
                 "studied": 0,
                 "against": "best prompt",
+                "chosen_on": verdict["chosen_on"],
                 "guessing": 0.0,
                 "before": sides[0],
                 "after": sides[1],
-                "gap": {name: gap[name] for name in ("gain", "low", "high", "certain")},
+                "gap": {name: gap[name] for name in GAP},
                 "meaning": _meaning(gap, score=sides[1]["score"], guessing=0.0),
                 "caution": test["caution"],
                 "key": after["key"],
+                "cut": " ".join(
+                    f"{name}: {said}."
+                    for name, side in whose
+                    for said in (
+                        side["cut"] and side["cut"]["said"],
+                        side["filled"] and _ran_on(side["filled"]),
+                    )
+                    if said
+                ),
             }
         )
     return found
 
 
-def _on_general(told: dict, line: dict) -> list[dict]:
-    """The general questions that every version gets."""
-    original = next(
-        (one for one in told["lines"] if one["kind"] == ORIGINAL and one["model"] == line["model"]), None
-    )
-    gap = line["general_gap"]
-    if gap is None or original is None:
-        return []
-    general = told["general"]
-    before, after = (
-        {"score": one["general"], "low": one["general_range"][0], "high": one["general_range"][1]}
-        for one in (original, line)
-    )
-    return [
-        {
-            "id": measure.GENERAL_TEST,
-            "name": general["name"],
-            "general": True,
-            "decides": False,
-            "questions": general["questions"],
-            "studied": 0,
-            "against": "original",
-            "guessing": general["guessing"],
-            "before": before,
-            "after": after,
-            "gap": gap,
-            "meaning": _meaning(gap, score=after["score"], guessing=general["guessing"]),
-            "caution": "",
-            "key": "",
-        }
-    ]
-
-
 def _on_benchmarks(connection, paths: Paths, project: Project, version: dict) -> list[dict]:
-    found = []
-    for benchmark in BENCHMARKS:
+    found, game = [], offered.game_of(project.suggested_benchmarks)
+    for benchmark in EVERY:
         told = result(connection, paths, project, version, benchmark)
         if told is None:
             continue
@@ -480,21 +443,39 @@ def _on_benchmarks(connection, paths: Paths, project: Project, version: dict) ->
                 "id": benchmark.id,
                 "name": benchmark.name,
                 "general": True,
-                "decides": False,
+                "asked": "games" if benchmark.kind == "game" else "questions",
+                "decides": benchmark is game,
+                "detail": False,
                 "questions": told["questions"],
                 "studied": told["studied"],
                 "against": "original",
                 "guessing": benchmark.guessing,
                 "before": told["before"],
                 "after": told["after"],
-                "gap": {name: told["versus"][name] for name in ("gain", "low", "high", "certain")},
+                "gap": {name: told["versus"][name] for name in GAP},
                 "meaning": _written(told, meaning, instead=instead),
                 "caution": "",
                 "key": "",
+                "once": told["once"],
                 "copied_from": told["measured_at"] if told["on_a_copy"] else "",
             }
         )
     return found
+
+
+def _again(connection, paths: Paths, version: dict, old: list[dict]) -> dict | None:
+    """What was measured the old way, and the time to measure it again as it is done today."""
+    if not old:
+        return None
+    ids = [row["id"] for row in old]
+    listed = in_one_line([row["name"] for row in old])
+    return {
+        "wanted": ids,
+        "said": f"{listed[:1].upper()}{listed[1:]}: measured the old way, each question asked once. "
+        "Today each is asked four times, with its right answer at A, B, C and D, which shows smaller losses. "
+        "The two ways are never compared.",
+        "seconds": run_seconds(connection, paths, version["model"], ids),
+    }
 
 
 def _copied(rows: list[dict]) -> str:
@@ -510,13 +491,21 @@ def _copied(rows: list[dict]) -> str:
     )
 
 
-def _headline(version: dict, rows: list[dict], told: dict | None) -> tuple[str, str]:
-    """One sentence with the result, then its figures. A real loss is always in the sentence."""
-    main = next((row for row in rows if row["decides"]), None)
+def _headline(
+    version: dict, rows: list[dict], told: dict | None, games: dict | None, so_far: str = ""
+) -> tuple[str, str]:
+    """One sentence with the result, then its figures. A real loss is always in the sentence. `games` holds
+    what the version won in whole games, when they compare this use case."""
+    played = next((row for row in rows if row["decides"] and row["asked"] == "games"), None)
+    main = next(
+        (row for row in rows if row["asked"] == "messages" and (row["decides"] or row["detail"])), None
+    )
     lost = [row for row in rows if told is not None and row["id"] in told["ids"]]
     ahead = main is not None and main["meaning"]["tone"] == "good"
     said = f"Version {version['version']} "
-    if main is None:
+    if so_far:
+        said = f"{so_far}. Version {version['version']} {told['said']}" if told else so_far
+    elif main is None:
         said += told["said"] if told else "is measured"
     else:
         said += (
@@ -527,14 +516,27 @@ def _headline(version: dict, rows: list[dict], told: dict | None) -> tuple[str, 
             else "doesn't clearly beat the best prompt"
         )
         said += f", {'but' if ahead else 'and'} {told['said']}" if told else ""
+    if games is not None:
+        said = games["said"]
+        if told and (played is None or told["ids"] != [played["id"]]):
+            won = played is not None and played["meaning"]["tone"] == "good"
+            said += f", {'but' if won else 'and'} {told['said']}"
     figures = []
     if main is not None:
         scores = [measure.whole(main[side]["score"]) for side in ("after", "before")]
-        figures.append(f"{main['name']}: {scores[0]}% against {scores[1]}%.")
-    for general in lost or [row for row in rows if row["general"]][:1]:
+        figures.append(f"{main['name']}: {scores[0]}% against {scores[1]}% for the best prompt.")
+        if main["chosen_on"] == measure.ON_TEST:
+            figures.append(f"{measure.CHOSEN_ON_TEST}.")
+        figures += filter(None, [main["cut"]])
+    for general in lost or [row for row in rows if row["general"] and row is not played][:1]:
         scores = [measure.whole(general[side]["score"]) for side in ("after", "before")]
-        chance = "" if general["gap"]["certain"] else ", a gap that could be chance"
-        figures.append(f"{general['name']}: {scores[0]}%, and the original had {scores[1]}%{chance}.")
+        chance = (
+            ""
+            if general["gap"]["certain"]
+            else f", which could be chance. {measure.unseen(general['gap']['detectable'])}"
+        )
+        named = f"{general['name']}{', each asked once' if general.get('once') else ''}"
+        figures.append(f"{named}: {scores[0]}%, and the original had {scores[1]}%{chance}.")
     if lost and catalogue.method(version["settings"]["method"]).whole_model:
         figures.append("It used full fine-tuning, which changes every weight.")
     return said, " ".join(figures)
@@ -547,14 +549,17 @@ def table(connection, paths: Paths, trainer: Trainer, project: Project, pipeline
     line = next(line for line in told["lines"] if line["train_job"] == version["train_job"])
     rows = [
         *_on_tests(project, told, line),
-        *_on_general(told, line),
         *_on_benchmarks(connection, paths, project, version),
     ]
-    title, said = _headline(version, rows, line["lost"])
+    rows.sort(key=lambda row: not row["decides"])
+    so_far = line["so_far"].get(project.main_test, "")
+    title, said = _headline(version, rows, line["lost"], line["games"], so_far)
     row = _row(connection, pipeline_id, loop)
     taken = {entry["id"] for entry in rows}
-    left = [entry for entry in offers(connection, paths, version["model"]) if entry["id"] not in taken]
-    needs = _left(connection, paths, version, BENCHMARKS)
+    left = [
+        entry for entry in offers(connection, paths, version["model"], project) if entry["id"] not in taken
+    ]
+    needs = _left(connection, paths, version, EVERY)
     return {
         "version": version["version"],
         "title": title,
@@ -562,6 +567,7 @@ def table(connection, paths: Paths, trainer: Trainer, project: Project, pipeline
         "rows": rows,
         "general_checks": sum(entry["general"] for entry in rows),
         "copied": _copied(rows),
+        "again": _again(connection, paths, version, [row for row in rows if row.get("once")]),
         "note": offered.SAME_FOR_ALL,
         "instead": answers_instead(project),
         "left": left,
@@ -575,14 +581,18 @@ def table(connection, paths: Paths, trainer: Trainer, project: Project, pipeline
     }
 
 
-def offers(connection: sqlite3.Connection, paths: Paths, model: str) -> list[dict]:
+def offers(
+    connection: sqlite3.Connection, paths: Paths, model: str, project: Project | None = None
+) -> list[dict]:
     """What a person can add to a version of this model, with its time on this Mac."""
     times = estimate(connection, paths, model)
+    asked = frozenset(map(normalise, project.test_prompts())) if project else frozenset()
     return [
         {
             **entry,
-            "smallest_gap": smallest_gap(entry["questions"], differing=GENERAL_DIFFER),
+            "smallest_gap": before_a_run(offered.one(entry["id"]), entry["questions"]),
             **times[entry["id"]],
+            "in_your_test": offered.in_both(paths.projects, offered.one(entry["id"]), asked),
         }
         for entry in listed(paths)
     ]
@@ -598,6 +608,7 @@ def listed(paths: Paths) -> list[dict]:
         {
             **{name: getattr(benchmark, name) for name in names},
             "questions": len(offered.rows(paths.projects, benchmark)),
+            "times": offered.places(benchmark),
         }
         for benchmark in BENCHMARKS
     ]
@@ -609,11 +620,12 @@ def answers(
     """Both answers to every question, for a person to read."""
     version, _ = inside._version(connection, paths, project, pipeline_id, loop)
     benchmark = offered.one(name)
-    found = {
-        subject: measure.find(connection, key) for subject, key in keys(paths, version, benchmark).items()
-    }
-    if None in found.values():
+    held = pair(connection, paths, version, benchmark)
+    if held is None:
         raise StudioError("This version is not measured on this benchmark")
+    found, _ = held
+    if not found[TRAINED]["answers"]:
+        raise StudioError("Its answers were not kept. Measure it again to read them.")
     skipped = set(found[TRAINED]["metrics"]["studied"])
     return {
         "version": version["version"],

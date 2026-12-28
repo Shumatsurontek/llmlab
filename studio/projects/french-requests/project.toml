@@ -1,0 +1,203 @@
+name = "French request to action"
+goal = "A model that turns a request in French into one action and its values, in JSON."
+
+[aim]
+says = "Turns a request into an action and its values."
+test = "MASSIVE"
+low = 0.62
+high = 0.66
+who = "Older models, trained on it"
+link = "https://ar5iv.labs.arxiv.org/html/2204.08582"
+published_questions = 2974
+differs = 0.35
+epochs = 3
+more = [
+    ["Example", "réveille-moi à cinq heures du matin"],
+    ["Scored by", "The same action and the same values, all of them."],
+    ["Careful", "Part of the gain is learning how its authors label, and people label the same request in different ways. 100% isn't possible."],
+    ["Kept out", "Training requests almost the same as a test request are removed."],
+    ["Close models", "XLM-R and mT5, of 258 to 580 million parameters, trained on the full MASSIVE training set. Nothing was found for a small chat model."],
+]
+
+[source]
+id = "MASSIVE"
+link = "https://huggingface.co/datasets/AmazonScience/massive"
+revision = "1.1"
+licence = { line = "Commercial use is allowed. Name the authors if you share the data.", name = "CC BY 4.0", link = "https://creativecommons.org/licenses/by/4.0/" }
+
+[writing]
+examples = 1000
+languages = ["French"]
+instructions = """
+You write training examples for a small language model that turns a spoken request in French into ONE action in JSON.
+The answer is exactly {"tool": action, "arguments": {...}} on one line. The values are the words of the request.
+"""
+themes = []
+topics = [
+    { name = "calendar", label = "Calendar", share = 16, exact = true },
+    { name = "play", label = "Things to play", share = 12, exact = true },
+    { name = "qa", label = "Questions", share = 11, exact = true },
+    { name = "email", label = "Emails", share = 8, exact = true },
+    { name = "general", label = "Small talk", share = 6, exact = true },
+    { name = "iot", label = "The house", share = 5, exact = true },
+    { name = "transport", label = "Transport", share = 5, exact = true },
+    { name = "weather", label = "Weather", share = 5, exact = true },
+    { name = "lists", label = "Lists", share = 4, exact = true },
+    { name = "social", label = "Social networks", share = 4, exact = true },
+    { name = "news", label = "News", share = 4, exact = true },
+    { name = "recommendation", label = "Ideas of things to do", share = 4, exact = true },
+    { name = "alarm", label = "Alarms", share = 3, exact = true },
+    { name = "music", label = "Music taste", share = 3, exact = true },
+    { name = "datetime", label = "Date and time", share = 3, exact = true },
+    { name = "takeaway", label = "Takeaway", share = 3, exact = true },
+    { name = "audio", label = "Volume", share = 2, exact = true },
+    { name = "cooking", label = "Cooking", share = 2, exact = true },
+]
+
+[limits]
+question_chars = 240
+answer_chars = 400
+
+[answer]
+max_tokens = 160
+temperature = 0.0
+top_k = 1
+repetition_penalty = 1.0
+
+[training]
+system_prompt = """Turn the request into one action and its values, in JSON, and write nothing else: {"tool": action, "arguments": {}}
+Each value is copied from the request."""
+
+[baselines]
+system_prompt = """Turn the request into one action and its values, in JSON, and write nothing else: {"tool": action, "arguments": {...}}
+Each value is copied from the request, word for word. Give only the values that the request holds. When one comes twice, join both with ", ".
+Actions: alarm_query alarm_remove alarm_set audio_volume_down audio_volume_mute audio_volume_other audio_volume_up calendar_query calendar_remove calendar_set cooking_query cooking_recipe datetime_convert datetime_query email_addcontact email_query email_querycontact email_sendemail general_greet general_joke general_quirky iot_cleaning iot_coffee iot_hue_lightchange iot_hue_lightdim iot_hue_lightoff iot_hue_lighton iot_hue_lightup iot_wemo_off iot_wemo_on lists_createoradd lists_query lists_remove music_dislikeness music_likeness music_query music_settings news_query play_audiobook play_game play_music play_podcasts play_radio qa_currency qa_definition qa_factoid qa_maths qa_stock recommendation_events recommendation_locations recommendation_movies social_post social_query takeaway_order takeaway_query transport_query transport_taxi transport_ticket transport_traffic weather_query
+Values: alarm_type app_name artist_name audiobook_author audiobook_name business_name business_type change_amount coffee_type color_type cooking_type currency_name date definition_word device_type drink_type email_address email_folder event_name food_type game_name game_type general_frequency house_place ingredient joke_type list_name meal_type media_type movie_name movie_type music_album music_descriptor music_genre news_topic order_type person personal_info place_name player_setting playlist_name podcast_descriptor podcast_name radio_name relation song_name sport_type time time_zone timeofday transport_agency transport_descriptor transport_name transport_type weather_descriptor"""
+grammar = "requests.gbnf"
+thinking_tokens = 512
+examples = [
+    ["quel temps fait-il à lyon", '{"tool": "weather_query", "arguments": {"place_name": "lyon"}}'],
+    ["éteins les lumières du salon", '{"tool": "iot_hue_lightoff", "arguments": {"house_place": "salon"}}'],
+    ["ajouter un crayon à la liste des fournitures scolaires", '{"tool": "lists_createoradd", "arguments": {"list_name": "fournitures scolaires"}}'],
+    ["salut mets-moi une chanson sur r n b populaire", '{"tool": "play_music", "arguments": {"music_genre": "r n b", "music_descriptor": "populaire"}}'],
+    ["définir le rappel pour la réunion à venir", '{"tool": "calendar_set", "arguments": {"event_name": "réunion"}}'],
+    ["envoie un e-mail de remerciement personnel à george", '{"tool": "email_sendemail", "arguments": {"person": "george"}}'],
+    ["à quelle heure est le prochain train pour boise", '{"tool": "transport_query", "arguments": {"place_name": "boise", "transport_type": "train"}}'],
+    ["alexa quelle est la taille de l'univers en miles", '{"tool": "qa_factoid", "arguments": {}}'],
+]
+
+[baselines.labels]
+original = "Original, no prompt"
+prompt = "Plain prompt"
+grammar = "Forced format"
+examples = "Examples, forced format"
+thinking = "Examples, forced format, thinking"
+
+[[tests]]
+id = "massive"
+name = "MASSIVE test, in French"
+file = "tests/massive.jsonl"
+note = "1,000 requests, drawn once from the 2,974 of the official test. Published scores count all of them."
+caution = "People label the same request in different ways, so 100% isn't possible."
+
+[score]
+meaning = "exact"
+main = "success"
+main_test = "massive"
+columns = ["right_tool", "right_content"]
+rule_version = 1
+correction = ""
+rule = "An answer scores when it is valid JSON with the right action and every value right, with none missing and none too many. Code compares them: no model judges. Capitals and extra spaces don't count. Right content counts the right action and values in any form, when the answer is finished."
+
+[score.categories]
+calendar = "Calendar"
+play = "Things to play"
+qa = "Questions"
+email = "Emails"
+general = "Small talk"
+iot = "The house"
+transport = "Transport"
+weather = "Weather"
+lists = "Lists"
+social = "Social networks"
+news = "News"
+recommendation = "Ideas of things to do"
+alarm = "Alarms"
+music = "Music taste"
+datetime = "Date and time"
+takeaway = "Takeaway"
+audio = "Volume"
+cooking = "Cooking"
+
+[score.labels]
+success = "Right action and values"
+valid = "Valid action"
+right_content = "Right content"
+right_tool = "Right action"
+right_values = "Right values"
+
+[form]
+name = "tool_call"
+same_call_is_a_copy = false
+
+[form.tools]
+alarm_query = { date = "text?", timeofday = "text?", time = "text?", event_name = "text?", alarm_type = "text?", device_type = "text?", house_place = "text?" }
+alarm_remove = { date = "text?", time = "text?", timeofday = "text?", alarm_type = "text?", event_name = "text?", relation = "text?" }
+alarm_set = { time = "text?", date = "text?", timeofday = "text?", event_name = "text?", alarm_type = "text?", general_frequency = "text?", relation = "text?", media_type = "text?", order_type = "text?", person = "text?" }
+audio_volume_down = { change_amount = "text?", device_type = "text?" }
+audio_volume_mute = { time = "text?", device_type = "text?", change_amount = "text?", timeofday = "text?", date = "text?", event_name = "text?" }
+audio_volume_other = { change_amount = "text?" }
+audio_volume_up = { change_amount = "text?", device_type = "text?", media_type = "text?", song_name = "text?" }
+calendar_query = { date = "text?", event_name = "text?", time = "text?", timeofday = "text?", person = "text?", relation = "text?", place_name = "text?", sport_type = "text?", meal_type = "text?", business_name = "text?", general_frequency = "text?", list_name = "text?" }
+calendar_remove = { event_name = "text?", date = "text?", time = "text?", meal_type = "text?", person = "text?", place_name = "text?", timeofday = "text?", relation = "text?", app_name = "text?", business_type = "text?", general_frequency = "text?", list_name = "text?", transport_type = "text?" }
+calendar_set = { event_name = "text?", date = "text?", time = "text?", person = "text?", general_frequency = "text?", relation = "text?", timeofday = "text?", place_name = "text?", meal_type = "text?", business_name = "text?", media_type = "text?", artist_name = "text?", business_type = "text?", house_place = "text?", personal_info = "text?", song_name = "text?", sport_type = "text?" }
+cooking_query = { food_type = "text?", meal_type = "text?" }
+cooking_recipe = { food_type = "text?", cooking_type = "text?", ingredient = "text?", drink_type = "text?", meal_type = "text?", media_type = "text?", app_name = "text?", business_name = "text?", date = "text?", event_name = "text?", device_type = "text?", list_name = "text?", time = "text?", timeofday = "text?" }
+datetime_convert = { place_name = "text?", time_zone = "text?", time = "text?", person = "text?", timeofday = "text?" }
+datetime_query = { date = "text?", place_name = "text?", time_zone = "text?", event_name = "text?", time = "text?", food_type = "text?", timeofday = "text?" }
+email_addcontact = { email_address = "text?", person = "text?", personal_info = "text?", list_name = "text?", business_name = "text?", place_name = "text?", relation = "text?" }
+email_query = { person = "text?", date = "text?", relation = "text?", time = "text?", email_folder = "text?", business_name = "text?", event_name = "text?", timeofday = "text?", personal_info = "text?", place_name = "text?" }
+email_querycontact = { person = "text?", personal_info = "text?", relation = "text?", event_name = "text?", place_name = "text?", date = "text?", device_type = "text?", list_name = "text?", business_name = "text?", media_type = "text?", time = "text?" }
+email_sendemail = { person = "text?", relation = "text?", date = "text?", event_name = "text?", email_address = "text?", timeofday = "text?", time = "text?", meal_type = "text?", place_name = "text?", business_name = "text?", general_frequency = "text?", artist_name = "text?", email_folder = "text?", personal_info = "text?" }
+general_greet = { date = "text?" }
+general_joke = { joke_type = "text?", relation = "text?", date = "text?", person = "text?", business_type = "text?", food_type = "text?" }
+general_quirky = { date = "text?", person = "text?", place_name = "text?", event_name = "text?", relation = "text?", time = "text?", meal_type = "text?", business_type = "text?", timeofday = "text?", artist_name = "text?", food_type = "text?", news_topic = "text?", device_type = "text?", drink_type = "text?", media_type = "text?", general_frequency = "text?", movie_name = "text?" }
+iot_cleaning = { device_type = "text?", house_place = "text?", time = "text?", date = "text?", general_frequency = "text?", place_name = "text?" }
+iot_coffee = { device_type = "text?", coffee_type = "text?", time = "text?", business_type = "text?", date = "text?", business_name = "text?", timeofday = "text?" }
+iot_hue_lightchange = { color_type = "text?", house_place = "text?", change_amount = "text?", time = "text?", player_setting = "text?" }
+iot_hue_lightdim = { house_place = "text?", change_amount = "text?", color_type = "text?", device_type = "text?" }
+iot_hue_lightoff = { house_place = "text?", device_type = "text?", time = "text?", color_type = "text?" }
+iot_hue_lighton = { house_place = "text?", device_type = "text?" }
+iot_hue_lightup = { house_place = "text?", change_amount = "text?", device_type = "text?" }
+iot_wemo_off = { device_type = "text?", house_place = "text?" }
+iot_wemo_on = { device_type = "text?", house_place = "text?" }
+lists_createoradd = { list_name = "text?", date = "text?", event_name = "text?", person = "text?", drink_type = "text?", music_descriptor = "text?", general_frequency = "text?", place_name = "text?", relation = "text?", time = "text?" }
+lists_query = { list_name = "text?", date = "text?", app_name = "text?", business_name = "text?", device_type = "text?", event_name = "text?", music_genre = "text?", person = "text?", timeofday = "text?" }
+lists_remove = { list_name = "text?", date = "text?", person = "text?", relation = "text?", event_name = "text?", meal_type = "text?", place_name = "text?", song_name = "text?", timeofday = "text?" }
+music_dislikeness = { music_descriptor = "text?", music_genre = "text?" }
+music_likeness = { music_genre = "text?", artist_name = "text?", music_descriptor = "text?", app_name = "text?", player_setting = "text?", playlist_name = "text?", date = "text?", event_name = "text?", place_name = "text?", song_name = "text?" }
+music_query = { artist_name = "text?", song_name = "text?", music_genre = "text?", date = "text?", person = "text?", timeofday = "text?", media_type = "text?", music_album = "text?", player_setting = "text?" }
+music_settings = { player_setting = "text?", device_type = "text?", media_type = "text?", artist_name = "text?", music_genre = "text?", song_name = "text?", music_descriptor = "text?", app_name = "text?" }
+news_query = { news_topic = "text?", media_type = "text?", date = "text?", place_name = "text?", person = "text?", time = "text?", general_frequency = "text?", timeofday = "text?", device_type = "text?", transport_type = "text?" }
+play_audiobook = { player_setting = "text?", audiobook_name = "text?", media_type = "text?", audiobook_author = "text?", artist_name = "text?", app_name = "text?", time = "text?", song_name = "text?", date = "text?" }
+play_game = { game_name = "text?", game_type = "text?", device_type = "text?" }
+play_music = { music_genre = "text?", artist_name = "text?", song_name = "text?", playlist_name = "text?", music_descriptor = "text?", player_setting = "text?", date = "text?", media_type = "text?", app_name = "text?", time = "text?", timeofday = "text?", movie_name = "text?", device_type = "text?" }
+play_podcasts = { podcast_descriptor = "text?", podcast_name = "text?", player_setting = "text?", person = "text?", date = "text?", time = "text?", transport_type = "text?", media_type = "text?", place_name = "text?", radio_name = "text?", timeofday = "text?" }
+play_radio = { radio_name = "text?", app_name = "text?", music_genre = "text?", device_type = "text?", person = "text?", media_type = "text?", house_place = "text?", date = "text?", time = "text?", timeofday = "text?", music_descriptor = "text?", relation = "text?" }
+qa_currency = { currency_name = "text?", place_name = "text?", date = "text?", business_name = "text?" }
+qa_definition = { definition_word = "text?" }
+qa_factoid = { person = "text?", place_name = "text?", artist_name = "text?", event_name = "text?", date = "text?", food_type = "text?", list_name = "text?", movie_name = "text?", music_genre = "text?", news_topic = "text?" }
+qa_maths = { date = "text?", general_frequency = "text?" }
+qa_stock = { business_name = "text?", date = "text?", news_topic = "text?", currency_name = "text?", person = "text?", time = "text?" }
+recommendation_events = { place_name = "text?", date = "text?", event_name = "text?", timeofday = "text?", business_type = "text?", time = "text?", business_name = "text?", movie_type = "text?", meal_type = "text?", personal_info = "text?" }
+recommendation_locations = { business_type = "text?", place_name = "text?", food_type = "text?", business_name = "text?", date = "text?", meal_type = "text?", time = "text?", drink_type = "text?" }
+recommendation_movies = { place_name = "text?", movie_name = "text?", date = "text?", movie_type = "text?", business_type = "text?", timeofday = "text?", event_name = "text?", time = "text?", business_name = "text?", media_type = "text?" }
+social_post = { media_type = "text?", business_name = "text?", event_name = "text?", person = "text?", date = "text?", place_name = "text?", relation = "text?", personal_info = "text?", device_type = "text?", business_type = "text?", weather_descriptor = "text?" }
+social_query = { media_type = "text?", date = "text?", person = "text?", relation = "text?", time = "text?", general_frequency = "text?", event_name = "text?", news_topic = "text?" }
+takeaway_order = { food_type = "text?", business_name = "text?", order_type = "text?", business_type = "text?", meal_type = "text?", time = "text?", app_name = "text?", timeofday = "text?", date = "text?", drink_type = "text?", ingredient = "text?" }
+takeaway_query = { order_type = "text?", business_name = "text?", business_type = "text?", food_type = "text?", place_name = "text?", event_name = "text?", meal_type = "text?", person = "text?", time = "text?", timeofday = "text?" }
+transport_query = { place_name = "text?", transport_type = "text?", date = "text?", time = "text?", business_name = "text?", transport_name = "text?", timeofday = "text?", business_type = "text?", app_name = "text?", event_name = "text?", food_type = "text?", person = "text?", relation = "text?", transport_descriptor = "text?" }
+transport_taxi = { transport_type = "text?", transport_agency = "text?", place_name = "text?", time = "text?", timeofday = "text?", date = "text?", business_name = "text?", business_type = "text?", app_name = "text?", event_name = "text?", person = "text?", transport_name = "text?" }
+transport_ticket = { transport_type = "text?", place_name = "text?", date = "text?", time = "text?", transport_descriptor = "text?", timeofday = "text?", transport_name = "text?", app_name = "text?", relation = "text?", currency_name = "text?" }
+transport_traffic = { place_name = "text?", date = "text?", timeofday = "text?", time = "text?", event_name = "text?" }
+weather_query = { weather_descriptor = "text?", date = "text?", place_name = "text?", timeofday = "text?", time = "text?", event_name = "text?", general_frequency = "text?", business_type = "text?", food_type = "text?", meal_type = "text?" }
