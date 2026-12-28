@@ -29,18 +29,20 @@ made up.
 
 ## Does training help?
 
-Sometimes. Three of the results so far, on questions the models never trained on:
+Sometimes. Four of the results so far, on questions the models never trained on:
 
 | Task | Without training | Trained | What it shows |
 | --- | --- | --- | --- |
 | Crafting game with tools, Qwen3 1.7B | 5 of 60 games | **46 of 60** | A clear gain |
+| French requests to actions, LFM3 1.7B | 22.7% | **60.5% and 58.2%** | A clear gain, 14 times faster |
 | Questions to SQL, Qwen3 1.7B | 61.8% | 63.5% and 64.7% | Too close to tell, 19 times faster |
 | Answers in emoji only, LFM3 1.7B | **80%** | 71% | The prompt wins, but is about 70 times slower |
 
 "Without training" is the same model with its best prompt. In the game, both models see two solved games first.
 
-The game and emoji rows are one training each, the SQL row is two. The game passed the bar set before it, 45, by a
-single game, and the trained model still loses most of the deepest recipes.
+The game and emoji rows are one training each, the French and SQL rows are two. The game passed the bar set before it,
+45, by a single game, and the trained model still loses most of the deepest recipes. The SQL trainings also cost
+arithmetic: five of six lost 13 to 42 points. The French trainings cost about 5 points in school science.
 [Every result, with its likely range](studio/docs/results.md).
 
 ![The same crafting game played twice. The original model repeats a refused move and stops; the trained one makes every item and wins in 8 turns.](docs/images/crafting-game.webp)
