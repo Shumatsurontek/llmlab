@@ -44,6 +44,7 @@ When it is true, say who is ahead, by how many points, and the range. Never call
 When it is false, say that the gap could be chance, and never present it as a gain or a loss.
 `gap_this_test_usually_detects` only describes the test. It does not decide whether a gap is real.
 The more versions are compared, the more likely one wins by luck. Say so if you compare several.
+Where `limit_of_the_studio` is given, say that this score may come from that limit, not only from the model.
 Compare speed too: `seconds_for_all_questions` was measured on the same computer. Say that it is for the
 whole test.
 `validation_by_type` shows the types of validation messages. Name one as weak only when it is in

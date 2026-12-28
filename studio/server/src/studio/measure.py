@@ -60,6 +60,8 @@ FIRST_RULE = 1
 LIMIT_DECIMALS = (0, 1, 2)
 NO_ROOM_TO_THINK = "The set-up that thinks first isn't tried: the longest messages leave it too little room."
 PROPER = re.compile(r"Spider\b")
+WHOLE, TO_THE_END, BOTH = "", "to the end", "both"
+TIMED_APART = "timed in another way, so it can't be compared"
 HUB = Path.home() / ".cache" / "huggingface" / "hub"
 
 
@@ -264,11 +266,14 @@ def save(
     metrics: dict,
     answers: list[dict],
     seconds: float,
+    timed: str,
     rule: int,
     at: str,
 ) -> None:
     connection.execute(
-        "INSERT OR IGNORE INTO measurements VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        """INSERT OR IGNORE INTO measurements (key, project, model, variant, test, pipeline_id, loop, judge,
+           metrics, answers, seconds, created_at, rule, timed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             measurement,
             project,
@@ -283,8 +288,20 @@ def save(
             seconds,
             at,
             rule,
+            timed,
         ),
     )
+
+
+def way_timed(measured: dict) -> str:
+    """The whole answer, or `TO_THE_END` when the server stopped each one at the end of what is read, or
+    `BOTH` when a job was resumed the other way. Answers saved before that existed were timed whole."""
+    return measured.get("timed", WHOLE)
+
+
+def same_clock(*timed: dict) -> bool:
+    ways = {way_timed(one) for one in timed}
+    return len(ways) == 1 and BOTH not in ways
 
 
 def grade(
@@ -406,6 +423,24 @@ def filled(project: Project, name: str, answers: list[dict]) -> int | None:
         return None
     count = sum(answer["finished"] and project.form.filled(answer["answer"]) for answer in answers)
     return count if count > FEW_CUT * len(answers) else None
+
+
+def limited(line: dict) -> list[str]:
+    """What the studio's own limits did to one score, in the words of the pages."""
+    ran_on = f"{line['filled']} answers ran on to the end of the forced format, so its score may be too low"
+    return [*([line["cut"]["said"]] if line["cut"] else []), *([ran_on] if line["filled"] else [])]
+
+
+def for_claude(line: dict) -> dict:
+    """Beside each score that Claude reads. Without it, a low score reads as a fault of the model."""
+    said = limited(line)
+    return {"limit_of_the_studio": f"{'. '.join(said)}."} if said else {}
+
+
+def answers_for_claude(project: Project, name: str, answers: list[dict]) -> dict:
+    return for_claude(
+        {"cut": cut(answers, project.answer["max_tokens"]), "filled": filled(project, name, answers)}
+    )
 
 
 def outcome(answer: dict, right: str) -> tuple[str, str]:
@@ -675,7 +710,14 @@ def how_chosen(test: dict) -> dict | None:
 
 
 def _strongest(project: Project, found: dict[str, dict], names: tuple[str, ...]) -> str:
-    return max(names, key=lambda name: (found[name]["metrics"][project.main_metric], -found[name]["seconds"]))
+    timed = same_clock(*(found[name] for name in names))
+    return max(
+        names,
+        key=lambda name: (
+            found[name]["metrics"][project.main_metric],
+            -found[name]["seconds"] if timed else 0,
+        ),
+    )
 
 
 def against_prompts(

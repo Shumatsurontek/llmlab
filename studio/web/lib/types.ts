@@ -46,7 +46,7 @@ export type Model = {
 export type TestInfo = { id: string; name: string; note: string; caution: string; questions: number };
 export type Project = {
   /** `own` is false for the examples that come with the studio. `is_goal` marks those with a public test and what close models reached on it. */
-  id: string; name: string; goal: string; own: boolean; is_goal: boolean; form: string; judged: boolean; ruled: boolean; judge_check: JudgeCheck | null; judge_refusal: string; stays_here: boolean; writable: boolean; source: Origin; suggested_benchmarks: string[]; game: GameOfCase | null; variants: Record<Variant, string>; tests: TestInfo[]; main_test: string; judge: string; default_examples: number;
+  id: string; name: string; goal: string; own: boolean; is_goal: boolean; form: string; judged: boolean; ruled: boolean; judge_check: JudgeCheck | null; judge_refusal: string; stays_here: boolean; writable: boolean; source: Origin; suggested_benchmarks: string[]; game: GameOfCase | null; variants: Record<Variant, string>; tests: TestInfo[]; main_test: string; judge: string; default_examples: number; message_chars: number;
   metrics: Record<string, string>; main_metric: string; topics: Record<string, string>; approved: Record<Writer, number>;
   /** Examples not approved yet, and those that come with the use case. */
   waiting: Record<Writer, number>; starters: number;
@@ -230,7 +230,7 @@ export type Versions = {
 export type MethodScore = {
   settings: Settings; usual: boolean; versions: number[]; score: number; low: number; high: number; training_seconds: number; peak_memory_gb: number | null; against: Versus | null;
 };
-export type Measured = { key: string; metrics: Metrics; low: number; high: number; seconds: number; judge: string; measured_at: string; wrong: number; cut: Cut; filled: number | null; stopped: number; thoughts_cut: number | null; length: number };
+export type Measured = { key: string; metrics: Metrics; low: number; high: number; seconds: number; timed: string; about: boolean; judge: string; measured_at: string; wrong: number; cut: Cut; filled: number | null; stopped: number; thoughts_cut: number | null; length: number };
 /** Answers stopped by the length limit, told once there are more than a few. The server writes the sentence. */
 export type Cut = { count: number; said: string } | null;
 /** What a version surely lost outside its use case, decided by the server. Null when nothing is sure. */
@@ -264,7 +264,12 @@ export type BenchmarkLine = {
 /** The prompts of an original model that its first version still has to be compared with. */
 export type OtherPrompts = { status: "waiting" | "running" | "stopped" | "done"; reason: string; phase: string; way: string; left: string[]; ways: number; time: Span | null; stage: "aside" | "test" | ""; messages: number; chosen_on: "aside" | "test" | ""; cannot: string };
 export type Recipe = { system: string; examples: [string, string][]; forced: boolean; thinking_tokens: number };
+/** The cut answers of a use case, asked again with a longer limit. `cut` counts those of the test, and `gone` names the versions whose model file isn't here any more. */
+export type Longer =
+  | { status: "none" | "waiting" | "running" | "stopped"; reason: string; phase: string; from: number; to: number; cut: number; aside: number; gone: string[]; seconds: number }
+  | { status: "done"; from: number; to: number; at: string; gone: string[]; changes: { label: string; model: string; test: string; before: number; after: number; cut_before: number; cut_after: number }[] };
 export type Benchmark = {
+  longer: Longer | null;
   /** Where the use case stops an answer. */
   answer_tokens: number;
   /** Why the set-up that thinks isn't tried, or nothing. */
@@ -474,7 +479,7 @@ export type PromptCheck = {
   test: null | { name: string; questions: number; least_to_show: number | null };
   /** What the plain prompt already finds, and why a score moved without a new measure. Empty when there is nothing to say. */
   form: string; correction: string;
-  result: null | { messages: number; best: string; room: "room" | "little" | "unclear"; title: string; at: string; lines: { name: string; label: string; score: number; low: number; high: number; seconds: number; cut?: Cut; filled?: number | null; before_rule?: number }[] };
+  result: null | { messages: number; best: string; room: "room" | "little" | "unclear"; title: string; at: string; lines: { name: string; label: string; score: number; low: number; high: number; seconds: number; timed?: string; about?: boolean; cut?: Cut; filled?: number | null; before_rule?: number }[] };
 };
 export type CheckRow = {
   id: string; name: string; general: boolean; asked: "messages" | "questions" | "games"; decides: boolean; detail: boolean; questions: number; studied: number; once?: boolean; against: "best prompt" | "original"; guessing: number;

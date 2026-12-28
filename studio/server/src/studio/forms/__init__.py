@@ -19,7 +19,7 @@ class Form:
     be counted inside a model, or None when it takes a judge. `content` says whether one graded answer, with
     its `reference`, holds what was asked however it is written, or is None when the form never counts
     that. `filled` says whether an answer took all the room of a forced format, or is None when that room has
-    no end to reach."""
+    no end to reach. `ended` says that what an answer goes on to write won't be read."""
 
     name: str
     problems: Callable[[str, str], list[str]]
@@ -32,6 +32,7 @@ class Form:
     looks: Looks | None
     content: Callable[[dict], bool] | None
     filled: Callable[[str], bool] | None = None
+    ended: Callable[[str], bool] | None = None
 
 
 def _emoji(options: dict) -> dict:

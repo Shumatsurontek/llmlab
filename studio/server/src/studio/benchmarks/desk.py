@@ -163,9 +163,9 @@ def next_asked(connection: sqlite3.Connection) -> tuple[str, int, str] | None:
            JOIN pipelines p ON p.id = b.pipeline_id
            WHERE b.status = 'running' OR (b.status = 'waiting'
                AND NOT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled'
-                               AND step != ?))
+                               AND step NOT IN (?, ?)))
            ORDER BY b.status = 'waiting', b.created_at LIMIT 1""",
-        (other_prompts.STEP,),
+        other_prompts.GIVE_WAY,
     ).fetchone()
     return None if row is None else (row["pipeline_id"], row["loop"], row["project"])
 
@@ -342,6 +342,7 @@ def _keep(connection, paths: Paths, project: Project, version: dict, event: dict
         metrics={"share": sum(answer["share"] for answer in graded) / len(graded), "studied": seen},
         answers=graded,
         seconds=event["seconds"],
+        timed=measure.WHOLE,
         rule=offered.rule(benchmark),
         at=now(),
     )
@@ -372,10 +373,6 @@ def answers_instead(project: Project) -> str:
     """How versions of this use case answer, when it isn't in ordinary words."""
     labels = project.form.name == "text" and bool(project.grammar)
     return "with a label" if labels else INSTEAD.get(project.form.name, "")
-
-
-def _ran_on(count: int) -> str:
-    return f"{count} answers ran on to the end of the forced format, so its score may be too low"
 
 
 def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
@@ -416,15 +413,7 @@ def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
                 "meaning": _meaning(gap, score=sides[1]["score"], guessing=0.0),
                 "caution": test["caution"],
                 "key": after["key"],
-                "cut": " ".join(
-                    f"{name}: {said}."
-                    for name, side in whose
-                    for said in (
-                        side["cut"] and side["cut"]["said"],
-                        side["filled"] and _ran_on(side["filled"]),
-                    )
-                    if said
-                ),
+                "cut": " ".join(f"{name}: {said}." for name, side in whose for said in measure.limited(side)),
             }
         )
     return found

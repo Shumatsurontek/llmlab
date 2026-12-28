@@ -131,7 +131,7 @@ function StopButton({ pipeline, saved, onDone, onProblem }: { pipeline: Pipeline
 function againOf(now: Step, plan: Partial<Plan>, saved: number): string {
   if (now.name !== "train") return "Resume";
   if (!plan.worst_usd) return saved > 0 ? `Resume from step ${count(saved)}, free` : "Start again, free";
-  return now.cost && now.cost.gpu_usd > 0 ? "See the price again" : `${saved > 0 ? "Resume" : "Start again"}, up to ${usd(plan.worst_usd)}`;
+  return now.cost && now.cost.gpu_usd > 0 ? (saved > 0 ? "See the price to go on" : "See the price again") : `${saved > 0 ? "Resume" : "Start again"}, up to ${usd(plan.worst_usd)}`;
 }
 
 function RunView({ id }: { id: string }) {

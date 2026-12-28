@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import { Answer, Aside, Axis, CodeBlock, CopyButton, Fold, Cell, Bar, MessageCell, More, NoRow, Note, Notice, OutLink, Paragraph, PickCell, Picker, Plot, PlotWait, ReplyCell, Row, Section, Switch, Table } from "@/components/kit";
+import { LongerAnswers } from "@/components/longer-answers";
 import { OtherPrompts } from "@/components/other-prompts";
 import { usePanel } from "@/components/saphira";
-import { count, lower, METHOD_NAMES, modelName, percent, perAnswer, plural, signed, size, upper, usd } from "@/lib/format";
+import { count, lower, METHOD_NAMES, modelName, percent, perAnswer, plural, sameClock, sideBySide, size, upper, usd } from "@/lib/format";
 import { promptText } from "@/lib/path";
 import type { Baseline, Benchmark, BenchmarkLine, Measurement, Scoring, Versus } from "@/lib/types";
 import { useCase } from "@/lib/use-case";
 import { useLoaded } from "@/lib/use-loaded";
-import { asideHref, CHOSEN_ON_TEST, firstOf, isPrompt, mostUntested } from "@/lib/setups";
-import { cutSaid, filledSaid, orderSaid } from "@/lib/worth";
+import { asideHref, CHOSEN_ON_TEST, chosenEarlier, firstOf, isPrompt, isScoring, mostUntested } from "@/lib/setups";
+import { cutSaid, filledSaid, lengthenedSaid, orderSaid } from "@/lib/worth";
 import { gapOf, helpOf, lossesOf, scoreOf, verdictOf, withLoss, withoutThinking } from "@/lib/verdict";
 
 const FIRST_ROWS = 10;
+const SENTENCES_UNDER_TITLE = 2;
 const PLAIN = "prompt";
 const ROOMY_ROWS = 7;
 const WAITS: Record<Scoring, string> = { scoring: "Being scored", "scored aside": "Not on the tests yet", "not scored": "Not scored", scored: "Not scored on this test" };
@@ -26,8 +28,11 @@ export const idOf = (line: BenchmarkLine) => `${line.model} ${line.kind} ${line.
 function linesOf(data: Benchmark, test: string) {
   const score = (line: BenchmarkLine) => scoreOf(line, test, data.main_metric) ?? -1;
   const place = (line: BenchmarkLine) => (line.kind === "reference" ? 2 : line.tests[test] ? 0 : 1);
-  const timeOf = (line: BenchmarkLine) => line.tests[test]?.seconds ?? 0;
-  return data.lines.filter((line) => line.tests[test] || (line.kind === "trained" && line.state !== "scored aside")).sort((a, b) => place(a) - place(b) || score(b) - score(a) || timeOf(a) - timeOf(b));
+  const faster = (one: BenchmarkLine, other: BenchmarkLine) => {
+    const [mine, theirs] = [one.tests[test], other.tests[test]];
+    return mine && theirs && sameClock(mine, theirs) ? mine.seconds - theirs.seconds : 0;
+  };
+  return data.lines.filter((line) => line.tests[test] || (line.kind === "trained" && line.state !== "scored aside")).sort((a, b) => place(a) - place(b) || score(b) - score(a) || faster(a, b));
 }
 
 /** The version that a page speaks about, the latest one unless another is asked for, and the best prompt for the same model, once it is chosen and scored. A higher score on the test never chooses it. */
@@ -83,28 +88,30 @@ function othersApart(lines: BenchmarkLine[], lead: BenchmarkLine, test: string, 
   });
 }
 
-export function sayOf(data: Benchmark, test: string, focus?: string) {
+/** `text` holds the one or two sentences under the title. `cuts` and `notes` come after the table, and `more` with how it is scored. */
+export function sayOf(data: Benchmark, test: string, focus?: string): { title: string; text: string[]; more: string[]; cuts?: string; notes?: string } {
   const { lines, lead, best } = leadOf(data, test, focus);
   const questions = data.tests.find((entry) => entry.id === test)!.questions;
   const verdict = lead?.verdicts[test];
   if (lead && verdict) {
-    const side = (line: BenchmarkLine) => ({ score: scoreOf(line, test, data.main_metric)!, seconds: line.tests[test]!.seconds });
+    const side = (line: BenchmarkLine) => ({ score: scoreOf(line, test, data.main_metric)!, seconds: line.tests[test]!.seconds, timed: line.tests[test]!.timed, about: line.tests[test]!.about });
     const whose = promptOf(data, lead.model);
     const prompt = (kind: string) => side(lines.find((entry) => entry.kind === kind && entry.model === lead.model)!);
     const { title, text: gap, detail } = verdictOf(lead.label, verdict, lead.lost, side(lead), prompt(verdict.best), questions, whose);
-    const text = [gap, verdict.less_right].filter(Boolean).join(" ");
+    const text = [gap, verdict.less_right].filter(Boolean);
     const top = lines.find((entry) => entry.kind === verdict.best && entry.model === lead.model)!;
-    const cuts = [cutSaid([{ name: lead.label, cut: lead.tests[test]!.cut }, { name: upper(whose), cut: top.tests[test]!.cut }]), orderSaid(data, test, lead, top), filledSaid(lines.filter((line) => line.model === lead.model).map((line) => ({ label: line.label, filled: line.tests[test]?.filled })), questions)].filter(Boolean).join(" ");
+    const cuts = [cutSaid([{ name: lead.label, cut: lead.tests[test]!.cut }, { name: upper(whose), cut: top.tests[test]!.cut }]), orderSaid(data, test, lead, top)].filter(Boolean).join(" ");
+    const ranOn = filledSaid(lines.filter((line) => line.model === lead.model).map((line) => ({ label: line.label, filled: line.tests[test]?.filled })), questions);
     const where = verdict.chosen_on === "test";
     const choice = where ? "" : `The best prompt was chosen on ${count(verdict.messages!)} messages kept aside, never on a test. Another one can score higher here by luck.`;
-    return { title, text: [text, cuts, where && CHOSEN_ON_TEST, lead.changed[test]].filter(Boolean).join(" "), more: [choice, `${detail} ${highestOf(data, test, lead)}`.trim(), withoutThinking(lead.label, verdict, prompt(verdict.fast), whose), ...othersApart(lines, lead, test, whose)].filter(Boolean) };
+    return { title, text, cuts, notes: [ranOn, where && CHOSEN_ON_TEST, lead.changed[test]].filter(Boolean).join(" "), more: [choice, `${detail} ${highestOf(data, test, lead)}`.trim(), withoutThinking(lead.label, verdict, prompt(verdict.fast), whose), ...othersApart(lines, lead, test, whose)].filter(Boolean) };
   }
   const first = lead?.so_far[test];
-  if (lead && first) return { title: first, text: [higherOf(data, test, lead) || `So far, ${lower(lead.label)} is compared with the plain prompt.`, lead.lost?.fell].filter(Boolean).join(" "), more: [highestOf(data, test, lead), ...othersApart(lines, lead, test, promptOf(data, lead.model))].filter(Boolean) };
+  if (lead && first) return { title: first, text: [higherOf(data, test, lead) || `So far, ${lower(lead.label)} is compared with the plain prompt.`, lead.lost?.fell ?? ""].filter(Boolean), more: [highestOf(data, test, lead), ...othersApart(lines, lead, test, promptOf(data, lead.model))].filter(Boolean) };
   const waits = lines.find((line) => line.kind === "trained");
   const bar = best ? `The best prompt gets ${percent(scoreOf(best, test, data.main_metric)!)}. That is the score to beat.` : "The original model and the best prompt are measured with the first version.";
-  if (!waits && data.lines.some((line) => line.state === "scored aside")) return { title: "No version has seen the tests yet", text: bar, more: [] };
-  return { title: waits ? `${waits.label} is ${waits.state === "scoring" ? "being scored" : "not scored yet"}` : "No version trained yet", text: bar, more: [] };
+  if (!waits && data.lines.some((line) => line.state === "scored aside")) return { title: "No version has seen the tests yet", text: [bar], more: [] };
+  return { title: waits ? `${waits.label} is ${waits.state === "scoring" ? "being scored" : "not scored yet"}` : "No version trained yet", text: [bar], more: [] };
 }
 
 function Answers({ data, test, mine, rival, rivals, told, onRival }: {
@@ -181,14 +188,17 @@ function OtherAbilities({ data, line, lines }: { data: Benchmark; line: Benchmar
   return (
     <Section title={`${line.label}, elsewhere`} aside={<Aside>{[line.bytes && size(line.bytes), line.gpu_usd ? `${usd(line.gpu_usd)} to train` : "free to train"].filter(Boolean).join(", ")}</Aside>}>
       <Table label="Other abilities" least={0} columns={[{ label: "Benchmark" }, { label: "Original", width: 96, narrow: 68, end: true }, { label: line.label, width: 112, narrow: 84, end: true }, { label: "Change", width: 200, narrow: 84, end: true }]}>
-        {checks.map((check) => (
-          <Row key={check.id}>
-            <Cell wrap>{check.name}</Cell>
-            <Cell end num>{percent(check.before)}</Cell>
-            <Cell end num strong>{percent(check.after)}</Cell>
-            <Cell end num wrap tone={check.gap.certain ? undefined : "quiet"}>{check.gap.certain ? <span className={check.gap.gain < 0 ? "lost" : undefined}>{signed(check.gap.gain)}</span> : `${signed(check.gap.gain)}, could be chance`}</Cell>
-          </Row>
-        ))}
+        {checks.map((check) => {
+          const { before, after, gap } = sideBySide(check.before, check.after, check.gap.gain);
+          return (
+            <Row key={check.id}>
+              <Cell wrap>{check.name}</Cell>
+              <Cell end num>{before}</Cell>
+              <Cell end num strong>{after}</Cell>
+              <Cell end num wrap tone={check.gap.certain ? undefined : "quiet"}>{check.gap.certain ? <span className={check.gap.gain < 0 ? "lost" : undefined}>{gap}</span> : `${gap}, could be chance`}</Cell>
+            </Row>
+          );
+        })}
       </Table>
       {line.general === null && line.general_old && <Note>General questions were measured the old way. <OutLink href={`/run/?id=${line.pipeline_id}&loop=${line.loop}&step=score`}>Measure them again, free</OutLink></Note>}
       {(fell || unseen || once) && <Note>{[fell, once && `${once}: each question was asked once, the old way.`, unseen && `${unseen}.`].filter(Boolean).join(" ")}</Note>}
@@ -215,11 +225,18 @@ export function Results({ data, project, test, focus, onScored }: { data: Benchm
   const tight = lines.length > ROOMY_ROWS;
   const several = severalIn(data);
   const said = sayOf(data, test, focus);
+  const longer = data.longer !== null && data.longer.status !== "done";
+  const lengthened = lengthenedSaid(data.longer, test, lead?.model);
   const others = lines.length - first.length;
+  const shown = all ? lines : first;
   const flattered = scored.filter((line) => line.flattered && (line === lead || line === picked));
   const doubt = flattered.map((line, index) => (line === lead ? "This score may be flattered." : `The score of ${lower(line.label)} may be flattered${index > 0 ? " too" : ""}.`)).join(" ");
+  const under = [...said.text, doubt].filter(Boolean).slice(0, SENTENCES_UNDER_TITLE);
   const metric = (line: BenchmarkLine, name: string) => percent(line.tests[test]!.metrics[name] ?? 0);
+  const clock = (lead ?? best ?? scored[0])?.tests[test];
+  const apart = (line: BenchmarkLine) => line.kind !== "reference" && !sameClock(line.tests[test]!, clock!);
   const methods = new Set(scored.flatMap((line) => line.settings?.method ?? [])).size > 1;
+  const settled = best && chosenEarlier(scoreOf(best, test, data.main_metric), scored.filter((line) => line !== best && isPrompt(line) && line.model === best.model).map((line) => scoreOf(line, test, data.main_metric)!), lead?.verdicts[test]);
   const untested = data.lines.filter((line) => line.state === "scored aside").length;
   const cutIn = (line: BenchmarkLine) => {
     const { cut, filled, thoughts_cut: thoughts } = line.tests[test] ?? {};
@@ -231,10 +248,10 @@ export function Results({ data, project, test, focus, onScored }: { data: Benchm
   };
   return (
     <>
-      <Answer title={said.title}>{[said.text, doubt, `On the ${lower(info.name)}, ${count(info.questions)} messages.`, info.caution].filter(Boolean).join(" ")}</Answer>
-      {lead && data.others[lead.model] && <OtherPrompts key={lead.model} project={project} model={lead.model} told={data.others[lead.model]!} onScored={onScored} />}
+      <Answer title={said.title}>{under.join(" ")}</Answer>
+      {lead && data.others[lead.model] && (!longer || isScoring(data.others[lead.model]!)) && <OtherPrompts key={lead.model} project={project} model={lead.model} told={data.others[lead.model]!} onScored={onScored} />}
       <Table label="Scores" look="scores" pick top tall={!tight} least={extra.length > 0 ? 860 : 520} columns={[{ label: "Set-up" }, useful.ruled ? { label: data.metrics[data.main_metric], width: 108, end: true } : { label: "Score", width: 72, end: true }, { label: <Axis />, name: "95% range, from 0 to 100", width: PLOT_WIDTH }, ...extra.map((name) => ({ label: data.metrics[name], width: 120, end: true })), { label: "Per answer", width: 124, end: true }]}>
-        {(all ? lines : first).map((line) => {
+        {shown.map((line) => {
           const found = line.tests[test];
           const own = line.kind === "trained";
           const person = line.kind === "reference";
@@ -245,12 +262,17 @@ export function Results({ data, project, test, focus, onScored }: { data: Benchm
               <Cell end num strong>{metric(line, data.main_metric)}</Cell>
               <Cell onPick={person ? undefined : () => setChosen(idOf(line))}><Plot tight={tight} own={own} best={top} value={found.metrics[data.main_metric]!} low={found.low} high={found.high} /></Cell>
               {extra.map((name) => <Cell key={name} end num>{metric(line, name)}</Cell>)}
-              <Cell end num>{person ? "–" : perAnswer(found.seconds, info.questions).replace(" ", "")}</Cell>
+              <Cell end num>{person || apart(line) ? "–" : perAnswer(found, info.questions).replace(/ s$/, "s")}</Cell>
             </Row>
           );
         })}
       </Table>
       {others > 0 && <More aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide" : "Show"} {plural(others, "other set-up")}</More>}
+      {settled && <Note>{settled}</Note>}
+      {shown.some((line) => line.tests[test] && apart(line)) && <Note>No time is shown where it was measured in another way{lead ? ` than for ${lower(lead.label)}` : ""}: the two can&apos;t be compared.</Note>}
+      {(lengthened || said.cuts) && <Note>{lengthened || said.cuts}</Note>}
+      {data.longer && <LongerAnswers project={project} told={data.longer} onScored={onScored} />}
+      <Note>{[under.includes(doubt) ? "" : doubt, `On the ${lower(info.name)}, ${count(info.questions)} messages.`, info.caution, said.notes].filter(Boolean).join(" ")}</Note>
       {data.left_out && <Note>{data.left_out}</Note>}
       {untested > 0 && <Note>{plural(untested, "version has", "versions have")} not seen the tests. <OutLink href={asideHref(mostUntested(data.lines))}>Compare them on the messages kept aside</OutLink></Note>}
       {data.tests.length > 1 && <Note>{data.tests.filter((entry) => entry.id !== test).map((entry) => <OutLink key={entry.id} href={`/benchmark/?view=setups&on=${entry.id}`}>See the {lower(entry.name)}, {count(entry.questions)} messages</OutLink>)}</Note>}

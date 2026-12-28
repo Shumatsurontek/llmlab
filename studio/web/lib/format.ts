@@ -30,6 +30,19 @@ const LIMIT_DECIMALS = [0, 1, 2];
 export const inPoints = (share: number) => LIMIT_DECIMALS.map((digits) => String(Math.round(Math.abs(share) * 100 * 10 ** digits) / 10 ** digits)).find((said) => said !== "0") ?? "0";
 export const signed = (share: number) => { const said = inPoints(share); return `${said === "0" ? "" : share > 0 ? "+" : "−"}${said}`; };
 
+const GAP_MARGIN = 0.1;
+/** Two scores and the gap between them, with the fewest decimals that let a reader subtract one from the other, and that keep the gap within a tenth of the real one: 85.5 and 83 are 2.5 apart, not 3. */
+export function sideBySide(before: number, after: number, gain: number): { before: string; after: string; gap: string } {
+  const at = (share: number, digits: number) => (Math.round(Number((Math.abs(share) * 100 * 10 ** digits).toFixed(6))) / 10 ** digits).toFixed(digits);
+  const agrees = (digits: number) => {
+    const size = Number(at(gain, digits));
+    return Math.abs(Math.abs(Number(at(after, digits)) - Number(at(before, digits))) - size) < 1e-6 && Math.abs(size - Math.abs(gain) * 100) <= GAP_MARGIN * Number(at(gain, LIMIT_DECIMALS.at(-1)!));
+  };
+  const digits = LIMIT_DECIMALS.find(agrees) ?? LIMIT_DECIMALS.at(-1)!;
+  const size = at(gain, digits);
+  return { before: `${at(before, digits)}%`, after: `${at(after, digits)}%`, gap: `${Number(size) === 0 ? "" : gain > 0 ? "+" : "−"}${size}` };
+}
+
 export const count = (value: number) => value.toLocaleString("en-US");
 
 export function duration(seconds: number): string {
@@ -171,7 +184,13 @@ export function spans(numbers: number[]): string {
 /** The time of a whole test divided by its questions. The Mac answers four at a time. */
 /** An error of a training. Small ones need a third figure to be told apart. */
 export const errorOf = (loss: number) => loss.toFixed(loss < 0.1 ? 3 : 2);
-export const perAnswer = (seconds: number, questions: number) => `${(seconds / questions).toFixed(2)} s`;
+type Timed = { timed?: string };
+/** A time where the server stopped each answer at its end can't be set beside one of whole answers, and "both" beside nothing. */
+export const sameClock = (one: Timed, other: Timed) => (one.timed ?? "") === (other.timed ?? "") && one.timed !== "both";
+export const TIMED_APART = "Their times were measured in two ways, so they aren't compared.";
+/** After "Score again", a time adds a share of the earlier one to that of the answers asked again. */
+export const roughly = ({ about }: { about?: boolean }) => (about ? "about " : "");
+export const perAnswer = (one: { seconds: number; about?: boolean }, questions: number) => `${roughly(one)}${(one.seconds / questions).toFixed(2)} s`;
 
 export const exact = (value: number) => `${(value * 100).toFixed(1)}%`;
 export const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -197,4 +216,12 @@ export function tooLongSaid(here: boolean, guess: Pick<Guess, "expected_seconds"
   if (here && there) return `${limit} On Modal, it takes about ${minutes(there.expected_seconds)} and costs about ${usd(there.expected_usd)}.`;
   if (untried) return `${limit} ${untriedSaid(untried.name, untried)}`;
   return `${limit} Use fewer passes or ${here ? "fewer examples" : "a longer limit"}.`;
+}
+const OPENING_CHARS = 60;
+/** The first words of a long text, for a button: its whole words that fit, then an ellipsis. */
+export function opening(text: string): string {
+  const line = text.trim().replace(/\s+/g, " ");
+  if (line.length <= OPENING_CHARS) return line;
+  const cut = line.slice(0, OPENING_CHARS);
+  return `${cut.slice(0, cut.includes(" ") && line[OPENING_CHARS] !== " " ? cut.lastIndexOf(" ") : undefined).trim().replace(/[.,;:!?]+$/, "")}…`;
 }

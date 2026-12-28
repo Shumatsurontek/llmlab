@@ -16,7 +16,7 @@ from studio_gpu.report import FolderReport
 
 from studio.judging import rules as judging
 from studio.llama import LETTER, PARALLEL, LlamaServer
-from studio.measure import grade, interval, settle
+from studio.measure import BOTH, TO_THE_END, WHOLE, grade, interval, settle, way_timed
 from studio.power import Gate
 from studio.projects import load_project
 from studio.trainer.answering import run
@@ -162,40 +162,50 @@ class Parts:
         return Lines(self._folder / f"{name}.jsonl")
 
 
-def _ask(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate, *, most: int) -> None:
-    """Continues after the answers already on disk, up to the first `most` questions. The time counts neither
-    pauses nor time between runs."""
+def _ask(
+    server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate, *, most: int, timed: str
+) -> None:
+    """Continues after the answers already on disk, up to the first `most` questions, and never asks for those
+    that come with the task. The time counts neither pauses nor time between runs."""
     run = 1 + max((line["run"] for line in lines.found), default=0)
-    have = {line["index"] for line in lines.found}
+    have = {line["index"] for line in lines.found} | {one["index"] for one in task.get("kept", ())}
     started, paused = time.monotonic(), gate.paused_seconds
 
     def ask(index: int) -> None:
         gate.wait()
         reply = server.ask(task["variant"], task["questions"][index], sampling)
         seconds = time.monotonic() - started - (gate.paused_seconds - paused)
-        lines.add({"index": index, "run": run, "seconds": seconds, "reply": reply})
+        lines.add({"index": index, "run": run, "seconds": seconds, "timed": timed, "reply": reply})
 
     in_parallel(ask, [index for index in range(min(most, len(task["questions"]))) if index not in have])
 
 
-def _answer(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate) -> dict:
-    _ask(server, task, sampling, lines, gate, most=len(task["questions"]))
-    replies = {line["index"]: line["reply"] for line in lines.found}
+def _answer(server: LlamaServer, task: dict, sampling: dict, lines: Lines, gate: Gate, *, timed: str) -> dict:
+    _ask(server, task, sampling, lines, gate, most=len(task["questions"]), timed=timed)
+    ways = {way_timed(line) for line in lines.found} | ({task["kept_timed"]} if task.get("kept") else set())
+    replies = {one["index"]: one["reply"] for one in (*task.get("kept", ()), *lines.found)}
     longest: dict[int, float] = {}
     for line in lines.found:
         longest[line["run"]] = max(longest.get(line["run"], 0.0), line["seconds"])
     answers = [replies[index] for index in range(len(task["questions"]))]
-    return {"answers": answers, "seconds": round(sum(longest.values()), 2)}
+    seconds = round(task.get("kept_seconds", 0.0) + sum(longest.values()), 2)
+    return {"answers": answers, "seconds": seconds, "timed": ways.pop() if len(ways) == 1 else BOTH}
 
 
 def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -> dict:
     """The original and the trained model go through the same conversion, server and sampling."""
     parts, gate, checked = Parts(Path(spec["parts"])), Gate(report.send), {}
+    ended = load_project(Path(spec["projects"]), spec["project"]).form.ended
+    timed = TO_THE_END if ended else WHOLE
 
     def serve(model: str) -> LlamaServer:
         gate.wait()
         return LlamaServer(
-            spec["server"], Path(model), life_seconds=max_seconds, log=folder / "llama-server.txt"
+            spec["server"],
+            Path(model),
+            life_seconds=max_seconds,
+            log=folder / "llama-server.txt",
+            ended=ended,
         )
 
     for task in spec["tasks"]:
@@ -218,12 +228,12 @@ def score(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -
                     gate.phase(TIMING)
                     for task in left:
                         lines = parts.lines(f"{task['part']}-answers")
-                        _ask(server, task, spec["sampling"], lines, gate, most=first)
+                        _ask(server, task, spec["sampling"], lines, gate, most=first, timed=timed)
                         lines.close()
                 for task in left:
                     gate.phase(f"{task['variant']['label']}: {task['label']}")
                     lines = parts.lines(f"{task['part']}-answers")
-                    answered = _answer(server, task, spec["sampling"], lines, gate)
+                    answered = _answer(server, task, spec["sampling"], lines, gate, timed=timed)
                     lines.close()
                     parts.save(f"{task['part']}-answers", answered)
                     report.send(

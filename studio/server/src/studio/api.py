@@ -13,7 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from studio import chat, engine, ledger, prompt_check, saphira
+from studio import chat, engine, ledger, longer, prompt_check, saphira
 from studio.benchmarks.kept import Kept
 from studio.changes import desk as change_desk
 from studio.config import Paths
@@ -65,8 +65,9 @@ def create_app(paths: Paths, trainer: Trainer, web: Path | None, *, with_worker:
         saphira.close_lost(connection)
         desk.close_lost(connection)
         change_desk.close_lost(connection)
+        longer.finish_moves(connection, paths)
         bring_up_to_date(connection, paths.projects, paths.own_projects)
-    quit_event, health, kept = threading.Event(), engine.Health(), Kept(paths)
+    quit_event, health, kept = threading.Event(), engine.Health(), Kept(paths, trainer)
     drafting: dict[str, threading.Thread] = {}
 
     def start_drafting(work: desk.Work | change_desk.Work) -> None:

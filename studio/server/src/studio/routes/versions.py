@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Response
 
-from studio import activations, engine, examples, inside, library
+from studio import activations, engine, examples, inside, library, longer
 from studio.benchmarks import desk as benchmark_desk
 from studio.benchmarks.kept import Kept
 from studio.config import Paths
@@ -27,6 +27,22 @@ def add(
     @app.get("/api/projects/{project_id}/benchmark")
     def benchmark(project_id: str, connection: Database) -> Response:
         return Response(kept.benchmark(connection, use_case(project_id)), media_type="application/json")
+
+    @app.get("/api/projects/{project_id}/longer-answers")
+    def read_longer_answers(project_id: str, connection: Database) -> dict | None:
+        return longer.view(connection, paths, trainer, use_case(project_id))
+
+    @app.post("/api/projects/{project_id}/longer-answers")
+    def ask_longer_answers(project_id: str, _: Body, connection: Database) -> dict | None:
+        project = use_case(project_id)
+        longer.ask(connection, paths, trainer, project)
+        return longer.view(connection, paths, trainer, project)
+
+    @app.post("/api/projects/{project_id}/longer-answers/stop")
+    def stop_longer_answers(project_id: str, _: Body, connection: Database) -> dict | None:
+        project = use_case(project_id)
+        longer.stop(connection, project)
+        return longer.view(connection, paths, trainer, project)
 
     @app.get("/api/projects/{project_id}/models")
     def models(project_id: str, connection: Database) -> dict:

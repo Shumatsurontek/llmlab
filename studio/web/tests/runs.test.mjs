@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 registerHooks({ resolve: (name, from, next) => next(/^\.\.?\/[^.]+$/.test(name) ? `${name}.ts` : name, from) });
 const { firstRun, rowsOf, waitsForChoice } = await import("../lib/runs.ts");
-const { asideHref, firstOf, chosenOnTest, isScoring, leftSaid, mostUntested } = await import("../lib/setups.ts");
+const { asideHref, chosenEarlier, firstOf, chosenOnTest, isScoring, leftSaid, mostUntested } = await import("../lib/setups.ts");
 const { nowOf, versionOf } = await import("../lib/now.ts");
 
 const run = (id, more = {}) => ({ id, project: "emoji", writer: "claude", status: "done", at: null, held_by: "", loop: 1, model: "m", method: "lora", score: null, group: null, version: null, created_at: "", ...more });
@@ -101,4 +101,13 @@ test("the search of the best prompt says where it is, and never that a test chos
   assert.match(leftSaid({ ...last, status: "stopped", reason: "You stopped it." }), /not scored on the test yet\.$/);
   assert.deepEqual(["waiting", "running", "stopped", "done"].map((status) => isScoring({ ...told, status })), [true, true, false, false]);
   assert.deepEqual(["test", "aside", ""].map((chosen_on) => chosenOnTest({ ...told, status: "done", chosen_on })), [true, false, false]);
+});
+
+test("a prompt above the best one is explained only when the best was chosen before the test", () => {
+  const before = { chosen_on: "aside", messages: 155 };
+  assert.equal(chosenEarlier(0.93, [0.57, 0.96], before), "The best prompt was chosen before this test, on 155 messages kept aside, so another prompt can score higher here.");
+  assert.equal(chosenEarlier(0.96, [0.57, 0.96], before), "", "an equal score contradicts nothing");
+  assert.equal(chosenEarlier(0.93, [0.96], { chosen_on: "test" }), "", "chosen on the test itself, the best is the highest");
+  assert.equal(chosenEarlier(undefined, [0.96], before), "");
+  assert.equal(chosenEarlier(0.93, [0.96], undefined), "");
 });

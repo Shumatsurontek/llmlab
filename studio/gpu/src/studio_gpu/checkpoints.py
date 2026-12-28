@@ -1,4 +1,4 @@
-"""Where a training stands at each check, so that a job that was stopped goes on from there."""
+"""Where a training stands, so that a job that was stopped goes on from there."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 FOLDER = "trainer"
 STATE_NAME = "studio.json"
 KEPT_NAME = "kept.safetensors"
+CHANCE_NAME = "chance.pt"
 PREFIX = "checkpoint-"
 TRAINED_PART = ".default."
 HEADER_LENGTH_BYTES = 8

@@ -53,7 +53,8 @@ never starts, spends, approves or deletes anything.
   three other models training wins, but two of these scores may be flattered. On tool calls, 95% against 90% could be
   chance. [Every result](docs/results.md).
 - **It doesn't teach facts.** Training teaches a form, and can cost abilities elsewhere: after one full fine-tuning, a model
-  fell from 73% to 31% on general questions.
+  fell from 73% to 31% on general questions. LoRA did it too: five of six trainings on SQL lost 13 to 42 points in
+  arithmetic.
 - **It doesn't hide every name.** It masks the private details of your conversations, but on made-up messages it found 31 names
   of 41. Read a few conversations before you train.
 - **It doesn't limit your Modal account.** Each copy of the studio stops at its own $15. Only a **Workspace budget**, set at

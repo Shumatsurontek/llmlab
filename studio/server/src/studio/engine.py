@@ -24,6 +24,7 @@ from studio import (
     gpu_job,
     inside,
     ledger,
+    longer,
     other_prompts,
     prompt_check,
     together,
@@ -45,7 +46,7 @@ from studio.limits import (
     MAX_RESUMES_PER_STEP,
 )
 from studio.pipeline.context import Context
-from studio.pipeline.jobs import last_checkpoint, no_room
+from studio.pipeline.jobs import checked_before, last_checkpoint, no_room
 from studio.pipeline.pricing import ASKED_TOGETHER, SAME_USD, make_plan, plan_together
 from studio.pipeline.proposing import KEPT_ASIDE
 from studio.pipeline.scoring import ON_VALIDATION
@@ -217,7 +218,7 @@ def create(
     check_writer(writer, trainer)
     if project.stays_here and new_examples:
         raise Refused(
-            "These examples come from your traces. Nothing about them is sent to Claude to write more."
+            "These examples come from your own files. Nothing about them is sent to Claude to write more."
         )
     if new_examples and not project.writable:
         raise Refused("This use case learns from its dataset. Claude can't write more examples for it yet.")
@@ -507,7 +508,8 @@ def _refuse_endless_tries(connection: sqlite3.Connection, pipeline: dict, step: 
         connection, pipeline["id"]
     )
     saved = last_checkpoint(connection, pipeline["id"], pipeline["loop"])
-    if step == "train" and offers_a_version and saved is not None:
+    usable = saved is not None and checked_before(connection, pipeline["id"], pipeline["loop"], saved["step"])
+    if step == "train" and offers_a_version and usable:
         raise Refused(f"{said} Make a version from its best saved step, or start a new run.")
     raise Refused(f"{said} Start a new run.")
 
@@ -553,6 +555,8 @@ def make_a_version(connection: sqlite3.Connection, paths: Paths, trainer: Traine
     last = last_checkpoint(connection, pipeline_id, loop)
     if last is None or "job" not in last:
         raise Refused("This training left no saved step to make a version from")
+    if not checked_before(connection, pipeline_id, loop, last["step"]):
+        raise Refused("No step was checked on unseen examples yet. Resume the training first.")
     _judge_is_ready(paths, pipeline["project"])
     _clear_unconfirmed(connection, trainer, pipeline_id)
     with transaction(connection):
@@ -942,17 +946,19 @@ def _work_once(paths: Paths, trainer: Trainer) -> None:
                 project = load_project(paths.holding(asked[2]), asked[2])
                 measure.work_one(connection, paths, trainer, project, asked)
                 return
-        asked = other_prompts.next_asked(connection)
-        if asked is not None:
-            project = load_project(paths.holding(asked[2]), asked[2])
-            other_prompts.work_one(
-                connection,
-                paths,
-                trainer,
-                project,
-                asked,
-                wanted_elsewhere=lambda: _wanted(connection, trainer),
-            )
+        for patient in (longer, other_prompts):
+            asked = patient.next_asked(connection)
+            if asked is not None:
+                project = load_project(paths.holding(asked[2]), asked[2])
+                patient.work_one(
+                    connection,
+                    paths,
+                    trainer,
+                    project,
+                    asked,
+                    wanted_elsewhere=lambda: _wanted(connection, trainer),
+                )
+                return
 
 
 def _wanted(connection: sqlite3.Connection, trainer: Trainer) -> bool:

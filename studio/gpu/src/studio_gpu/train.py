@@ -24,6 +24,7 @@ SAMPLES_PER_RUN = 5
 SAMPLE_MAX_TOKENS = 40
 MOST_CHECKS = 32
 CHECKPOINTS_KEPT = 2
+MAC_SAVES_EVERY_SECONDS = 150
 ENDING_SECONDS = 90
 MAX_METRICS = 300
 GPU_READ_SECONDS = 2.0
@@ -235,6 +236,8 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             self.memory = self.peak_gb = 0.0
             self.sampled: set[int] = set()
             self.waiting: dict | None = None
+            self.card_chance = None
+            self.saved_at = 0.0
 
         def pause(self) -> None:
             self.training += time.monotonic() - self.resumed_at
@@ -263,7 +266,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 "step": step,
                 "loss": self.loss,
                 "validation": self.validation,
-                "lowest": self.lowest,
+                "lowest": None if self.lowest == math.inf else self.lowest,
                 "without_progress": self.without_progress,
                 "kept_step": self.kept_step,
                 "kept_loss": self.kept_loss if self.kept_weights else None,
@@ -275,10 +278,13 @@ def train(spec: dict, out: Path, report: Report) -> dict:
 
             self.first, self.sampled = state["step"], set(state["sampled"])
             self.loss, self.validation = state["loss"], state["validation"]
-            self.lowest, self.without_progress = state["lowest"], state["without_progress"]
+            self.lowest = math.inf if state["lowest"] is None else state["lowest"]
+            self.without_progress = state["without_progress"]
             if state["kept_loss"] is not None:
                 self.kept_step, self.kept_loss = state["kept_step"], state["kept_loss"]
                 self.kept_weights = load_file(folder / checkpoints.KEPT_NAME)
+            if device == "mps" and (folder / checkpoints.CHANCE_NAME).exists():
+                self.card_chance = torch.load(folder / checkpoints.CHANCE_NAME, weights_only=True)
 
         def held(self) -> None:
             self.memory = self.gpu.give_back()
@@ -304,6 +310,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             if not self.first:
                 self.sample(0)
             report.send("phase", name="Training")
+            self.saved_at = time.monotonic()
             self.resume()
 
         def on_log(self, args, state, control, logs=None, **_):
@@ -357,6 +364,8 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             folder = Path(args.output_dir) / f"{checkpoints.PREFIX}{state.global_step}"
             if self.kept_weights:
                 save_file(self.kept_weights, folder / checkpoints.KEPT_NAME)
+            if device == "mps":
+                torch.save(torch.mps.get_rng_state(), folder / checkpoints.CHANCE_NAME)
             checkpoints.write(folder, self.state(state.global_step), spec=spec)
             report.saved()
             kept = folder / checkpoints.KEPT_NAME
@@ -366,6 +375,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 bytes=sum(file.stat().st_size for file in folder.iterdir()),
                 kept_bytes=kept.stat().st_size if kept.exists() else 0,
             )
+            self.saved_at = time.monotonic()
             self.resume()
 
         def on_prediction_step(self, args, state, control, **_):
@@ -379,8 +389,16 @@ def train(spec: dict, out: Path, report: Report) -> dict:
                 self.ended, control.should_training_stop = OUT_OF_TIME, True
             if late or state.global_step == total:
                 control.should_log = control.should_evaluate = True
+            waited = time.monotonic() - self.saved_at
+            if device == "mps" and saves and not control.should_evaluate and waited > MAC_SAVES_EVERY_SECONDS:
+                self.pause()
+                self.resume()
+                control.should_save = True
 
         def on_step_begin(self, args, state, control, **_):
+            if self.card_chance is not None:
+                torch.mps.set_rng_state(self.card_chance)
+                self.card_chance = None
             if state.global_step in sample_at and state.global_step > 0:
                 self.pause()
                 self.sample(state.global_step)

@@ -4,8 +4,8 @@ The scores on emoji and tool calls come from the studio's own runs, on 26 and 27
 [emoji](../projects/emoji/tests) and [tool-call](../projects/tool-call/tests), and no version was trained on them.
 For these two, the best prompt was chosen on the same test, which helps the prompt and never the version.
 
-Of the two known benchmarks, [SQL](#sql-no-format-wins-and-the-trained-model-is-faster) has a first result, and French
-requests have none yet.
+Of the two known benchmarks, training wins clearly on [French requests](#french-requests-training-wins-twice), and not on
+[SQL](#sql-no-format-wins-and-the-trained-model-is-faster).
 
 ## Emoji: on LFM3, the best prompt still wins
 
@@ -95,6 +95,52 @@ The test is 972 questions on 19 databases that no example uses. Both queries are
 - It cost $4.01 at Modal, for six trainings and one that was stopped. The script that ran them isn't in this repository.
 - This is one model on one task. Published Spider scores use 1,034 questions, so don't compare them with these.
 
+**What it cost elsewhere: arithmetic, not school science.** The same seven models answered 200 questions of each, without
+thinking. The ranges are for twelve gaps read together, a rule written before these scores.
+
+| Set-up | School science | Arithmetic | Arithmetic, against the untrained model | Range |
+| --- | --- | --- | --- | --- |
+| Untrained | 85.1% | 80.0% | | |
+| Answer alone, first training | 82.0% | 73.0% | -7.0 | -15.0 to 1.1 |
+| Answer alone, second training | 84.9% | 66.5% | -13.5 | -22.6 to -4.1 |
+| Plan, then answer, first training | 85.0% | 64.5% | -15.5 | -25.1 to -5.6 |
+| Plan, then answer, second training | 82.5% | 67.0% | -13.0 | -22.0 to -3.7 |
+| Answer, then plan | 85.0% | 38.5% (29 of 200 answers cut) | -41.5 | -52.1 to -30.1 |
+| Conversation of four questions | 84.1% | 38.5% | -41.5 | -52.2 to -29.9 |
+
+- **Five of the six trainings lost points in arithmetic.** For the sixth, no loss is shown under this rule, but its usual
+  95% range, -12.4 to -1.4, is below zero too.
+- In school science no loss is shown. A loss of up to 7 points could still go unseen.
+- The habit of the SQL format comes back. After "conversation", 119 of 200 answers hold under 40 characters, often one
+  calculation without its steps. After "answer, then plan", 79 of 200 write a list of tables, as in the plan of a query.
+- Counting every cut answer as right, the five losses remain. The untrained model had none cut, the other versions 2 to 7.
+- So use a version trained on SQL for SQL, and keep the untrained model for the rest.
+
+## French requests: training wins, twice
+
+A request in French goes in, one action and its values come out, among 60 actions. LFM3 1.7B learned from 3,591 requests of
+MASSIVE, with LoRA and the studio's own settings for this use case, about 25 minutes on the Mac each time. The rule was
+written before these scores. The test is 1,000 other requests, and an answer counts when the action and every value are
+right.
+
+| Set-up | Score | Likely between | Right action, in a valid call | Per answer |
+| --- | --- | --- | --- | --- |
+| Trained, first training | **60.5%** | 57% and 63% | 86% | 0.06 s |
+| Trained, second training | **58.2%** | 55% and 61% | 85% | 0.06 s |
+| Best prompt: examples, forced format, thinking | 22.7% | 20% and 25% | 57% | 0.89 s |
+| Plain prompt | 13.5% | 12% and 16% | 31% | 0.11 s |
+
+- **Against the best prompt, training wins 38 points (range 34 to 41), then 36 (range 32 to 39) with another seed.** It
+  also answers about 14 times faster. The best prompt was chosen on 200 other requests, never on this test.
+- Part of the gain is learning how the authors of MASSIVE label. With the names of the values forgiven, 35 and 33 points
+  remain. This was looked at after the scores.
+- No answer of the trained versions or of the best prompt was cut. 903 of the best prompt's 1,000 thoughts were stopped at
+  512 tokens. More room was tried before, on 86 other requests, and no gain was shown.
+- **What it cost elsewhere: school science.** On 200 questions, both versions lose 5 points (ranges 2 to 8), from 85%. In
+  arithmetic no loss is shown: 86% untrained, then 87% and 89%.
+- The prompt shows 8 examples and the training 3,591. A larger model, or a prompt that picks its examples for each request,
+  wasn't tried. Published scores use all 2,974 requests of the test, so don't compare them with these.
+
 ## A game with tools
 
 Qwen3 1.7B learned one crafting game by copying a perfect player: it wins 65 of 73 games, against 4 with the best prompt of
@@ -115,6 +161,40 @@ The studio then trained the same model itself, from 1,000 of those games. On 60 
 - On 200 general questions it went from 171 to 177, so no loss was seen there.
 
 [What it shows, and what it doesn't](details.md#a-game-with-tools).
+
+## Agents that talk together
+
+Three conversations of 100 messages on 27 and 28 December 2026, between the same four agents: three originals that talk and one
+version trained on tool calls. What is counted was written before each run, and each ran once.
+
+An invented fact is said as already true, and neither the subject nor the messages before give it. The table counts those that
+another agent then takes as true, such as a second, large oven when the subject says there is one small oven.
+
+| Invented facts taken up | Messages 1 to 50 | Messages 51 to 100 |
+|---|---|---|
+| A dinner for twelve | 0 | 5 |
+| A bike shed that leaks | 1 | 4 |
+| A library that may close | 4 | 3 |
+
+- **They invent, then believe each other.** In two conversations of three it comes mostly after 50 messages. The library shows
+  that it can start sooner.
+- **They circle or drift.** The dinner spends about 30 messages mostly on an oven's temperature. In the library, three of messages
+  36 to 87 name the library, its staff or its desk. The dinner and the shed end without a decision. This was seen, not
+  planned as a count.
+- **One of the studio's own instructions made them invent.** This was tried on single messages, from 19 saved moments. Asked
+  for "a place, a number, a price or an hour", agents stated something nobody had told them in 14 of 57 messages. Asked what
+  they would do or bring, in 0 of 57. The second wording is the one in use. Whole conversations show no gain from it: the library
+  ran with it and has the most invented facts.
+- **Another wording failed and was dropped.** Sending them back to an earlier idea made them circle more: 21 messages of 100
+  brought nothing new, against 10. On invented facts taken up, two readers disagreed: from 4 to 2 for one, from 2 to 3 for
+  the other.
+
+**What it doesn't show.** One reader counted the table, and also wrote the engine. Some facts are close calls: counted more
+strictly or more loosely, the second half of the library goes from 1 to 6. The 14, the 0, the 21 and the 10 are a second reader's,
+who could guess which wording was which in the first of these two tests. The saved moments come from a few conversations,
+mostly these three. The dinner and the shed ran with the older instruction and with a rule that called them back to the
+subject, since removed, so the library isn't a clean comparison with them. No trained version that talks in words was in
+these groups, so this says nothing about what fine-tuning changes in a conversation.
 
 ## Limits
 

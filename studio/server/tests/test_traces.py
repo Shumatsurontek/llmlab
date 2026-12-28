@@ -315,7 +315,7 @@ def test_a_use_case_made_from_traces_goes_to_its_scores_and_nothing_leaves(dropp
         "propose",
         lambda _, given, **k: (seen.append(given), told(given, **k))[1],
     )
-    with pytest.raises(Refused, match="come from your traces"):
+    with pytest.raises(Refused, match="come from your own files"):
         studio.create(project="shop-calls", examples=50)
     pipeline_id = studio.create(project="shop-calls", examples=0, gpu="mac", batch_size=8)
     assert studio.advance(pipeline_id) == "waiting"

@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 from statistics import fmean
 
-from studio import best_prompt, catalogue, chat, examples, measure, model_file, other_prompts, pilot
+from studio import best_prompt, catalogue, chat, examples, longer, measure, model_file, other_prompts, pilot
 from studio.asked import before
 from studio.benchmarks import offered, results
 from studio.config import Paths
@@ -265,10 +265,11 @@ def versions(
         test = next((test for test in project.tests if test.id == on), None)
         if test is None:
             raise StudioError(f"There is no test {on!r}")
-        chosen, answers, found = None, {}, {}
+        chosen, answers, found, limits = None, {}, {}, longer.limits_kept(connection, project)
         for entry in entries:
+            own = longer.as_asked(project, limits, entry["train_job"])
             key = measure.key(
-                project,
+                own,
                 model=entry["model"],
                 test=test,
                 name=measure.TRAINED,
@@ -277,7 +278,7 @@ def versions(
             )
             measured = measure.find(connection, key)
             if measured is not None:
-                row = _row(measured, len(test.rows), project)
+                row = _row(measured, len(test.rows), own)
                 answers[entry["train_job"]] = measured["answers"]
                 found[entry["train_job"]] = {
                     "score": row["metrics"][project.main_metric],
@@ -375,6 +376,7 @@ def _row(entry: dict, total: int, project: Project) -> dict:
         "low": low,
         "high": high,
         "seconds": entry["seconds"],
+        "timed": entry["timed"],
         "judge": entry["judge"],
         "measured_at": entry["created_at"],
         "wrong": sum(answer["share"] == 0 for answer in entry["answers"]),
@@ -530,7 +532,8 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
     trained = {entry["train_job"]: entry for entry in models(connection, paths, project)}
     flattered = _flattered(connection, project, list(trained.values()))
     used = list(dict.fromkeys(entry["model"] for entry in trained.values()))
-    hidden = undecided(connection)
+    hidden, limits = undecided(connection), longer.limits_kept(connection, project)
+    estimated = longer.partly_estimated(connection, project)
     lines = []
     for model in used:
         base = paths.base_gguf(model, catalogue.model(model).revision)
@@ -578,12 +581,16 @@ def benchmark(connection: sqlite3.Connection, paths: Paths, project: Project) ->
     lines.append({**reference, "model": "", "bytes": None, "train_job": ""})
     for line in lines:
         line["tests"], line["verdicts"], line["so_far"], line["changed"] = {}, {}, {}, {}
+        own = longer.as_asked(project, limits, line["train_job"])
         if line["kind"] == measure.TRAINED:
             chosen, changed = _comparison_of(connection, project, line)
         for test in project.tests:
-            entry = measure.find(connection, _line_key(project, line, test))
+            entry = measure.find(connection, _line_key(own, line, test))
             if entry is not None:
-                line["tests"][test.id] = _row(entry, len(test.rows), project)
+                line["tests"][test.id] = {
+                    **_row(entry, len(test.rows), own),
+                    "about": (line["label"], line["model"], test.id) in estimated,
+                }
                 if line["kind"] == measure.TRAINED:
                     others = {
                         name: measure.find(

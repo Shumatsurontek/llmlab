@@ -491,7 +491,9 @@ def test_other_rules_read_every_scored_answer_again_before_any_score_moves(judge
     assert all("compared exactly" not in line for line in told)
     shown = library.benchmark(studio.connection, judge.paths, judge.project)
     assert shown["lines"], "the benchmark reads the new scores"
-    assert judge.client.get(page).json() == json.loads(json.dumps(shown)), "and so does its page"
+    assert judge.client.get(page).json() == json.loads(json.dumps({**shown, "longer": None})), (
+        "and so does its page"
+    )
 
 
 def test_a_stop_keeps_the_rules_in_use(judge):

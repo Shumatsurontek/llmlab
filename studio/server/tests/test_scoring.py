@@ -6,7 +6,9 @@ import threading
 from pathlib import Path
 
 import pytest
+from conftest import PROJECTS
 from studio.benchmarks import offered
+from studio.measure import BOTH, TO_THE_END, WHOLE, same_clock
 from studio.trainer import score_job
 from studio.trainer.score_job import Lines, _answer, judge, judgement_key
 
@@ -58,10 +60,25 @@ def one_at_a_time(monkeypatch):
 def test_a_stop_loses_no_answer_and_none_is_asked_twice(tmp_path):
     first, second = Server(lasts=6), Server()
     with pytest.raises(ConnectionError):
-        _answer(first, TASK, {}, Lines(tmp_path / "part.jsonl"), Gate())
-    answered = _answer(second, TASK, {}, Lines(tmp_path / "part.jsonl"), Gate())
+        _answer(first, TASK, {}, Lines(tmp_path / "part.jsonl"), Gate(), timed=WHOLE)
+    answered = _answer(second, TASK, {}, Lines(tmp_path / "part.jsonl"), Gate(), timed=WHOLE)
     assert sorted(first.calls + second.calls) == [f"message {index}" for index in range(10)]
     assert [answer["answer"] for answer in answered["answers"]] == [f"MESSAGE {index}" for index in range(10)]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "said"),
+    [(TO_THE_END, TO_THE_END, TO_THE_END), (None, TO_THE_END, BOTH), (None, WHOLE, WHOLE)],
+)
+def test_a_measure_says_how_it_was_timed_even_when_it_was_resumed_the_other_way(
+    tmp_path, before, after, said
+):
+    line = {"index": 0, "run": 1, "seconds": 1.0, "reply": {"answer": "A", "finished": True}}
+    path = tmp_path / "part.jsonl"
+    path.write_text(json.dumps(line | ({"timed": before} if before else {})) + "\n", encoding="utf-8")
+    answered = _answer(Server(), TASK, {}, Lines(path), Gate(), timed=after)
+    assert answered["timed"] == said
+    assert same_clock(answered, answered) is (said != BOTH), "a mixed time can't be set beside any other"
 
 
 def test_a_line_cut_by_a_crash_is_asked_again(tmp_path):
@@ -163,6 +180,8 @@ def test_the_first_messages_go_to_every_prompt_so_that_the_time_is_soon_known(tm
     spec = {
         **{
             "parts": str(tmp_path / "parts"),
+            "projects": str(PROJECTS),
+            "project": "emoji",
             "server": "",
             "trained_gguf": "",
             "base_gguf": "",

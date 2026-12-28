@@ -42,7 +42,7 @@ export const Race = ({ racers }: { racers: Racer[] }) => (
       const range = `95% range, ${percent(low)} to ${percent(high)}`;
       return (
         <div key={name} data-own={own}>
-          <span>{name}</span><span className="quiet">{!own && `${percent(score)}, `}{each} each</span>
+          <span>{name}</span><span className="quiet">{!own && `${percent(score)}, `}{each}</span>
           <span className="lane" role="img" aria-label={range} data-tip={range} data-tip-always><i style={{ width: `${score * 100}%` }} /><u style={{ left: `${low * 100}%`, width: `${(high - low) * 100}%` }} /></span>
         </div>
       );

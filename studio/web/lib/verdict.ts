@@ -1,7 +1,7 @@
-import { exact, inPoints, lower, perAnswer, percent } from "./format";
+import { exact, inPoints, lower, perAnswer, percent, sameClock, TIMED_APART } from "./format";
 import type { Benchmark, BenchmarkLine, Lost, StepStatus, Verdict, Versus } from "./types";
 
-type Side = { score: number; seconds: number };
+type Side = { score: number; seconds: number; timed?: string; about?: boolean };
 /** `text` stays under the title. `detail` is for the reader who asks how it is scored. */
 export type Said = { title: string; text: string; detail: string };
 
@@ -63,9 +63,9 @@ export function verdictOf(name: string, verdict: Verdict, lost: Lost | null | un
   const title = versus.certain
     ? `${name} is ${points(versus.gain)} ${versus.gain < 0 ? "behind" : "ahead of"} ${prompt}`
     : `${name} and ${prompt} are too close to call`;
-  const [own, theirs] = [perAnswer(mine.seconds, questions), perAnswer(best.seconds, questions)];
+  const [own, theirs] = [perAnswer(mine, questions), perAnswer(best, questions)];
   const ahead = versus.certain && versus.gain > 0;
-  return { title: withLoss(title, name, lost, ahead), text: gap(versus), detail: [...(lost ? [lost.fell, "On its own test,"] : []), `${exact(mine.score)} against ${exact(best.score)}.`, ...(own === theirs ? [] : [`It answers in ${own} instead of ${theirs}.`])].join(" ") };
+  return { title: withLoss(title, name, lost, ahead), text: gap(versus), detail: [...(lost ? [lost.fell, "On its own test,"] : []), `${exact(mine.score)} against ${exact(best.score)}.`, ...(!sameClock(mine, best) ? [TIMED_APART] : own === theirs ? [] : [`It answers in ${own} instead of ${theirs}.`])].join(" ") };
 }
 
 /** The fair comparison at a similar speed: against the best prompt that does not think first. */

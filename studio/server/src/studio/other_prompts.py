@@ -24,6 +24,8 @@ from studio.trainer.local import RESTARTED
 from studio.trainer.mac import other_training
 
 STEP = "other-prompts"
+LONGER = "longer-answers"
+GIVE_WAY = (STEP, LONGER)
 FILE_SHARE = 0.53
 MACHINE = "mac"
 KIND = "score"
@@ -99,7 +101,10 @@ def left(connection: sqlite3.Connection, project: Project, model: str) -> list[s
 
 def held_gb(connection: sqlite3.Connection) -> float:
     """The memory that comes back when the job at work gives way."""
-    row = connection.execute("SELECT model FROM other_prompts WHERE status = 'running'").fetchone()
+    row = connection.execute(
+        """SELECT model FROM other_prompts WHERE status = 'running'
+           UNION ALL SELECT model FROM longer_answers WHERE status = 'running'"""
+    ).fetchone()
     return 0.0 if row is None else catalogue.model(row["model"]).download_gb * FILE_SHARE
 
 
@@ -134,7 +139,7 @@ def go_on(
         raise Refused(NO_VERSION)
     if not _next(connection, project, model)[1]:
         raise Refused(ALL_DONE)
-    if refusal := _cannot(paths, trainer, project, model) or _no_choice(connection, project, model):
+    if refusal := cannot(paths, trainer, project, model) or _no_choice(connection, project, model):
         raise Refused(refusal)
     connection.execute(
         """INSERT INTO other_prompts (project, model, status, created_at) VALUES (?, ?, 'waiting', ?)
@@ -172,7 +177,7 @@ def _no_choice(connection: sqlite3.Connection, project: Project, model: str) -> 
     return best_prompt.cannot(connection, project, rows, writer=writer)
 
 
-def _cannot(paths: Paths, trainer: Trainer, project: Project, model: str) -> str:
+def cannot(paths: Paths, trainer: Trainer, project: Project, model: str) -> str:
     if previewing():
         return "This is a copy of your data: nothing is scored here."
     if project.judge_refusal:
@@ -366,7 +371,7 @@ def work_one(
             stage, ways = _next(connection, project, model)
             if not ways:
                 return _rest(connection, project, model, "done")
-            if refusal := _cannot(paths, trainer, project, model) or (
+            if refusal := cannot(paths, trainer, project, model) or (
                 stage == measure.ASIDE and _no_choice(connection, project, model)
             ):
                 raise local_job.Ended(refusal)
@@ -430,6 +435,7 @@ def _keep(connection, trainer: Trainer, project: Project, model: str, way: str, 
             metrics=metrics,
             answers=answers,
             seconds=entry["seconds"],
+            timed=measure.way_timed(entry),
             rule=project.rule_version,
             at=now(),
         )
