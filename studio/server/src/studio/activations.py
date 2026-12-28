@@ -216,7 +216,6 @@ def _make_job(paths: Paths, project: Project, version: dict, messages: list[dict
             "method": version["settings"]["method"],
             "adapter": str(inside._adapter(paths, version["pipeline_id"], version["loop"])),
             "system": project.training_prompt,
-            "most_tokens": project.most_tokens,
             "messages": messages,
         },
     )

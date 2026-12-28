@@ -104,10 +104,10 @@ def inside(spec: dict, out: Path, report: Report) -> dict:
     folder = fetch(spec, report)
     report.send("phase", name="Loading both models")
     long_texts = spec["most_tokens"] > SHORT_TOKENS
-    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"], long_texts=long_texts)
+    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"])
     trained = trained.to("mps").eval()
     gc.collect()
-    config = methods.positions(folder, long_texts=long_texts)
+    config = methods.positions(folder)
     original = AutoModelForCausalLM.from_pretrained(folder, config=config, dtype=torch.bfloat16)
     original = original.to("mps").eval()
     tokenizer = AutoTokenizer.from_pretrained(folder)

@@ -12,7 +12,7 @@ from pathlib import Path
 from studio_gpu import methods
 from studio_gpu.inside import MAX_BLOCKS, _byte_names, kinds_of
 from studio_gpu.report import Report
-from studio_gpu.train import SHORT_TOKENS, conversation, fetch
+from studio_gpu.train import conversation, fetch
 
 MAX_MESSAGES = 5
 MAX_PROMPT_TOKENS = 1024
@@ -172,11 +172,10 @@ def activations(spec: dict, out: Path, report: Report) -> dict:
     tokenizer = AutoTokenizer.from_pretrained(folder)
     asked = [prompt_of(tokenizer, spec, message) for message in messages]
     report.send("phase", name="Loading both models")
-    long_texts = spec["most_tokens"] > SHORT_TOKENS
-    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"], long_texts=long_texts)
+    trained = methods.merged(spec["method"], original=folder, trained=spec["adapter"])
     trained = trained.to("mps").eval()
     gc.collect()
-    config = methods.positions(folder, long_texts=long_texts)
+    config = methods.positions(folder)
     original = AutoModelForCausalLM.from_pretrained(folder, config=config, dtype=torch.bfloat16)
     original = original.to("mps").eval()
     config, count = original.config, len(original.model.layers)

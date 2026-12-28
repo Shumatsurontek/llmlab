@@ -89,7 +89,7 @@ def export(spec: dict, out: Path, report: Report) -> dict:
     report.send("phase", name="Merging the weights")
     merged = methods.merged(spec["method"], original=folder, trained=spec["adapter"])
     draft = out / "merged"
-    merged.save_pretrained(draft)
+    methods.write_as_published(merged, draft, original=folder)
     AutoTokenizer.from_pretrained(folder).save_pretrained(draft)
     del merged
 

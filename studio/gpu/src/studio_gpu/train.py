@@ -167,7 +167,6 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     assert validation, "a training needs at least one validation example"
     most_tokens = spec["most_tokens"]
     assert most_tokens in (SHORT_TOKENS, LONG_TOKENS, WHOLE_TOKENS), f"{most_tokens} tokens"
-    long_texts = most_tokens > SHORT_TOKENS
     every_answer = read_alone((*rows, *validation), most_tokens)
 
     report.send("phase", name="Loading the tools")
@@ -189,7 +188,7 @@ def train(spec: dict, out: Path, report: Report) -> dict:
     report.send("phase", name="Loading the model")
     folder = fetch(spec, report)
     tokenizer = AutoTokenizer.from_pretrained(folder)
-    model = methods.load(method, folder, device=device, bf16=bf16, long_texts=long_texts)
+    model = methods.load(method, folder, device=device, bf16=bf16)
     report.send("log", line=f"{name}, {'16' if bf16 else '32'}-bit, PyTorch {torch.__version__}")
 
     batch, epochs = settings["batch_size"], settings["epochs"]
