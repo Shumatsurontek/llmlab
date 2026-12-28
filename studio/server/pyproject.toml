@@ -35,5 +35,5 @@ build-backend = "hatchling.build"
 packages = ["src/studio"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "../studies"]
 addopts = "-q --strict-markers"

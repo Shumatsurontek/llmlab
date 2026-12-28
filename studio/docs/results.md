@@ -141,6 +141,28 @@ right.
 - The prompt shows 8 examples and the training 3,591. A larger model, or a prompt that picks its examples for each request,
   wasn't tried. Published scores use all 2,974 requests of the test, so don't compare them with these.
 
+## Protecting other skills: less is lost, but not enough to offer it
+
+On 28 December 2026 we tried a remedy for these losses: 15% of the examples were general messages, answered by the original
+model itself. Each training is compared with the same one without them. The rules were written before the scores.
+
+| Model and task | Measured on | Original | Trained | Trained with general messages | Gain | 95% range |
+| --- | --- | --- | --- | --- | --- | --- |
+| LFM3 1.7B, French requests | School science, 2,157 questions | 83.5% | 79.3% | 80.5% | 1.2 | 0.6 to 1.9 |
+| Qwen3 1.7B, emoji | Arithmetic, 400 questions | 81.2% | 67.5% | 76.5% | 9.0 | 4.5 to 13.8 |
+| Qwen3 1.7B, emoji | Following instructions, 371 requests | 71.2% | 60.9% | 69.2% | 8.3 | 4.7 to 11.9 |
+
+- **On LFM3 it missed its bar, so the studio doesn't offer it.** It gives back 29% of the loss (range 15% to 41%), and the rule
+  asked for a third. School science stays 3.0 points below the original (range 2.5 to 3.6), instead of 4.3.
+- **It takes longer:** 46 minutes of training on the Mac instead of 27, after 16 minutes to have the original answer.
+- **On Qwen3 it met its rule,** in one training. The loss in arithmetic is smaller, not gone: 4.8 points (range 1.2 to 8.2).
+- On the task itself no loss is shown, but the tests leave room for one: French goes from 60.5% to 59.0% (range -3.6 to 0.6),
+  emoji from 72.3% to 71.0% (range -7.3 to 4.7).
+- An earlier try, LFM2.5 1.2B on French labels, met its rule only in part: it still lost 3.6 points in reading French (range
+  0.3 to 6.8).
+- The trainings with general messages also read longer texts and take more steps, so this measures the whole recipe. Each
+  was done once. The scripts aren't in this repository.
+
 ## A game with tools
 
 Qwen3 1.7B learned one crafting game by copying a perfect player: it wins 65 of 73 games, against 4 with the best prompt of
@@ -161,6 +183,72 @@ The studio then trained the same model itself, from 1,000 of those games. On 60 
 - On 200 general questions it went from 171 to 177, so no loss was seen there.
 
 [What it shows, and what it doesn't](details.md#a-game-with-tools).
+
+### Learning from its own mistakes
+
+Does a model gain more from its own games, corrected by code, than from more perfect games? On 28 December 2026, Qwen3 1.7B
+first learned 2,400 perfect games, then played 560 new ones and won 59% of them. Two versions went on from there:
+
+- **Corrections** learned from 350 of its games where it had made a mistake, won or lost. [Code](../studies/corrected-games)
+  puts the right calls after the mistake.
+- **More games** learned from 333 new perfect games instead.
+
+Both also learned the same 550 other perfect games, and as many tokens within 0.1%. All played the same 2,000 new games,
+which aren't the 60 above, so don't compare the two tables.
+
+| | Games won | Likely between | Calls per game | Training cost | Arithmetic | School science |
+| --- | --- | --- | --- | --- | --- | --- |
+| **First training, then corrections** | **95.4%** | 94.4% and 96.2% | 15.7 | $2.30 | 78.5% | 87.8% |
+| First training, then more games | 83.8% | 82.1% and 85.3% | 15.7 | $1.51 | 75.5% | 87.8% |
+| First training, with a guard | 83.6% | 81.9% and 85.2% | 20.5 | $1.06 | not tested | not tested |
+| First training | 76.8% | 74.9% and 78.6% | 15.7 | $1.06 | 77.5% | 88.1% |
+| Original | not tested | | | | 78.0% | 85.1% |
+
+- **Corrections win 11.6 points more than more games** (range 9.8 to 13.4, or 7.8 to 15.4 with an allowance for the luck of a
+  training). The rule was written before any score.
+- **They also beat a guard,** by 11.8 points (range 10.0 to 13.6). A guard is code that refuses a repeated call and asks the
+  model again, with no training. Two were added after we had seen games, one of them after a first look at 200 scored games.
+  The table shows the better one.
+- No loss is shown in arithmetic or school science. With 200 questions each, a loss under about 9 points in arithmetic could
+  go unseen.
+- **Equal tokens, not equal money:** corrections cost $0.79 more, because the model had to play first. The same money spent on
+  more games wasn't tested.
+- One task, and one training of each. Three playing settings were changed after 32 games had been seen, not for a score. In 38
+  of the 350 corrected games, the right calls start after the point where a real game would have ended.
+- Reinforcement learning was stopped after 5 timed steps, because too few would fit in its budget. It wasn't scored.
+
+## Reading a graph: training helps a lot, and misses the bar
+
+Can a small model turn a question into a path of relations, which [code](../studies/ontology-paths) then follows on a graph?
+On 28 December 2026, Qwen3 1.7B learned this from 2,400 made-up examples in 14 worlds. The test is 300 questions in 10 other
+worlds, and 90 of them have no answer in the graph. A question is won when the answers are exactly right.
+
+| Set-up | Won | Likely between | With an answer in the graph | Without one | Per question | Weights |
+| --- | --- | --- | --- | --- | --- | --- |
+| Qwen3.8 27B, best of three prompts | 209 of 300, 70% | 64% and 75% | 138 of 210 | 71 of 90 | 1.71 s | 17.9 GB |
+| **Qwen3 1.7B, trained** | **198 of 300, 66%** | 60% and 71% | 125 of 210 | 73 of 90 | 0.10 s | 1.8 GB |
+| Qwen3 4B, best of three prompts | 88 of 300, 29% | 24% and 35% | 30 of 210 | 58 of 90 | 0.30 s | 4.3 GB |
+| Qwen3 1.7B, best of three prompts | 78 of 300, 26% | 21% and 31% | 2 of 210 | 76 of 90 | 0.11 s | 1.8 GB |
+
+- **It missed its bar.** It needed 255 of 300 and won 198. The 27B is under that bar too, so no model tested here reads a
+  graph reliably from free sentences.
+- **An easier set had raised hopes.** On 60 questions in other worlds, written by Claude Opus 5.6 like many of the training
+  sentences, the trained model and the 27B won 53 each. On new worlds and sentences by another maker's model, both fell. So
+  test on something that the writer of the training examples didn't write.
+- **Training still taught it a lot:** 40 points more than its own best prompt (range 33 to 46). Always answering "missing" would
+  win 90 of the 300, more than either untrained small model.
+- Against the 27B, the gap is -3.7 points (range -10.2 to 3.0): the test doesn't tell which one is better.
+- **Don't use it where an answer must be right without a check.** Of the 167 answers it gives, 42 are wrong. In 53 of its 102
+  losses, it says that a link is missing when it exists.
+- **What it cost elsewhere:** 12.5 points in arithmetic (range 5.8 to 18.9), on 200 questions. No loss is shown in school
+  science.
+- If a large model already runs the flow, it can write the path itself, and only the code that walks the graph is needed.
+  Claude Opus 5.6 won 60 of 60 on the easier set, but this is a best case: one chat, on sentences that Claude had written.
+- `gpt-6-luna` wrote the worlds and the 300 sentences of the test. The training sentences come from Claude Opus 5.6 (698),
+  Qwen3.8 27B (429), which is also in the table, and code, for the rest.
+- The bar was set before the test. The rule was amended three times, each time before any model answered it.
+- One training, for $0.77 at Modal. The sentences come from models, not people, with 12 relations in each world, 4 links and two
+  named things at most. The untrained file weighs 2.2 GB here, only because it stores its word table twice.
 
 ## Agents that talk together
 
@@ -196,10 +284,38 @@ mostly these three. The dinner and the shed ran with the older instruction and w
 subject, since removed, so the library isn't a clean comparison with them. No trained version that talks in words was in
 these groups, so this says nothing about what fine-tuning changes in a conversation.
 
+## Agents that act: no group beats one model alone
+
+Does a job go better when one model plans, and a version trained on [French requests](#french-requests-training-wins-twice)
+makes the calls? On 28 December 2026, LFM3 1.7B got 120 made-up requests in French, for a made-up house with 12 actions: 40
+each of one, two and three steps. A request counts when the house ends exactly as asked and the answer holds the fact asked
+for. The requests, the prompts to try and the rule were frozen before the first run.
+
+| Set-up | Done | Against one model alone | 95% range | Time per request |
+| --- | --- | --- | --- | --- |
+| **One model alone, untrained** | **61.7%** | | | 14.0 s |
+| Group, calls by the first training | 55.8% | -5.8 | -17.5 to 5.8 | 21.1 s |
+| Group, calls by the second training | 45.8% | -15.8 | -27.5 to -4.2 | 22.1 s |
+| Group, all untrained | 50.8% | | | 36.5 s |
+
+- **By the rule, the group is useless here:** it had to win by 12 points, and both ranges end below that. For the first
+  training, this doesn't show that the group is worse.
+- **The planner costs points.** On the 40 requests of one step, the first training does 34 without a planner and 25 with one.
+- **The trained version stumbles on alarms.** Given the right steps, it does 56 of the 60 requests without an alarm, against 47
+  for the original, but 26 of the 60 with one, against 40. The likely cause is our wording of those steps, which its examples
+  never use.
+- **The last message can't be trusted.** Nearly every failed request is still announced as done.
+- One person wrote the requests, the house, the prompts and the count. A fault in the house may have cost the groups one or two
+  requests, which doesn't change the verdict. The planner is untrained, so a better one could do more. The requests and the
+  script aren't in this repository.
+
 ## Limits
 
 - The results on emoji and tool calls come from short tests, in English and French. A gap under about 14 points can go
   unseen on the harder emoji test.
 - A model judges the meaning, from the emoji alone. It gives 98% to the reference answers, so it is good but not perfect.
 - Each trained row is one training. Another seed can move a score by a few points.
+- LFM3 1.7B versions for emoji, French requests and tool calls were trained with slightly wrong word positions, since
+  corrected. On French requests, one training with the right ones shows no sure difference: 60.7% against 60.5% (gap between
+  -1.0 and 1.4 points). Emoji and tool calls were not measured again.
 - The tests are public, so a model trained on this repository may already know them.

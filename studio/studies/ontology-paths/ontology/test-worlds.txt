@@ -1,0 +1,182 @@
+# The 10 worlds of the test. All made up, and seen by no training.
+# A GPT model (gpt-6-luna) wrote these worlds and the 300 sentences of test-questions.json.
+# A Claude model reviewed the worlds. Other Claude models read the sentences without knowing what was meant.
+== bakery
+Ingredient: Mill goods(Flour, Semolina), Yeast
+Worker: Mill operator(Grinder, Sifter), Driver
+Oven: Fixed floor oven(Deck, Hearth), Conveyor
+Shift: Day shift(Morning, Afternoon), Night
+ground_by | Ingredient | Worker | the {K} that mill {x} | the {K} reduced to meal with help from {x}
+sourced_by | Ingredient | Worker | the {K} that furnish {x} | the {K} made available through the supply of {x}
+graded_by | Ingredient | Worker | the {K} that assess the quality of {x} | the {K} whose quality earns an assessment from {x}
+dried_in | Ingredient | Oven | the {K} that pull moisture out of {x} | the {K} that lose moisture inside {x}
+smoked_in | Ingredient | Oven | the {K} that give a fire-cured flavor to {x} | the {K} that took on a fire-cured flavor while inside {x}
+stuck_to | Ingredient | Oven | the {K} whose base catches {x} | the {K} clinging against {x}
+assigned_to | Worker | Shift | the {K} with a place in the rota for {x} | the {K} placed in a rota slot named {x}
+briefed_in | Worker | Shift | the {K} with a safety talk meant for {x} | the {K} who hear safety guidance during {x}
+assessed_in | Worker | Shift | the {K} where a manager weighs the performance of {x} | the {K} whose performance a manager reviews during {x}
+serviced_on | Oven | Shift | the {K} when a mechanic tends {x} | the {K} that receive repair work during {x}
+stoked_on | Oven | Shift | the {K} that include fuel being added to {x} | the {K} given fresh fuel during {x}
+observed_on | Oven | Shift | the {K} where a watch is kept over {x} | the {K} watched over during {x}
+
+== laundromat
+Washable: Clothing(Shirt, Skirt), Towel
+Person: Customer(Regular, Firsttimer), Attendant
+Machine: Washer(Automatic, Manual), Dryer
+Accident: Machine fault(Jam, Short), Slip
+claimed_by | Washable | Person | the {K} named as owners on the ticket of {x} | the {K} whose ticket gives as owner {x}
+stained_by | Washable | Person | the {K} that leave discoloration on {x} | the {K} marked through the actions of {x}
+mended_by | Washable | Person | the {K} that sew a tear in {x} | the {K} whose tear was sewn closed with help from {x}
+warmed_in | Washable | Machine | the {K} that raise the temperature of {x} | the {K} whose temperature rises inside {x}
+rinsed_in | Washable | Machine | the {K} that flush soap from {x} | the {K} with soap flushed out inside {x}
+spun_in | Washable | Machine | the {K} that whirl {x} | the {K} whirled inside {x}
+injured_in | Person | Accident | the {K} that cause harm to {x} | the {K} hurt during {x}
+saved_from | Person | Accident | the {K} involving the safe removal of {x} | the {K} pulled clear after {x}
+witnessed | Person | Accident | the {K} that happened in front of {x} | the {K} who were looking on during {x}
+jammed_in | Machine | Accident | the {K} that halt the operation of {x} | the {K} unable to move during {x}
+sparked_in | Machine | Accident | the {K} marked by a flash from {x} | the {K} that emit a flash during {x}
+dented_in | Machine | Accident | the {K} that bend part of {x} | the {K} left with a bend after {x}
+
+== pollination
+Product: Flower yield(Nectar, Pollen), Wax
+Bee: Worker bee(Forager, Nurse), Drone
+HivePart: Comb section(Cell, Frame), Lid
+Season: Warm season(Spring, Summer), Winter
+sampled_by | Product | Bee | the {K} that take a small taste of {x} | the {K} whose flavor a bee tastes during a visit from {x}
+carried_by | Product | Bee | the {K} that transport {x} | the {K} transported through the activity of {x}
+protected_by | Product | Bee | the {K} that shield {x} | the {K} kept safe through the vigilance of {x}
+ripened_in | Product | HivePart | the {K} that cradle the maturation of {x} | the {K} that mature inside {x}
+pooled_in | Product | HivePart | the {K} that receive one mass made from {x} | the {K} gathered into one mass inside {x}
+coats | Product | HivePart | the {K} covered by a wax film formed from {x} | the {K} that form a protective wax film across {x}
+foraged_in | Bee | Season | the {K} that include nectar collecting for {x} | the {K} that collect nectar during {x}
+swarmed_in | Bee | Season | the {K} that include a colony departure involving {x} | the {K} that leave the colony as part of a cluster during {x}
+rested_in | Bee | Season | the {K} that include a quiet interval for {x} | the {K} that take a quiet interval during {x}
+hardened_in | HivePart | Season | the {K} where a caretaker reinforces {x} | the {K} reinforced during {x}
+shaded_in | HivePart | Season | the {K} where direct sun is blocked around {x} | the {K} screened from direct sun during {x}
+mended_in | HivePart | Season | the {K} that include repair work for {x} | the {K} that receive a fix during {x}
+
+== courthouse
+Case: Original case(Civil, Criminal), Appeal
+Official: Support officer(Clerk, Bailiff), Judge
+Room: Courtroom(Large, Small), Lobby
+Calendar: Short period(Day, Week), Term
+entered_by | Case | Official | the {K} that register {x} | the {K} kept in the register of {x}
+summarized_by | Case | Official | the {K} that condense {x} | the {K} reduced to a short account through work from {x}
+annotated_by | Case | Official | the {K} that add a remark to {x} | the {K} bearing a remark from {x}
+heard_in | Case | Room | the {K} where a witness gives sworn evidence about {x} | the {K} with sworn evidence received at {x}
+argued_in | Case | Room | the {K} where the two sides dispute {x} | the {K} disputed before two sides at {x}
+recited_in | Case | Room | the {K} where a reader gives voice to {x} | the {K} voiced aloud at {x}
+scheduled_on | Official | Calendar | the {K} that set a work period for {x} | the {K} with a work period set during {x}
+qualified_on | Official | Calendar | the {K} with a passed skill test for {x} | the {K} who passed a skill test during {x}
+returned_on | Official | Calendar | the {K} that include a first day back at work for {x} | the {K} back at the desk during {x}
+reserved_on | Room | Calendar | the {K} with a time slot set aside for {x} | the {K} held aside through an entry inside {x}
+flooded_on | Room | Calendar | the {K} with a water surge covering {x} | the {K} submerged during {x}
+maintained_on | Room | Calendar | the {K} with repair work carried out for {x} | the {K} receiving repairs during {x}
+
+== salon
+Hairdo: Short cut(Crop, Bob), Updo
+Stylist: Salon employee(Barber, Braider), Contractor
+Product: Solid product(Wax, Powder), Oil
+Client: First visit(Caller, Walkin), Returning
+bleached_by | Hairdo | Stylist | the {K} that remove pigment from {x} | the {K} lightened through the work of {x}
+braided_by | Hairdo | Stylist | the {K} that weave strands into {x} | the {K} woven through work from {x}
+trimmed_by | Hairdo | Stylist | the {K} that snip the ends of {x} | the {K} whose ends are snipped through work from {x}
+fixed_with | Hairdo | Product | the {K} whose firm grip keeps {x} | the {K} held in place through {x}
+glossed_with | Hairdo | Product | the {K} that add sheen to {x} | the {K} whose sheen comes from {x}
+scented_with | Hairdo | Product | the {K} that leave a pleasant smell on {x} | the {K} carrying a fragrance from {x}
+inquires_of | Stylist | Client | the {K} whose preferences are sought through questions from {x} | the {K} that pose preference questions toward {x}
+massages | Stylist | Client | the {K} that receive a shoulder rub through the efforts of {x} | the {K} that knead the shoulders of {x}
+applauded_by | Stylist | Client | the {K} that voice approval of {x} | the {K} receiving acclaim from {x}
+suggested_to | Product | Client | the {K} that receive a recommendation involving {x} | the {K} recommended for {x}
+mixed_for | Product | Client | the {K} whose personal recipe shaped {x} | the {K} made from the personal recipe of {x}
+requested_by | Product | Client | the {K} that ask for {x} | the {K} sought at the behest of {x}
+
+== foundry
+Metal: Pure metal(Iron, Copper), Alloy
+Worker: Casting crew(Caster, Moulder), Rigger
+Furnace: Closed furnace(Oven, Kiln), Forge
+Shift: Day shift(Morning, Afternoon), Night
+poured_by | Metal | Worker | the {K} that cast {x} | the {K} cast through work from {x}
+blended_by | Metal | Worker | the {K} that combine the parts of {x} | the {K} whose components are combined through work from {x}
+measured_by | Metal | Worker | the {K} that gauge the mass of {x} | the {K} whose mass was determined through the effort of {x}
+stress_relief | Metal | Furnace | the {K} that provide a slow heat cycle easing internal strain of {x} | the {K} whose internal strain eases during a slow heat cycle inside {x}
+melted_in | Metal | Furnace | the {K} that produce a liquid sample from {x} | the {K} turned to liquid inside {x}
+examined_in | Metal | Furnace | the {K} that check the heat tolerance of {x} | the {K} checked under heat within {x}
+rostered_for | Worker | Shift | the {K} that assign a work place to {x} | the {K} with a work post during {x}
+oriented_during | Worker | Shift | the {K} that include a safety briefing meant for {x} | the {K} given safety guidance over {x}
+evaluated_during | Worker | Shift | the {K} with a performance review for {x} | the {K} whose performance is reviewed over {x}
+powered_during | Furnace | Shift | the {K} when electricity reaches {x} | the {K} supplied with current throughout {x}
+paused_during | Furnace | Shift | the {K} with an interval of silence for {x} | the {K} that stand idle over {x}
+reheated_during | Furnace | Shift | the {K} where heat returns to {x} | the {K} brought back to heat over {x}
+
+== hotel
+Guest: Overnight guest(Leisure, Business), Dayguest
+Concierge: Desk staff(Clerk, Porter), Guide
+Room: Guest room(Single, Double), Lobby
+Key: Plastic key(Card, Wristband), Metal
+reserves | Guest | Room | the {K} held for the stay of {x} | the {K} who book a stay in {x}
+enters | Guest | Room | the {K} with a threshold crossed through the arrival of {x} | the {K} that cross the threshold of {x}
+suited_to | Guest | Room | the {K} that complement the needs of {x} | the {K} whose needs are met by {x}
+woken_by | Guest | Concierge | the {K} that rouse {x} | the {K} whose sleep ended through the action of {x}
+welcomed_by | Guest | Concierge | the {K} that offer a warm greeting for {x} | the {K} that receive a warm greeting through the action of {x}
+alerted_by | Guest | Concierge | the {K} that bring a hazard to the attention of {x} | the {K} made aware of a hazard through the action of {x}
+issues | Concierge | Key | the {K} that come from the hand of {x} | the {K} that hand over {x}
+carries | Concierge | Key | the {K} that travel with {x} | the {K} that take {x}
+codes | Concierge | Key | the {K} with a secret sequence set through the work of {x} | the {K} that assign a secret sequence to {x}
+snags | Room | Key | the {K} caught at the doorway of {x} | the {K} whose door catches {x}
+location_of | Room | Key | the {K} left inside the bedside cabinet belonging to {x} | the {K} whose cabinet holds {x}
+reached_with | Room | Key | the {K} that permit entry into {x} | the {K} accessible through presentation of {x}
+
+== bank
+Account: Deposit account(Checking, Savings), Creditline
+Client: Personal client(Individual, Household), Business
+Document: Transaction form(Receipt, Invoice), Ledger
+Professional: Bank employee(Manager, Teller), Contractor
+guaranteed_by | Account | Client | the {K} that promise repayment for {x} | the {K} backed through a repayment promise from {x}
+authorized_for | Account | Client | the {K} permitted to sign transactions involving {x} | the {K} with signing privileges assigned in the name of {x}
+flagged_by | Account | Client | the {K} that call attention to a problem with {x} | the {K} marked for a fraud check after a concern from {x}
+itemized_on | Account | Document | the {K} that list separate charges for {x} | the {K} whose individual charges appear as separate entries in {x}
+balanced_on | Account | Document | the {K} whose final sum matches the activity of {x} | the {K} whose closing figures agree with the total shown in {x}
+misstated_on | Account | Document | the {K} that print the wrong annual rate for {x} | the {K} whose annual rate appears incorrectly in {x}
+coached_by | Client | Professional | the {K} who teach budgeting to {x} | the {K} that learn budgeting through instruction from {x}
+owes | Client | Professional | the {K} that extended an unpaid loan to {x} | the {K} with a loan balance payable to {x}
+represented_by | Client | Professional | the {K} that speak on behalf of {x} | the {K} whose financial interests are voiced through {x}
+reviewed_by | Document | Professional | the {K} that inspect the arithmetic within {x} | the {K} inspected for arithmetic errors through the effort of {x}
+explained_by | Document | Professional | the {K} that clarify {x} | the {K} clarified in plain speech through the effort of {x}
+archived_by | Document | Professional | the {K} that preserve {x} | the {K} stored in a vault through the work of {x}
+
+== chess
+Piece: Minor piece(Knight, Bishop), Queen
+Person: Chess player(White, Black), Arbiter
+Square: End rank(First, Eighth), Middle
+Move: Noncapture(Advance, Castling), Capture
+captured_by | Piece | Person | the {K} that take down {x} | the {K} removed from play through the action of {x}
+carved_by | Piece | Person | the {K} that shape the material of {x} | the {K} cut into shape through the craft of {x}
+gauged_by | Piece | Person | the {K} that check the height of {x} | the {K} whose height was checked through the effort of {x}
+stands_on | Piece | Square | the {K} occupied by {x} | the {K} that occupy {x}
+attacks | Piece | Square | the {K} within a legal striking path of {x} | the {K} with a clear legal route ending at {x}
+varies_from | Piece | Square | the {K} with a shade unlike {x} | the {K} with a hue unlike {x}
+makes | Person | Move | the {K} enacted through the action of {x} | the {K} that enact {x}
+annotates | Person | Move | the {K} carrying a margin remark entered through the hand of {x} | the {K} that write a margin remark beside {x}
+endorses | Person | Move | the {K} that earn a vote of confidence from {x} | the {K} that publicly back {x}
+origin_square | Square | Move | the {K} whose opening position is {x} | the {K} that mark the initial position of {x}
+destination_of | Square | Move | the {K} whose final position is {x} | the {K} selected as the arrival point for {x}
+crossed_by | Square | Move | the {K} that travel through {x} | the {K} strictly between the endpoints of {x}
+
+== sleep
+Dream: Night dream(Flight, Chase), Daydream
+Sleeper: Human sleeper(Child, Adult), Dog
+Bed: Frame bed(Cot, Bunk), Hammock
+Journal: Bound journal(Diary, Logbook), Looseleaf
+narrated_by | Dream | Sleeper | the {K} that recount {x} | the {K} recounted aloud through the voice of {x}
+frightens | Dream | Sleeper | the {K} who wake afraid after {x} | the {K} that cause fear within {x}
+recurs_to | Dream | Sleeper | the {K} who meet the returning {x} | the {K} that return during the sleep of {x}
+triggered_by | Dream | Bed | the {K} that set off {x} | the {K} that arise after pressure from the mattress of {x}
+remembered_on | Dream | Bed | the {K} where a sleeper recalls {x} | the {K} that return to mind during a waking spell in {x}
+cut_short_on | Dream | Bed | the {K} where a sudden noise interrupts {x} | the {K} interrupted through an abrupt waking spell in {x}
+dictated_in | Sleeper | Journal | the {K} that hold a spoken account from {x} | the {K} whose spoken account sits within {x}
+scribbled_in | Sleeper | Journal | the {K} bearing hurried marks from the hand of {x} | the {K} whose hand leaves hurried marks across {x}
+categorized_in | Sleeper | Journal | the {K} that place a heading beside an entry for {x} | the {K} placed under a heading within {x}
+illustrated_in | Bed | Journal | the {K} that carry a sketch of {x} | the {K} appearing as a sketch within {x}
+dimensioned_in | Bed | Journal | the {K} that preserve a length-and-width entry for {x} | the {K} whose measurements appear across {x}
+named_in | Bed | Journal | the {K} that attach a label to {x} | the {K} bearing a label across {x}

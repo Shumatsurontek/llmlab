@@ -96,4 +96,5 @@ its page at Hugging Face before you take rows. The studio repeats it on the **Da
 - [Results](docs/results.md): every score, with its likely range and what it doesn't prove.
 - [Details](docs/details.md): the pages, the command line, the methods, the judge, the money, private details, and how
   to add a use case.
+- [Studies](studies): the code behind two of the results, corrected games and paths in an ontology. The studio doesn't use it.
 - `make check` runs all the tests, the types and the build. It also needs `gitleaks`: `brew install gitleaks`.
