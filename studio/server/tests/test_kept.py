@@ -102,7 +102,7 @@ def test_an_original_model_that_arrives_is_seen(client, studio, scored, made):
 
 
 def test_other_rules_give_another_benchmark(studio, scored, made):
-    kept = Kept(studio.paths)
+    kept = Kept(studio.paths, studio.trainer)
     assert b"Another rule" not in kept.benchmark(studio.connection, studio.project)
     assert b"Another rule" in kept.benchmark(
         studio.connection, replace(studio.project, score_rule="Another rule")
@@ -111,7 +111,7 @@ def test_other_rules_give_another_benchmark(studio, scored, made):
 
 
 def test_no_more_than_a_few_use_cases_are_kept_and_the_oldest_read_goes_first(studio, made):
-    kept = Kept(studio.paths)
+    kept = Kept(studio.paths, studio.trainer)
     names = [f"case-{number}" for number in range(MOST_KEPT)]
     for name in [*names, names[0], "one-more"]:
         kept.benchmark(studio.connection, replace(studio.project, id=name))
@@ -120,7 +120,7 @@ def test_no_more_than_a_few_use_cases_are_kept_and_the_oldest_read_goes_first(st
 
 
 def test_pages_that_ask_together_share_the_work_even_while_a_run_writes(studio, scored, monkeypatch):
-    kept, real, times = Kept(studio.paths), library.benchmark, []
+    kept, real, times = Kept(studio.paths, studio.trainer), library.benchmark, []
     asked = threading.Barrier(TOGETHER)
 
     def slow_and_the_run_writes(connection, *given):

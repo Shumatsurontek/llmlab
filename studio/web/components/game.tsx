@@ -67,7 +67,7 @@ function Home({ result }: Own) {
   const { scores, each_seconds: each, version } = result;
   const racers = (["trained", "original"] as const).flatMap((side) => {
     const score = scores[side];
-    return score ? [{ name: side === "trained" ? "Trained" : `${BEST}, same model`, own: side === "trained", score: score.won / score.of, low: score.low, high: score.high, each: `${each[side]!.toFixed(1)} s` }] : [];
+    return score ? [{ name: side === "trained" ? "Trained" : `${BEST}, same model`, own: side === "trained", score: score.won / score.of, low: score.low, high: score.high, each: `${each[side]!.toFixed(1)} s each` }] : [];
   });
   return (
     <>

@@ -11,6 +11,7 @@ from studio import catalogue, llama, measure
 from studio.errors import Refused, StudioError
 from studio.limits import CHAT_MODEL_IDLE_SECONDS, CHAT_MODEL_LIFE_SECONDS, CHAT_MODELS_LOADED, MAX_CHAT_CHARS
 from studio.pipeline.context import Context
+from studio.projects import Project
 from studio.trainer.fake_gpu import SKILLS, attempt
 
 IDLE_CHECK_SECONDS = 15
@@ -61,11 +62,16 @@ class ModelPool:
 POOL = ModelPool()
 
 
+def message_chars(project: Project) -> int:
+    """The longest message to try: at least as long as the longest one of the use case."""
+    return max(MAX_CHAT_CHARS, project.question_chars)
+
+
 def ask(context: Context, *, variant: str, question: str) -> dict:
     if variant not in measure.VARIANTS:
         raise StudioError(f"{variant!r} is not a set-up of the model")
-    if not question.strip() or len(question) > MAX_CHAT_CHARS:
-        raise Refused(f"A message has 1 to {MAX_CHAT_CHARS} characters")
+    if not question.strip() or len(question) > (most := message_chars(context.project)):
+        raise Refused(f"A message has 1 to {most:,} characters")
     if variant != measure.TRAINED and variant not in measure.baselines(
         context.project, context.config["model"]
     ):

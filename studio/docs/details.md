@@ -58,9 +58,12 @@ receives the tests, so it can't choose on them.
 | Checks during training | How many times it is tested. More checks find the best step more closely, and take time | 8 |
 | Time limit | Ends by itself in time to save its best step. On Modal it also lowers the most you can pay | The studio's own |
 
-- **A stop loses little.** The training is saved at each check. **Resume** goes on from there, on this Mac or on another
-  machine. The curve is close to the one without the stop, not the same to the last digit. It starts from zero if the examples, the model or a setting that changes the learning are not
-  the same.
+- **A stop loses little.** The training is saved at each check, and on this Mac also every 2 and a half minutes,
+  because the battery or a conversation can stop it at any time: about 3 minutes of work are lost. **Resume** goes on
+  from the last save, on this Mac or on another machine. In short tests on this Mac, a run that was killed and resumed
+  ended with the same weights as one that never stopped, bit for bit, with LoRA, DoRA and QLoRA. At Modal, or on another
+  machine, expect a close curve, not the same to the last digit. It starts from zero if the examples, the model or a
+  setting that changes the learning are not the same. Only the last two saves are kept.
 - A full fine-tuning isn't saved on the way: each save would take several times the size of the model. After a stop, it
   starts from zero, and the page says so before you stop.
 - **Make a version** on a stopped training uses its best saved step as it is, and goes on to the model file and the scores.
@@ -387,7 +390,7 @@ its answer passes a schema, then the page shows what the steps would do to the r
 only if the examples are still the ones that were shown.
 
 - Claude receives the sentence, the goal, the number of examples of each type and 8 examples of 300 characters at most. For a
-  use case made from your traces, it receives the sentence and the number of examples, nothing else.
+  use case made from your own files, it receives the sentence and the number of examples, nothing else.
 - A changed example loses its approval and passes the checks again. Undo puts back what the change touched, except the
   examples that you edited since.
 
@@ -544,8 +547,8 @@ who comes last changes for that conversation, never the ones already there.
 - **The pace.** A message is written in about a second and checked, then its words are shown at reading speed.
 - **Tool calls** are shown and never run.
 - **Limits.** 4 agents, 50 messages or 30 minutes at a time, and up to 2,000 messages in all.
-  After about 50 messages, small models often go in circles and believe facts they invented. So they stop there, and
-  you can let them go on. Their models stay open together, so a group
+  Small models go in circles, and they believe facts they invented: [mostly after 50 messages in two conversations of
+  three](results.md#agents-that-talk-together). So they stop there, and you can let them go on. Their models stay open together, so a group
   that needs more memory than this Mac has free is refused before it starts, with both figures. 4 GB are always left to
   your other apps. A conversation gives way to a training, and one runs at a time.
 - **Closing.** The conversation is a process of its own and goes on without the page and without the studio. It closes its

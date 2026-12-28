@@ -9,7 +9,7 @@ import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs } from "@/components/steps/events";
 import { get, messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
-import { count, duration, minutes, percent, plural, signed } from "@/lib/format";
+import { count, duration, minutes, percent, plural, sideBySide, signed } from "@/lib/format";
 import type { Benchmark, CheckAnswers, CheckRow, CheckTable, Metrics, Variant } from "@/lib/types";
 import { asideHref } from "@/lib/setups";
 import { useLoaded } from "@/lib/use-loaded";
@@ -30,14 +30,15 @@ function Side({ side, own }: { side: CheckRow["before"]; own: boolean }) {
 const Named = ({ name, tone, strong, children }: { name: string; tone?: "quiet"; strong?: boolean; children: React.ReactNode }) => <td className={["end num", tone, strong && "strong"].filter(Boolean).join(" ")} data-name={name}>{children}</td>;
 
 function Line({ row, version, onRead }: { row: CheckRow; version: number; onRead: (id: string) => void }) {
+  const shown = sideBySide(row.before.score, row.after.score, row.gap.gain);
   const readable = row.general && !(row.once && row.id === GENERAL);
   return (
     <Row>
       <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.asked}{row.decides && ", decides"}{row.detail && ", a detail"}{row.studied > 0 && `, ${count(row.studied)} left out`}{row.once && ", each asked once"}</small></PickCell>
-      <td><div className="pair" role="img" aria-label={`${row.against} ${percent(row.before.score)}, version ${version} ${percent(row.after.score)}`} data-guess={row.guessing > 0 || undefined}><Side side={row.before} own={false} /><Side side={row.after} own /></div></td>
-      <Named name="Compared with" tone="quiet">{percent(row.before.score)}<small>{row.against}</small></Named>
-      <Named name={`Version ${version}`} strong>{percent(row.after.score)}</Named>
-      <Named name="Change">{signed(row.gap.gain)}<small>{signed(row.gap.low)} to {signed(row.gap.high)}</small></Named>
+      <td><div className="pair" role="img" aria-label={`${row.against} ${shown.before}, version ${version} ${shown.after}`} data-guess={row.guessing > 0 || undefined}><Side side={row.before} own={false} /><Side side={row.after} own /></div></td>
+      <Named name="Compared with" tone="quiet">{shown.before}<small>{row.against}</small></Named>
+      <Named name={`Version ${version}`} strong>{shown.after}</Named>
+      <Named name="Change">{shown.gap}<small>{signed(row.gap.low)} to {signed(row.gap.high)}</small></Named>
       <td className="means" data-tone={row.meaning.tone}>{row.meaning.word}{row.meaning.more && <small>{row.meaning.more}</small>}</td>
     </Row>
   );

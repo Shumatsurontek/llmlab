@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from studio.db import transaction
 from studio.errors import StudioError
+from studio.forms import sql
 from studio.pilot import PILOTS
+from studio.pipeline import proposing
 
-from studio import library, measure
+from studio import engine, library, measure, tools
 from studio.projects import list_projects, load_project
 
 
@@ -54,6 +57,101 @@ def test_claude_reads_no_test_question_and_no_expected_answer(studio, monkeypatc
         for row in test.rows:
             assert json.dumps(row["prompt"], ensure_ascii=False)[1:-1] not in text
     assert "score_by_category" not in text
+
+
+def test_beside_each_score_claude_reads_what_a_limit_of_the_studio_did_to_it(studio, monkeypatch):
+    def ends_as_sql(project, name, answers):
+        return counted(replace(project, form=replace(project.form, filled=sql.filled)), name, answers)
+
+    counted, seen, stand_in = measure.filled, [], PILOTS["stand-in"]
+    propose, field = stand_in.propose, "limit_of_the_studio"
+    monkeypatch.setattr(measure, "filled", ends_as_sql)
+    pipeline_id = studio.to_training()
+    studio.advance(pipeline_id)
+    studio.choose_prompt(best="grammar", fast="grammar")
+    studio.score_every_prompt()
+    who = {"connection": studio.connection, "paths": studio.paths}
+    who |= {"project": studio.project, "writer": "stand-in"}
+    before = tools.Desk(**who)
+    assert field not in json.dumps(tools.overview(before)), "nothing is said when no limit played a part"
+
+    main, limit = studio.project.main_test, studio.project.answer["max_tokens"]
+    scored = studio.step(pipeline_id, "score", loop=1)["outputs"]
+    stopped = {"answer": "SELECT " + "a" * sql.FORCED_CHARS}
+    for name, finished in ((measure.TRAINED, False), ("grammar", True)):
+        entry = measure.find(studio.connection, scored["tests"][main][name])
+        told = [{**answer, **stopped, "finished": finished} for answer in entry["answers"]]
+        studio.connection.execute(
+            "UPDATE measurements SET answers = ? WHERE key = ?", (json.dumps(told), entry["key"])
+        )
+    aside = scored["validation"]["answers"]
+    scored["validation"]["answers"] = [{**answer, "finished": False} for answer in aside]
+    studio.connection.execute(
+        "UPDATE steps SET outputs = ? WHERE pipeline_id = ? AND name = 'score'",
+        (json.dumps(scored), pipeline_id),
+    )
+    said, total = f"answers were cut at {limit} pieces of text and count as wrong.", len(told)
+    cut, cut_aside = f"{total} {said}", f"{len(aside)} {said}"
+    ran_on = f"{total} answers ran on to the end of the forced format, so its score may be too low."
+    grammar = measure.label(studio.project, "grammar")
+
+    desk = tools.Desk(**who)
+    first = tools.overview(desk)
+    assert first["versions_newest_first"][0][field] == cut
+    assert [best[field] for best in first["best_prompt_measured_for_each_original_model"].values()] == [
+        ran_on
+    ]
+    version = tools.look(desk, {"tool": "version", "version": 1, "other": 0}).found
+    decides = {test["decides_which_version_is_better"]: test.get(field) for test in version["on_the_tests"]}
+    assert decides == {True: cut, False: None}
+    assert version["on_messages_kept_aside"][field] == cut_aside
+
+    monkeypatch.setattr(
+        stand_in, "propose", lambda evidence, **rest: seen.append(evidence) or propose(evidence, **rest)
+    )
+    pipeline = studio.pipeline(pipeline_id)
+    proposing.propose(
+        engine.context_for(studio.connection, studio.paths, studio.trainer, pipeline, "propose")
+    )
+    variants = next(test["variants"] for test in seen[0]["tests"] if test["is_main"])
+    assert {name: row[field] for name, row in variants.items() if field in row} == {
+        measure.label(studio.project, measure.TRAINED): cut,
+        grammar: ran_on,
+    }
+    assert seen[0]["validation_scores"][field] == cut_aside
+
+
+def test_claude_never_gets_two_times_that_were_measured_in_two_ways(studio, monkeypatch):
+    seen, stand_in = [], PILOTS["stand-in"]
+    propose, asked = stand_in.propose, "seconds_for_all_questions"
+    pipeline_id = studio.to_training()
+    studio.advance(pipeline_id)
+    studio.score_every_prompt()
+    monkeypatch.setattr(
+        stand_in, "propose", lambda evidence, **rest: seen.append(evidence) or propose(evidence, **rest)
+    )
+    who = {"connection": studio.connection, "paths": studio.paths}
+    who |= {"project": studio.project, "writer": "stand-in"}
+
+    def told() -> tuple[dict, dict, dict]:
+        first = tools.overview(tools.Desk(**who))
+        context = (studio.connection, studio.paths, studio.trainer, studio.pipeline(pipeline_id), "propose")
+        proposing.propose(engine.context_for(*context))
+        (best,) = first["best_prompt_measured_for_each_original_model"].values()
+        return first["versions_newest_first"][0], best, seen[-1]["tests"][0]["variants"]
+
+    version, best, variants = told()
+    assert isinstance(best["seconds_per_answer"], float)
+    assert all(isinstance(row[asked], float) for row in variants.values())
+    studio.connection.execute(
+        "UPDATE measurements SET timed = ? WHERE variant = 'trained'", (measure.TO_THE_END,)
+    )
+    version, best, variants = told()
+    assert isinstance(version["seconds_per_answer"], float)
+    assert best["seconds_per_answer"] == measure.TIMED_APART
+    own = variants.pop(measure.label(studio.project, measure.TRAINED))
+    assert isinstance(own[asked], float)
+    assert {row[asked] for row in variants.values()} == {measure.TIMED_APART}
 
 
 def test_the_comparison_names_the_best_baseline_with_and_without_thinking(studio):
@@ -166,7 +264,7 @@ def test_a_small_fall_on_the_general_check_is_not_called_real():
 
 def test_inside_a_sentence_the_test_of_each_use_case_is_named_as_on_the_pages(paths):
     shipped = [test.name for project in list_projects(paths.projects) for test in project.tests]
-    imported = ["Dataset test", "Traces test", "GSM8K"]
+    imported = ["Dataset test", "Private test", "GSM8K"]
     assert {name: measure.lower(name) for name in [*shipped, *imported]} == {
         "First test": "first test",
         "Harder test": "harder test",
@@ -175,7 +273,7 @@ def test_inside_a_sentence_the_test_of_each_use_case_is_named_as_on_the_pages(pa
         "Renamed tables": "renamed tables",
         "Tool call test": "tool call test",
         "Dataset test": "dataset test",
-        "Traces test": "traces test",
+        "Private test": "private test",
         "GSM8K": "GSM8K",
     }, "a new test must be added here, as a dataset or as a common name"
     assert [measure.lower(text) for text in ("", "A test", "Spiders")] == ["", "a test", "spiders"]

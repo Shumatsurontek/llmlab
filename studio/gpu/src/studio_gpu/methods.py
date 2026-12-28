@@ -83,13 +83,30 @@ def adapter(method: str, *, rank: int, modules: tuple[str, ...], untouched: list
     )
 
 
+def in_the_same_precision(base):
+    """A trainer that goes on from a save with the number of bits it began with. QLoRA trains its add-on in
+    16 bits, and peft loads every add-on in 32."""
+
+    class SamePrecision(base):
+        def _load_from_checkpoint(self, *given, **named):
+            began = {name: held.dtype for name, held in self.model.named_parameters() if held.requires_grad}
+            super()._load_from_checkpoint(*given, **named)
+            learned = {name: held for name, held in self.model.named_parameters() if held.requires_grad}
+            assert learned.keys() == began.keys(), "a save changes the values, never what is trained"
+            for name, held in learned.items():
+                held.data = held.data.to(began[name])
+
+    return SamePrecision
+
+
 def trainer_class(method: str, *, learning_rate: float, device: str):
     from trl import SFTTrainer
 
+    usual = in_the_same_precision(SFTTrainer)
     if method not in (LORA_PLUS, FULL):
-        return SFTTrainer
+        return usual
 
-    class WithOwnOptimizer(SFTTrainer):
+    class WithOwnOptimizer(usual):
         def create_optimizer(self, model=None):
             import torch
 

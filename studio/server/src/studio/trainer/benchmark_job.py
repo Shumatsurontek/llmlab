@@ -9,6 +9,7 @@ from studio_gpu.report import FolderReport
 
 from studio.games import player
 from studio.llama import LlamaServer
+from studio.measure import WHOLE
 from studio.power import Gate
 from studio.trainer.answering import run
 from studio.trainer.score_job import Lines, Parts, _answer, choose, in_parallel
@@ -80,7 +81,7 @@ def measure(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int)
                     part = (
                         WAYS[task["kind"]](server, task, lines, gate)
                         if task["kind"] in WAYS
-                        else _answer(server, task, task["sampling"], lines, gate)
+                        else _answer(server, task, task["sampling"], lines, gate, timed=WHOLE)
                     )
                     lines.close()
                     parts.save(f"{key}-answers", part)

@@ -63,6 +63,8 @@ def test_a_reload_gets_the_whole_run_back(client, studio):
     question = {"loop": 1, "variant": "trained", "question": "Do you like pizza?"}
     answer = client.post(f"/api/pipelines/{pipeline_id}/chat", json=question).json()
     assert set(answer) == {"answer", "problems", "seconds"}
+    refused = client.post(f"/api/pipelines/{pipeline_id}/chat", json={**question, "question": "x" * 501})
+    assert "A message has 1 to 500 characters" in refused.text, "the page and the server share one limit"
 
 
 def test_the_page_can_ask_the_price_again_with_other_settings(client, studio):
@@ -163,3 +165,9 @@ def test_a_page_opened_before_the_automatic_card_still_works(client, studio):
 def test_the_other_settings_stay_required_from_any_page(client):
     broken = {name: value for name, value in BODY["settings"].items() if name != "most_minutes"}
     assert client.post("/api/pipelines", json={**BODY, "settings": broken}).status_code == 422
+
+
+def test_a_message_as_long_as_those_of_the_use_case_can_be_tried(client):
+    longest = {one["id"]: one["message_chars"] for one in client.get("/api/studio").json()["projects"]}
+    assert longest["emoji"] == 500, "a use case of short messages keeps the usual room"
+    assert longest["sql"] == 2500, "a question of SQL carries its tables, and most pass 500 characters"

@@ -40,6 +40,7 @@
   .earlier button:hover { background: var(--surface-quiet); }
   .starts button { text-align: left; }
   .buttons.others { align-items: center; margin: 0 0 14px; }
+  .note + .buttons.others { margin-top: 12px; }
   .section .buttons.end { align-items: center; margin-top: 12px; }
   .side { --tile-new: var(--tile-settings); }
   .project > span { min-width: 0; } .project b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .project svg { flex: none; }
@@ -65,6 +66,7 @@
   @media (max-width: 899px) { .drop { inset: 8px; } }
   .panel .drop { position: absolute; inset: 0; }
   textarea.field { height: auto; padding-block: 8px; resize: vertical; color: var(--ink); }
+  .ask > textarea.field.long { min-height: var(--control); max-height: 240px; overflow-y: auto; font-size: inherit; line-height: 20px; }
   textarea.field.long { field-sizing: content; min-height: 32px; width: 100%; padding-block: 6px; resize: none; overflow-wrap: anywhere; font-size: var(--size-small); line-height: var(--lead-small); }
   .reading > .labelled + .labelled { margin-top: 16px; }
   .part .button { white-space: nowrap; }

@@ -270,6 +270,12 @@ def thought_room(
     return 0, _leaving(0, free, prompt, shown)[1]
 
 
+def left_free(prompt: str, shown: list[tuple[str, str]], *, message: int) -> int:
+    """What llama.cpp still holds for a thought and an answer, after the longest `message` of a use case that
+    keeps all its solved examples."""
+    return _leaving(-CONTEXT_TOKENS, CONTEXT_TOKENS // PARALLEL - message, prompt, shown)[0]
+
+
 def _leaving(
     least: int, free: int, prompt: str, shown: list[tuple[str, str]]
 ) -> tuple[int, list[tuple[str, str]]]:
@@ -712,7 +718,7 @@ def _note(shares: share.Shares, origin: dict) -> str:
     if origin:
         return f"Drawn once from the rows of the dataset, which has no usable test of its own. {unchecked}"
     drawn = "the newest" if shares.newest else "drawn once, since some have no date"
-    return f"{len(shares.test)} conversations from your traces, {drawn}. {unchecked}"
+    return f"{len(shares.test):,} from your own files, {drawn}. {unchecked}"
 
 
 def _write(
@@ -756,8 +762,8 @@ def _write(
             }
             for item in shares.test
         ],
-        source="the dataset" if origin else "your traces",
-        test_name="Dataset test" if origin else "Traces test",
+        source="the dataset" if origin else "your own files",
+        test_name="Dataset test" if origin else "Private test",
         note=_note(shares, origin),
         caution=SAME_DATASET if origin else "",
     )

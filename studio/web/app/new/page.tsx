@@ -67,7 +67,7 @@ function RunSettings({ form }: { form: RunForm }) {
           {picked(paid ? ["checks"] : ["checks", "most_minutes"])}
         </Group>
         <Group title="Saved steps" changed={changed.saved} value={method.id === "full" ? `${KEEP_LABELS[settings.keep]} only` : ends ? "The best one, and the last to go on from" : "The last one"}>
-          <Paragraph>{method.id === "full" ? "This method changes the whole model, so only the step it uses is saved. A stopped run starts again." : "Each check during training is saved, so a stopped run goes on where it was. Once the run ends, only the step it uses stays."}</Paragraph>
+          <Paragraph>{method.id === "full" ? "This method changes the whole model, so only the step it uses is saved. A stopped run starts again." : `${paid ? "Each check during training is saved, so a stopped run goes on from the last one." : "The run is saved at each check and every 2 and a half minutes, so a stop loses about 3 minutes of work."} Once the run ends, only the step it uses stays.`}</Paragraph>
           <Pickers keys={["keep"]} method={method} value={settings} onChange={(next) => setSettings({ ...next, patience: next.keep === "last_step" ? 0 : usual.patience })}>
             {method.id === "full" && <Choice label="Trained weights" help="Needed to look inside the model later." value={form.weights} onChange={form.setWeights} options={[{ value: "deleted", label: "Delete after the export" }, { value: "kept", label: `Keep, ${chosen.download_gb.toFixed(1)} GB more` }]} />}
           </Pickers>
@@ -121,7 +121,7 @@ function NewRun({ studio, project }: { studio: Studio; project: Project }) {
           <Choice label="Train on" value={paid ? "modal" : "mac"} onChange={(value) => setSettings(withMachine(settings, value === "mac" ? "mac" : AUTOMATIC, studio))} options={[{ value: "mac", label: "This Mac" }, ...(project.stays_here ? [] : [{ value: "modal", label: "Modal" }])]} />
         </SettingsGrid>
         {examples > 0 && <Reading><Field label="What the new examples should cover" placeholder="Varied topics" value={form.focus} maxLength={MOST_FOCUS} onChange={(event) => form.setFocus(event.target.value)} /></Reading>}
-        {project.stays_here ? <Note>These examples come from your traces: they stay on this Mac, so it trains here and Claude writes no new ones.</Note> : null}
+        {project.stays_here ? <Note>These examples come from your own files: they stay on this Mac, so it trains here and Claude writes no new ones.</Note> : null}
         <Groups>
           <Group title="Method" changed={several || settings.method !== studio.starting_settings.method} value={several ? versions.map((one) => methodName(studio, one.method)).join(", ") : `${methodName(studio, settings.method)}${settings.method === studio.starting_settings.method ? ", the usual one" : ""}`}>
             {!project.stays_here && paid && <Switch label="Versions at the same time" value={several ? "several" : "one"} onChange={(value) => { if ((value === "several") !== several) form.compare(value === "several"); }} options={[{ value: "one", label: "One version" }, { value: "several", label: "Side by side" }]} />}

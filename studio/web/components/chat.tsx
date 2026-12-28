@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Bar, BubbleCell, Button, Cell, More, NoRow, Note, PlainField, ReplyCell, Row, Section, Table, TextButton } from "@/components/kit";
+import { Bar, BubbleCell, Button, Cell, LongField, More, NoRow, Note, ReplyCell, Row, Section, Table, TextButton } from "@/components/kit";
 import { messageOf, post } from "@/lib/api";
-import { speed } from "@/lib/format";
+import { opening, speed } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
 import type { Baseline, Variant } from "@/lib/types";
@@ -63,13 +63,16 @@ export function Chat({ id, loop, name, best, note }: { id: string; loop: number;
           {turns.map((turn) => <Row key={turn.id}><BubbleCell>{turn.question}</BubbleCell>{shown.map((variant) => <Answered key={variant} reply={turn.replies[variant]} />)}</Row>)}
           {turns.length === 0 && (
             <NoRow span={shown.length + 1}>
-              Both models get the same message, so you can see what training changed. Try {tries.map((text, index) => <span key={text}>{index > 0 && (index === tries.length - 1 ? " or " : ", ")}<TextButton onClick={() => void ask(text)}>{text}</TextButton></span>)}
+              Both models get the same message, so you can see what training changed. Try {tries.map((text, index) => <span key={text}>{index > 0 && (index === tries.length - 1 ? " or " : ", ")}<TextButton title={text} onClick={() => void ask(text)}>{opening(text)}</TextButton></span>)}
             </NoRow>
           )}
         </Table>
       </div>
       <form className="ask" onSubmit={(event) => { event.preventDefault(); void ask(question); }}>
-        <PlainField aria-label="Message" placeholder="Write a message" autoComplete="off" value={question} maxLength={500} onChange={(event) => setQuestion(event.target.value)} />
+        <LongField
+          aria-label="Message" placeholder="Write a message" value={question} maxLength={project?.message_chars} onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void ask(question); } }}
+        />
         <Button type="submit" disabled={busy || !question.trim()}>{withBest ? "Ask all three" : "Ask both"}</Button>
       </form>
       {times && times.length > 0 ? <Note>Last answer: {times.join(", ")}.</Note> : note && <Note>{note}</Note>}

@@ -33,7 +33,7 @@ from studio.judging.rules import checked
 from studio.limits import gpu_budget_usd
 from studio.pilot import Gap
 from studio.pipeline.figures import by_kind, by_topic, curve, percent
-from studio.projects import Project
+from studio.projects import Project, Test
 from studio.settings import STARTING_SETTINGS, TunableSettings
 from studio.traces import drops, share, usecase
 
@@ -111,6 +111,18 @@ def _gap(desk: Desk, versus: dict, *, named: tuple[str, ...], against: str) -> d
     return found
 
 
+def _pace(desk: Desk, test: Test, measured: dict) -> dict[str, float | str | bool]:
+    """Every time is set beside that of the latest version, whichever version is looked at."""
+    scored = [
+        line["tests"][test.id] for _, line in sorted(desk.trained().items()) if test.id in line["tests"]
+    ]
+    latest = scored[-1] if scored else measured
+    if not measure.same_clock(measured, latest):
+        return {"seconds_per_answer": measure.TIMED_APART}
+    pace = {"seconds_per_answer": round(measured["seconds"] / len(test.rows), 2)}
+    return {**pace, "time_is_partly_estimated": True} if measured["about"] else pace
+
+
 FEW_GAMES = "This many games only show large gaps. When a gap could be chance, neither one is better."
 
 
@@ -151,7 +163,8 @@ def _on_tests(desk: Desk, line: dict) -> list[dict]:
                 "messages": len(test.rows),
                 "score": percent(measured["metrics"][project.main_metric]),
                 "wrong": measured["wrong"],
-                "seconds_per_answer": round(measured["seconds"] / len(test.rows), 2),
+                **measure.for_claude(measured),
+                **_pace(desk, test, measured),
                 **({"compared_so_far": line["so_far"][test.id]} if test.id in line["so_far"] else {}),
                 **(
                     {}
@@ -188,9 +201,13 @@ def overview(desk: Desk) -> dict:
         measured = line["tests"].get(main.id)
         return None if measured is None else percent(measured["metrics"][project.main_metric])
 
-    def pace(line: dict) -> float | None:
+    def limit(line: dict) -> dict:
         measured = line["tests"].get(main.id)
-        return None if measured is None else round(measured["seconds"] / len(main.rows), 2)
+        return {} if measured is None else measure.for_claude(measured)
+
+    def pace(line: dict) -> dict[str, float | str | bool | None]:
+        measured = line["tests"].get(main.id)
+        return {"seconds_per_answer": None} if measured is None else _pace(desk, main, measured)
 
     prompts: dict[str, dict] = {}
     for number in sorted(trained):
@@ -203,7 +220,8 @@ def overview(desk: Desk) -> dict:
         prompts[model] = {
             "set_up": best["label"],
             "score": score(best),
-            "seconds_per_answer": pace(best),
+            **limit(best),
+            **pace(best),
             "chosen_on": best_prompt.said_where(verdict),
         }
     waited = {
@@ -235,7 +253,8 @@ def overview(desk: Desk) -> dict:
                     if game
                     else {"score_on_the_test_that_decides": score(trained[number])}
                 ),
-                "seconds_per_answer": pace(trained[number]),
+                **limit(trained[number]),
+                **pace(trained[number]),
                 **({"real_loss": trained[number]["lost"]["fell"]} if trained[number]["lost"] else {}),
             }
             for number in numbers[:MOST_VERSIONS]
@@ -246,7 +265,7 @@ def overview(desk: Desk) -> dict:
         },
         **({"prompts_not_scored_yet_so_the_best_is_unknown": waited} if waited else {}),
         "prompts_measured_before_training_on_messages_kept_aside": prompt_check.for_claude(
-            desk.connection, project
+            desk.connection, desk.paths, project, writer=desk.writer
         ),
         "usual_settings": tuned(STARTING_SETTINGS.model_dump()),
         "approved_examples": len(
@@ -283,6 +302,7 @@ def _version(desk: Desk, read: Read) -> tuple[str, dict]:
         if checked is None
         else {
             "messages": len(checked["answers"]),
+            **measure.answers_for_claude(desk.project, measure.TRAINED, checked["answers"]),
             **(
                 {**by_kind(desk.project, checked["answers"]), "failed_answers": STAYS_HERE}
                 if desk.project.stays_here
@@ -346,6 +366,7 @@ def _compare(desk: Desk, read: Read) -> tuple[str, dict]:
                 "test": test.name,
                 "decides_which_version_is_better": _decides(desk.project, test.id),
                 "scores": [percent(entry["metrics"][desk.project.main_metric]) for entry in entries],
+                **_limits_between((first, second), entries),
                 "messages_better": versus["better"],
                 "messages_worse": versus["worse"],
                 **_gap(
@@ -364,6 +385,15 @@ def _compare(desk: Desk, read: Read) -> tuple[str, dict]:
         "tests": tests,
         "a_gap_for_one_type_of_message": "is never tested, so it could always be chance",
     }
+
+
+def _limits_between(lines: tuple[dict, dict], entries: list[dict]) -> dict:
+    said = {
+        line["label"]: limit
+        for line, entry in zip(lines, entries, strict=True)
+        for limit in measure.for_claude(entry).values()
+    }
+    return {"limit_of_the_studio": said} if said else {}
 
 
 def _games_between(desk: Desk, first: dict, second: dict) -> dict:

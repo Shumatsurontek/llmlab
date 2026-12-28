@@ -1,5 +1,5 @@
-import { lower, lasts } from "./format";
-import type { BenchmarkLine, OtherPrompts } from "./types";
+import { count, lasts, lower } from "./format";
+import type { BenchmarkLine, OtherPrompts, Verdict } from "./types";
 
 /** The versions kept from the tests, on the messages of one data set: two sets are never in the same table. */
 export const asideHref = (dataVersion: number | undefined) => `/benchmark/?view=versions&on=aside${dataVersion === undefined ? "" : `&data=${dataVersion}`}`;
@@ -39,3 +39,9 @@ export function leftSaid({ status, stage, reason, way, left, ways, time: takes, 
 /** Whether a best prompt was chosen on the test itself, as the first results were, and can be chosen again. */
 export const chosenOnTest = ({ status, chosen_on }: OtherPrompts) => status === "done" && chosen_on === "test";
 export const CHOSEN_ON_TEST = "Best prompt chosen on the test.";
+
+/** Said when a prompt scores higher on the test than the "best" one, which was settled earlier, on messages kept aside. */
+export function chosenEarlier(best: number | undefined, others: number[], verdict: Pick<Verdict, "chosen_on" | "messages"> | undefined): string {
+  if (best === undefined || verdict?.chosen_on !== "aside" || !others.some((score) => score > best)) return "";
+  return `The best prompt was chosen before this test, on ${count(verdict.messages!)} messages kept aside, so another prompt can score higher here.`;
+}

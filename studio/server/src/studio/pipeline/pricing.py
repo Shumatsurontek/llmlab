@@ -23,7 +23,7 @@ from studio.settings import TrainSettings, Version, minutes_on, saved, too_long_
 ASKED_TOGETHER = "side_by_side"
 NOT_TOGETHER_HERE = "This Mac trains one version at a time. Choose Modal to train several together."
 STAYS_HERE = (
-    "These examples come from your traces, and masking can miss a name. They are only used on this Mac."
+    "These examples come from your own files, and masking can miss a name. They are only used on this Mac."
 )
 
 

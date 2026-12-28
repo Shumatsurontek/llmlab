@@ -403,19 +403,34 @@ def _finish(connection, paths: Paths, project: Project, model: str, held: dict, 
         other_prompts.chosen_again(connection, paths, project, model)
 
 
-def for_claude(connection: sqlite3.Connection, project: Project) -> dict[str, dict]:
+def _limits(project: Project, result: dict) -> dict[str, str]:
+    return {
+        measure.label(project, line["name"]): said
+        for line in result["lines"]
+        for said in measure.for_claude(line).values()
+    }
+
+
+def for_claude(
+    connection: sqlite3.Connection, paths: Paths, project: Project, *, writer: str
+) -> dict[str, dict]:
     """Whole scores only, for each original measured before a training."""
     rows = connection.execute(
         "SELECT model, result FROM prompt_checks WHERE project = ? AND result != 'null'", (project.id,)
     ).fetchall()
+    kept, told = messages(connection, project, writer=writer) if rows else [], []
+    for row in rows:
+        found = json.loads(row["result"])
+        old = found["digest"] != best_prompt.digest(project, row["model"], kept)
+        told.append((row, _with_cuts(paths, project, found, old=old)))
     return {
         row["model"]: {
             "messages_kept_aside": found["messages"],
             "scores": {
                 measure.label(project, line["name"]): percent(line["score"]) for line in found["lines"]
             },
+            **({"limit_of_the_studio": limits} if (limits := _limits(project, found)) else {}),
             "verdict": TITLES[found["room"]],
         }
-        for row in rows
-        for found in [json.loads(row["result"])]
+        for row, found in told
     }

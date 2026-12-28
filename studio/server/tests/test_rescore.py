@@ -68,6 +68,7 @@ def scored(studio, project):
                 metrics=metrics,
                 answers=answers,
                 seconds=entry["seconds"],
+                timed=entry["timed"],
                 rule=measure.FIRST_RULE,
                 at=entry["created_at"],
             )

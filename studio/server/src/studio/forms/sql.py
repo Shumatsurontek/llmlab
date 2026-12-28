@@ -220,4 +220,5 @@ def build(options: dict) -> dict:
         "settled": settled,
         "same_request": lambda reference, answer: False,
         "filled": filled,
+        "ended": has_ended,
     }

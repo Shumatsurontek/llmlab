@@ -72,6 +72,7 @@ def _measurements(connection: sqlite3.Connection, project: Project, test) -> Non
             metrics=metrics,
             answers=answers,
             seconds=entry["seconds"],
+            timed=entry["timed"],
             rule=project.rule_version,
             at=entry["created_at"],
         )

@@ -9,10 +9,11 @@ from pathlib import Path
 
 from fastapi.responses import JSONResponse
 
-from studio import library
+from studio import library, longer
 from studio.config import Paths
 from studio.db import connect
 from studio.projects import Project
+from studio.trainer import Trainer
 
 MOST_KEPT = 8
 MODEL_FILES = ("models/*.gguf", "pipelines/*/*/*.gguf", "pipelines/*/*/adapter", "pipelines/*/*/adapter/*")
@@ -22,8 +23,8 @@ class Kept:
     """What is kept counts only while the use case, its rules, the database and the model files are the same.
     They are read before the work, so a change during the work makes the next page do it again."""
 
-    def __init__(self, paths: Paths) -> None:
-        self.paths, self.lock, self.watch = paths, threading.Lock(), None
+    def __init__(self, paths: Paths, trainer: Trainer) -> None:
+        self.paths, self.trainer, self.lock, self.watch = paths, trainer, threading.Lock(), None
         self.held: dict[str, tuple[float, Project, tuple, bytes]] = {}
 
     def benchmark(self, connection: sqlite3.Connection, project: Project) -> bytes:
@@ -35,7 +36,8 @@ class Kept:
             if held is None or held[1] != project or (held[2] != changes and held[0] < asked):
                 began = time.monotonic()
                 told = library.benchmark(connection, self.paths, project)
-                held = (began, project, changes, JSONResponse(told).body)
+                again = longer.view(connection, self.paths, self.trainer, project)
+                held = (began, project, changes, JSONResponse({**told, "longer": again}).body)
             self.held[project.id] = held
             if len(self.held) > MOST_KEPT:
                 del self.held[next(iter(self.held))]

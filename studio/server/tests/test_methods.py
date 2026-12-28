@@ -262,3 +262,41 @@ def test_deleting_a_file_leaves_the_small_add_on(studio):
     library.delete_model(studio.connection, studio.paths, pipeline_id, 1)
     [version] = library.models(studio.connection, studio.paths, studio.project)
     assert version["weights_bytes"] == 0 and (studio.paths.run_dir(pipeline_id, 1) / "adapter").exists()
+
+
+class Numbers:
+    """Stands for the values of a weight: only their precision matters here."""
+
+    def __init__(self, dtype: str) -> None:
+        self.dtype = dtype
+
+    def to(self, dtype: str) -> Numbers:
+        return Numbers(dtype)
+
+
+class Weight:
+    def __init__(self, dtype: str, *, trained: bool) -> None:
+        self.data, self.requires_grad = Numbers(dtype), trained
+
+    @property
+    def dtype(self) -> str:
+        return self.data.dtype
+
+
+@pytest.mark.parametrize("began", ["16 bits", "32 bits"])
+def test_a_resumed_training_keeps_the_precision_it_began_with(began):
+    weights = {"add-on": Weight(began, trained=True), "model": Weight("4 bits", trained=False)}
+    same, asked = weights["add-on"], []
+
+    class Library:
+        model = SimpleNamespace(named_parameters=weights.items)
+
+        def _load_from_checkpoint(self, folder, model=None):
+            asked.append((folder, model))
+            weights["add-on"].data = Numbers("32 bits")
+
+    methods.in_the_same_precision(Library)()._load_from_checkpoint("checkpoint-12")
+    assert asked == [("checkpoint-12", None)]
+    assert weights["add-on"].dtype == began, "or the weights drift, and each save doubles in size"
+    assert weights["add-on"] is same, "the optimizer holds this very weight"
+    assert weights["model"].dtype == "4 bits"

@@ -159,9 +159,14 @@ def score(context: Context) -> dict:
     ]
     with transaction(context.connection):
         for task, test, metrics, answers in graded_before_the_lock:
-            seconds = measured[task["key"]]["seconds"]
             _save_measurement(
-                context, task["key"], task["variant"]["name"], test.id, metrics, answers, seconds
+                context,
+                task["key"],
+                task["variant"]["name"],
+                test.id,
+                metrics,
+                answers,
+                measured[task["key"]],
             )
         for name, entry in result["general"].items():
             answers = offered.grade(offered.GENERAL, general_rows, entry["answers"])
@@ -173,7 +178,7 @@ def score(context: Context) -> dict:
                 measure.GENERAL_TEST,
                 metrics,
                 answers,
-                entry["seconds"],
+                entry,
                 rule=offered.rule(offered.GENERAL),
             )
     metrics, answers = measure.grade_aside(project, validation, measured[VALIDATION])
@@ -225,7 +230,7 @@ def _save_measurement(
     test: str,
     metrics: dict,
     answers: list[dict],
-    seconds: float,
+    measured: dict,
     *,
     rule: int | None = None,
 ) -> None:
@@ -242,7 +247,8 @@ def _save_measurement(
         judge="a simulated judge" if context.trainer.name == "fake" else measure.reader_name(context.project),
         metrics=metrics,
         answers=answers,
-        seconds=seconds,
+        seconds=measured["seconds"],
+        timed=measure.way_timed(measured),
         rule=rule or context.project.rule_version,
         at=now(),
     )

@@ -116,6 +116,7 @@ def line(project: Project, name: str, rows: list[dict], measured: dict) -> dict:
     return {
         **{"name": name, "label": label, "score": score, "low": low, "high": high},
         "seconds": measured["seconds"],
+        "timed": measure.way_timed(measured),
         "cut": measure.cut(measured["answers"], project.answer["max_tokens"]),
         "filled": measure.filled(project, name, measured["answers"]),
         "content": metrics.get("right_content"),
@@ -136,7 +137,8 @@ def _ruled_again(project: Project, parts: Path, made: str, rows: list[dict], lin
         return lines
     found = []
     for old, answers in zip(lines, held, strict=True):
-        new = line(project, old["name"], rows, {"answers": answers, "seconds": old["seconds"]})
+        measured = {"answers": answers, "seconds": old["seconds"], "timed": measure.way_timed(old)}
+        new = line(project, old["name"], rows, measured)
         before = old.get("before_rule", old["score"])
         found.append({**new, **({"before_rule": before} if before != new["score"] else {})})
     return found

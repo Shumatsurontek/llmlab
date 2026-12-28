@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import contextlib
+import http.server
 import json
+import threading
+import time
 
 import pytest
 from studio.db import dumps, transaction
@@ -41,6 +45,62 @@ def test_a_forced_format_starts_where_the_model_starts_its_own_answer(project, m
     assert answer["prompt"] == f"asked <think>a thought</think>{gap}"
 
 
+PIECES = ("SELECT name FROM singer", " WHERE name = 'Who?'", "? Wait", ", need to check", " the tables.")
+QUERY = "SELECT name FROM singer WHERE name = 'Who?'"
+
+
+class Slow(http.server.BaseHTTPRequestHandler):
+    """Writes one piece at a time, for as long as someone listens, like llama.cpp."""
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["content-length"]))
+        self.send_response(200)
+        self.end_headers()
+        self.server.sent = []
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            for at, piece in enumerate(self.server.pieces, 1):
+                stops = at == len(self.server.pieces)
+                told = {"content": piece, "stop": stops, "stop_type": self.server.stopped_by if stops else ""}
+                self.wfile.write(f"data: {json.dumps(told)}\n\n".encode())
+                self.wfile.flush()
+                self.server.sent.append(piece)
+                time.sleep(0.1)
+
+    def log_message(self, *_):
+        pass
+
+
+@pytest.fixture
+def slow():
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow) as served:
+        threading.Thread(target=served.serve_forever, daemon=True).start()
+        served.stopped_by = "eos"
+        yield served
+        served.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("pieces", "stopped_by", "answer", "finished"),
+    [
+        (PIECES, "eos", f"{QUERY}? Wait", True),
+        (PIECES[:2], "eos", QUERY, True),
+        (PIECES[:2], "limit", QUERY, False),
+        (("I count them? Yes. ", *PIECES[:2]), "eos", f"I count them? Yes. {QUERY}", True),
+    ],
+)
+def test_a_query_that_ended_is_not_waited_for(paths, slow, pieces, stopped_by, answer, finished):
+    project = load_project(paths.projects, "sql")
+    server = Written()
+    server._url, server._ended = f"http://127.0.0.1:{slow.server_port}", project.form.ended
+    slow.pieces, slow.stopped_by = pieces, stopped_by
+    way = measure.set_up(project, "examples", LFM3)
+    told = server.ask(way, {"prompt": "Name the singers.", "history": []}, project.answer)
+    assert told == {"answer": answer, "finished": finished}
+    if pieces == PIECES:
+        time.sleep(0.6)
+        assert len(slow.sent) < len(PIECES), "the server stops once nobody listens"
+
+
 def test_a_model_that_never_reasons_has_no_line_with_thinking(project):
     assert "thinking" not in measure.baselines(project, LFM2)
     assert all("thinking" in measure.baselines(project, model) for model in (LFM3, QWEN))
@@ -75,7 +135,7 @@ def test_an_old_run_follows_the_prompt_measured_again_and_says_so(studio, projec
             wrong = [{**answer, "passed": False, "share": 0.0} for answer in entry["answers"]]
             connection.execute(
                 """INSERT INTO measurements SELECT ?, project, model, variant, test, pipeline_id, loop, judge,
-                   ?, ?, seconds, created_at, rule FROM measurements WHERE key = ?""",
+                   ?, ?, seconds, created_at, rule, timed FROM measurements WHERE key = ?""",
                 (
                     keys["thinking"],
                     dumps({**entry["metrics"], project.main_metric: 0.0}),
@@ -99,7 +159,7 @@ def test_an_old_run_follows_the_prompt_measured_again_and_says_so(studio, projec
 
     for entry in hidden:
         connection.execute(
-            "INSERT INTO measurements VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT INTO measurements VALUES ({', '.join('?' * len(entry))})",
             tuple(dumps(value) if isinstance(value, dict | list) else value for value in entry.values()),
         )
     states = []

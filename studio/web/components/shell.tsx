@@ -142,6 +142,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {studio && !off && (
             <Link href="/settings/#modal" className="budget num">
               {studio.trainer === "fake" ? "Simulated" : "Modal"}, {usd(studio.budget.spent_usd)} of {limitUsd(studio.budget.limit_usd)}
+              {studio.budget.held_usd > 0 && <span>Up to {usd(studio.budget.held_usd)} more is held</span>}
               <div><i style={{ width: `${Math.min(100, (studio.budget.spent_usd / studio.budget.limit_usd) * 100)}%` }} /></div>
             </Link>
           )}

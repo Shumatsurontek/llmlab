@@ -3,7 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 
 registerHooks({ resolve: (name, from, next) => next(/^\.\.?\/[^.]+$/.test(name) ? `${name}.ts` : name, from) });
-const { againSaid, alreadySaid, cutsOf, filledSaid, leftSaid, orderSaid, speedSaid, testSaid, timeSaid, untrainedSaid } = await import("../lib/worth.ts");
+const { againSaid, alreadySaid, cutsOf, filledSaid, leftSaid, lengthenedSaid, longerSaid, orderSaid, speedSaid, testSaid, timeSaid, untrainedSaid } = await import("../lib/worth.ts");
 
 const line = (name, score, low, high, seconds) => ({ name, label: name, score, low, high, seconds });
 const sums = { messages: 200, best: "thinking", lines: [line("original", 0, 0, 0.02, 84.3), line("prompt", 0.71, 0.644, 0.768, 102.5), line("examples", 0.705, 0.638, 0.764, 98.1), line("thinking", 0.885, 0.833, 0.922, 243)] };
@@ -98,6 +98,7 @@ test("the order of prompts is only doubted where answers were cut, and never to 
   assert.equal(orderSaid(data, "traces", lead, best), "");
   data.lines[2].tests.traces.cut = cut(42);
   assert.match(orderSaid(data, "traces", lead, best), /^“prompt” may score higher than shown: 42 of its 150 answers were cut at 512/);
+  assert.equal(orderSaid({ ...data, answer_tokens: 2048 }, "traces", lead, best), "42 of the 150 answers of “prompt” still didn't end at 2,048 pieces of text. They count as wrong.");
 });
 
 test("while other prompts wait for their score, the price names only what is measured", () => {
@@ -112,4 +113,45 @@ test("a forced format that ended the answers is said beside the score, and only 
   assert.equal(filledSaid(lines, 200), "“Forced format” and “Examples, forced format” may score higher than shown: 197 and 147 of their 200 answers ran on to the end of the forced format.");
   assert.equal(filledSaid(lines.slice(0, 2), 200), "“Forced format” may score higher than shown: 197 of its 200 answers ran on to the end of the forced format.");
   assert.equal(filledSaid(lines.slice(0, 1), 200), "");
+});
+
+const offered = { status: "none", reason: "", phase: "", from: 512, to: 2048, cut: 191, aside: 245, gone: [], seconds: 2046 };
+
+test("before a new scoring, the page says what is asked and promises no better score", () => {
+  assert.equal(longerSaid(offered), "Asks the 191 cut answers of the test and 245 of the messages kept aside again, up to 2,048 pieces of text instead of 512. Some may still not end. The finished ones stay.");
+  assert.match(longerSaid({ ...offered, aside: 0, gone: ["Version 1"] }), /^Asks the 191 cut answers again.* Version 1 keeps its score: its model file is gone\.$/);
+  assert.match(longerSaid({ ...offered, status: "stopped", reason: "You stopped it." }), /^You stopped it\. Asks the/);
+  assert.match(longerSaid({ ...offered, status: "running", phase: "Plain prompt: Dataset test" }), /^Plain prompt: Dataset test\. The scores change together, at the end\.$/);
+  assert.match(longerSaid({ ...offered, status: "waiting" }), /What you start goes first/);
+});
+
+test("after it, each score is shown before and after, with the answers that still don't end", () => {
+  const change = (label, before, after, cut_before, cut_after, more) => ({ label, model: "m", test: "traces", before, after, cut_before, cut_after, ...more });
+  const changes = [change("Plain prompt", 0.707, 0.88, 42, 16), change("Version 1", 0.653, 0.66, 1, 0), change("Thinking", 0.93, 0.93, 0, 0), change("Other", 0.1, 0.2, 3, 1, { model: "another" })];
+  const done = { status: "done", from: 512, to: 2048, at: "", gone: [], changes };
+  assert.equal(lengthenedSaid(done, "traces", "m"), "Cut answers were asked again, up to 2,048 pieces of text instead of 512: “Plain prompt” from 71% to 88%; “Version 1” from 65% to 66%. 16 still don't end: they count as wrong, and aren't asked again.");
+  const still = [change("Original", 0, 0, 22, 6), change("Plain prompt", 0.707, 0.88, 42, 0), change("Version 1", 0.653, 0.653, 1, 0)];
+  assert.match(lengthenedSaid({ ...done, changes: still }, "traces", "m"), /instead of 512: “Plain prompt” from 71% to 88%\. 6 still don't end/, "a score that stays isn't named");
+  assert.match(lengthenedSaid({ ...done, changes: [still[2]] }, "traces", "m"), /instead of 512, and no score moved\. All of them now end\.$/);
+  assert.equal(lengthenedSaid(done, "another test", "m"), "");
+  assert.equal(lengthenedSaid(offered, "traces", "m"), "");
+  assert.equal(lengthenedSaid(null, "traces", "m"), "");
+});
+
+test("two times measured in two ways are never compared, before a training or after it", () => {
+  const ends = (one) => ({ ...one, timed: "to the end" });
+  assert.equal(speedSaid({ ...sums, lines: sums.lines.map((one) => (one.name === "thinking" ? one : ends(one))) }), "", "a whole answer against one stopped at its end");
+  assert.equal(speedSaid({ ...sums, lines: sums.lines.map(ends) }), speedSaid(sums), "the same way for both, whatever the way");
+  const data = studied();
+  const apart = { ...data, lines: data.lines.map((one) => (one.kind === "trained" ? { ...one, tests: { traces: ends(one.tests.traces) } } : one)) };
+  assert.equal(againSaid(apart, "m", 1)[1], "Their times were measured in two ways, so they aren't compared.");
+  assert.ok(!againSaid(apart, "m", 1).join(" ").includes("speed"));
+});
+
+test("a time that is partly estimated is said with “about”, and only that one", () => {
+  const rough = { ...sums, lines: sums.lines.map((one) => (one.name === "prompt" ? { ...one, about: true } : one)) };
+  assert.match(speedSaid(rough), /takes 243 s for 200 answers, against about 103 s for/);
+  const data = studied();
+  const again = { ...data, lines: data.lines.map((one) => (one.kind === "trained" ? { ...one, tests: { traces: { ...one.tests.traces, about: true } } } : one)) };
+  assert.equal(againSaid(again, "m", 1)[1], "What training gave is speed: about 37 s for 150 answers, against 200 s.");
 });

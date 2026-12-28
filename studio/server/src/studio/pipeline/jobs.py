@@ -65,6 +65,17 @@ def last_checkpoint(connection: sqlite3.Connection, pipeline_id: str, loop: int)
     return last
 
 
+def checked_before(connection: sqlite3.Connection, pipeline_id: str, loop: int, step: int) -> bool:
+    """Whether unseen examples were checked by this step. This Mac also saves steps between two checks."""
+    found = connection.execute(
+        """SELECT 1 FROM events WHERE pipeline_id = ? AND loop = ? AND step = 'train' AND type = 'metric'
+           AND json_extract(payload, '$.validation_loss') IS NOT NULL
+           AND json_extract(payload, '$.step') <= ? LIMIT 1""",
+        (pipeline_id, loop, step),
+    ).fetchone()
+    return found is not None
+
+
 def _job(context: Context, kind: str, gpu: str, spec: dict) -> Job:
     chosen = context.outputs("price")["settings"] if kind == "train" else catalogue.USUAL_MACHINE
     agreed = next(job for job in context.outputs("price")["jobs"] if job["kind"] == kind)

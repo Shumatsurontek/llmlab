@@ -120,9 +120,9 @@ def start_page(connection: sqlite3.Connection, paths: Paths, trainer: Trainer) -
 def _refuse_if_busy(connection: sqlite3.Connection) -> None:
     held = connection.execute(
         """SELECT EXISTS (SELECT 1 FROM ledger WHERE account IN ('mac', 'fake') AND state != 'settled'
-                          AND step != ?)
+                          AND step NOT IN (?, ?))
            OR EXISTS (SELECT 1 FROM conversations WHERE status IN ('waiting', 'running')) AS busy""",
-        (other_prompts.STEP,),
+        other_prompts.GIVE_WAY,
     ).fetchone()["busy"]
     if held or _wanted_elsewhere(connection):
         raise Refused(BUSY)

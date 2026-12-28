@@ -11,6 +11,7 @@ from fastapi import FastAPI, Query
 from studio import (
     architecture,
     catalogue,
+    chat,
     claude_cli,
     engine,
     estimate,
@@ -92,6 +93,7 @@ def add(
                     "suggested_benchmarks": p.suggested_benchmarks,
                     "variants": p.labels | {measure.TRAINED: measure.TRAINED_LABEL},
                     "default_examples": p.default_examples,
+                    "message_chars": chat.message_chars(p),
                     "metrics": p.metric_labels,
                     "main_metric": p.main_metric,
                     "starters": len(p.starters),

@@ -161,7 +161,7 @@ def _versions(connection: sqlite3.Connection, projects: dict[str, Project], take
                 "animal": FACES.get(way, ANIMALS[row["number"] % len(ANIMALS)]),
                 "character": "",
                 "way": way,
-                "made": f"{project.name}, version {row['number']}",
+                "made": f"Version {row['number']}, {project.name}",
                 "score": None,
                 "version": row["number"],
                 "use_case": project.id,

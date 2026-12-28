@@ -1,4 +1,5 @@
 import { get } from "./api";
+import { lowest } from "./saved-steps";
 import type { Metric } from "./types";
 
 /** A step and its error. */
@@ -23,7 +24,6 @@ export function curveOf(metrics: Metric[]): Curve {
   return { steps, studied, checks: steps.flatMap(({ step, validation_loss: loss }): Point[] => (loss === undefined ? [] : [[step, loss]])) };
 }
 
-export const lowest = (checks: Point[]) => checks.reduce((best, check) => (check[1] < best[1] ? check : best));
 export const bestSoFar = (checks: Point[]) => (checks.length >= MIN_CHECKS ? lowest(checks) : null);
 
 /** How the training goes, read on unseen examples. The rules are in order: the first that is true decides. */

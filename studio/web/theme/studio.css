@@ -45,6 +45,7 @@
   .place[data-version] .num { font-size: var(--size-small); }
   .thumb { flex: none; width: calc(var(--painting) * 44px); height: 32px; border-radius: 4px; background: var(--track); }
   .budget { padding: 0 8px 12px; font-size: var(--size-small); line-height: var(--lead-small); color: var(--side-quiet); }
+  .budget span { display: block; }
   .budget div { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--side-line); }
   .budget i { display: block; height: 100%; min-width: 4px; border-radius: 2px; background: var(--primary); }
   .menu { z-index: 30; width: 240px; padding: 4px; border: 1px solid var(--line-control); border-radius: var(--round-large); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-raised); }
@@ -120,7 +121,7 @@
   .table th:last-child, .table td:last-child { padding-right: 0; }
   .table tr[data-aside="true"] td { color: var(--ink-quiet); font-weight: 400; }
   .table tr[data-total="true"] td { border-bottom: 0; font-weight: 600; }
-  .table .none { height: 72px; color: var(--ink-quiet); }
+  .table .none { height: 72px; color: var(--ink-quiet); white-space: normal; text-wrap: pretty; }
   .table .strong { font-weight: 600; }
   .pick { position: relative; z-index: 0; }
   .pick tbody tr { position: relative; }
@@ -336,7 +337,6 @@
     .head > .tabs { order: 1; width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px; }
     .head:has(> .tabs) h1 { margin-right: auto; }
     .tabs { overflow-x: auto; scrollbar-width: none; margin: 0 -16px 8px; padding: 0 16px; }
-    .table .none { white-space: normal; }
     .top-facts { gap: 24px; flex-wrap: wrap; }
     .notice { flex-wrap: wrap; padding: 10px 12px 12px 14px; }
     .notice > p { flex: 1 1 calc(100% - 40px); }

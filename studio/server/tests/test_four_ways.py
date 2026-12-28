@@ -222,7 +222,7 @@ def test_a_new_score_is_never_set_against_an_old_one(studio, trained):
             studio.connection,
             entry["key"],
             **{name: entry[name] for name in ("project", "model", "test", "pipeline_id", "loop", "judge")},
-            **{name: entry[name] for name in ("metrics", "answers", "seconds", "rule")},
+            **{name: entry[name] for name in ("metrics", "answers", "seconds", "timed", "rule")},
             name=entry["variant"],
             at=entry["created_at"],
         )

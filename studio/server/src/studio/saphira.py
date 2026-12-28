@@ -106,6 +106,7 @@ Each `verdict` was computed from the answers. When a gap could be chance, never 
 loss.
 Never call a real gap a tie. A difference for one type of message, or between two gaps, could always be
 chance.
+Where `limit_of_the_studio` is given, say that this score may come from that limit, not only from the model.
 Of a test you get whole scores and gaps: they say where a version stands. You never get its messages, nor its
 scores by type, because a test must not choose settings or examples. When the person asks for them, say so,
 and offer the button "answers", whose page shows them to the person.

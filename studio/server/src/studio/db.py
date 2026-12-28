@@ -161,6 +161,14 @@ CREATE TABLE IF NOT EXISTS other_prompts (
     PRIMARY KEY (project, model)
 );
 
+CREATE TABLE IF NOT EXISTS longer_answers (
+    project TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'stopped', 'done')),
+    reason TEXT NOT NULL DEFAULT '', phase TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+    stop_requested INTEGER NOT NULL DEFAULT 0, job TEXT, aside TEXT NOT NULL DEFAULT '{}',
+    result TEXT NOT NULL DEFAULT 'null', created_at TEXT NOT NULL, ended_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS prompt_choices (
     project TEXT NOT NULL, model TEXT NOT NULL, digest TEXT NOT NULL, prompts TEXT NOT NULL,
     messages TEXT NOT NULL, read TEXT NOT NULL, lines TEXT NOT NULL DEFAULT '[]',
@@ -323,6 +331,8 @@ def _complete_old_measurements(connection: sqlite3.Connection) -> None:
     columns = {row["name"] for row in connection.execute("PRAGMA table_info(measurements)").fetchall()}
     if "rule" not in columns:
         connection.execute("ALTER TABLE measurements ADD COLUMN rule INTEGER NOT NULL DEFAULT 1")
+    if "timed" not in columns:
+        connection.execute("ALTER TABLE measurements ADD COLUMN timed TEXT NOT NULL DEFAULT ''")
 
 
 def _complete_old_examples(connection: sqlite3.Connection) -> None:

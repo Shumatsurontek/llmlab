@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from studio import best_prompt, catalogue, ledger, measure
+from functools import partial
+
+from studio import best_prompt, catalogue, ledger, longer, measure
 from studio.benchmarks import results
 from studio.config import PREVIEW_OFF, previewing
 from studio.db import now
@@ -66,6 +68,13 @@ def propose(context: Context) -> dict:
     version = {**place, "model": context.config["model"]}
     read = (context.connection, context.paths, context.project, version)
     others, games = results.for_claude(*read), _whole_games(context, results.outside(*read))
+    entries = {
+        (test["id"], row["name"]): measure.find(context.connection, row["key"])
+        for test in compared["tests"]
+        for row in test["rows"]
+    }
+    estimated = longer.partly_estimated(context.connection, context.project)
+    named = partial(longer.label_of, context.connection, context.project)
     evidence = {
         "goal": context.project.goal,
         "how_an_answer_scores": context.project.rule_for_claude,
@@ -87,7 +96,22 @@ def propose(context: Context) -> dict:
                 "variants": {
                     row["label"]: {
                         **_percents(row["metrics"]),
-                        "seconds_for_all_questions": row["seconds"],
+                        "seconds_for_all_questions": row["seconds"]
+                        if measure.same_clock(
+                            entries[test["id"], row["name"]], entries[test["id"], measure.TRAINED]
+                        )
+                        else measure.TIMED_APART,
+                        **(
+                            {"time_is_partly_estimated": True}
+                            if (named({**place, "variant": row["name"]}), version["model"], test["id"])
+                            in estimated
+                            else {}
+                        ),
+                        **measure.answers_for_claude(
+                            context.project,
+                            row["name"],
+                            entries[test["id"], row["name"]]["answers"],
+                        ),
                     }
                     for row in test["rows"]
                 },
@@ -122,7 +146,10 @@ def propose(context: Context) -> dict:
             writer_model=context.config["writer_model"],
             pilot_model=context.config["pilot_model"],
         )[0],
-        "validation_scores": _percents(scored["validation"]["metrics"]),
+        "validation_scores": {
+            **_percents(scored["validation"]["metrics"]),
+            **measure.answers_for_claude(context.project, measure.TRAINED, answers),
+        },
         "validation_by_type": by_kind(context.project, answers) if private else by_topic(answers),
         "failed_validation_answers": [{k: row[k] for k in ("question", "answer", "why")} for row in failed],
         "earlier_versions_of_this_run": history,

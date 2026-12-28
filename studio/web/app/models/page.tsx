@@ -10,7 +10,7 @@ import { Page } from "@/components/page";
 import { Thumb } from "@/components/painting";
 import { messageOf, post, remove } from "@/lib/api";
 import { type Curve, curveOf, loadMetrics } from "@/lib/curves";
-import { count, date, day, errorOf, lower, METHOD_NAMES, perAnswer, percent, plural, SETTING_LABELS, settingOf, size, usd } from "@/lib/format";
+import { count, date, day, errorOf, lower, METHOD_NAMES, perAnswer, percent, plural, sameClock, SETTING_LABELS, settingOf, size, usd } from "@/lib/format";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
 import { useCase } from "@/lib/use-case";
 import { standing, standingName } from "@/lib/verdict";
@@ -122,7 +122,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
     const questions = benchmark?.tests.find((one) => one.id === test)?.questions;
     const original = benchmark?.lines.find((line) => line.model === entry.model && line.kind === "original")?.tests[test];
     const own = lineOf(entry)?.tests[test];
-    return own && original && questions ? `On the ${lower(testName)}, ${lower(nameOf(entry))} takes ${perAnswer(own.seconds, questions)} per answer and the original ${perAnswer(original.seconds, questions)}.` : "";
+    return own && original && questions ? `On the ${lower(testName)}, ${lower(nameOf(entry))} takes ${perAnswer(own, questions)} per answer${sameClock(own, original) ? ` and the original ${perAnswer(original, questions)}` : ". The original was timed another way"}.` : "";
   };
   const actions = version.on_this_mac && (
     <>

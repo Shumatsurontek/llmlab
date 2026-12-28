@@ -9,7 +9,7 @@ import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
 import { Examples, Starts } from "@/components/starts";
-import { beforeTraining, count, duration, firstSentence, lasts, lower, modelName, perAnswer, percent, size, spanOf, usd } from "@/lib/format";
+import { beforeTraining, count, duration, firstSentence, lasts, lower, modelName, perAnswer, percent, sameClock, size, spanOf, usd } from "@/lib/format";
 import { nowOf, versionOf } from "@/lib/now";
 import { besideOf, firstRun } from "@/lib/runs";
 import { inSmallWords } from "@/lib/side";
@@ -83,7 +83,7 @@ function Latest({ data, line }: { data: Benchmark; line: BenchmarkLine }) {
   if (data.game) return <LatestPlayer line={line} newer={newer} />;
   const racer = (entry: BenchmarkLine, name: string, own: boolean) => {
     const found = entry.tests[test.id]!;
-    return { name, own, score: found.metrics[data.main_metric]!, low: found.low, high: found.high, each: perAnswer(found.seconds, test.questions) };
+    return { name, own, score: found.metrics[data.main_metric]!, low: found.low, high: found.high, each: sameClock(found, line.tests[test.id]!) ? `${perAnswer(found, test.questions)} each` : "timed another way" };
   };
   return (
     <section>

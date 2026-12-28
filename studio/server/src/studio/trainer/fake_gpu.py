@@ -13,7 +13,13 @@ from pathlib import Path
 from studio_gpu import checkpoints, methods
 from studio_gpu.inside import FIRST, points
 from studio_gpu.report import claim
-from studio_gpu.train import ALL_STEPS, ENDING_SECONDS, NO_PROGRESS, OUT_OF_TIME
+from studio_gpu.train import (
+    ALL_STEPS,
+    ENDING_SECONDS,
+    MAC_SAVES_EVERY_SECONDS,
+    NO_PROGRESS,
+    OUT_OF_TIME,
+)
 
 from studio import model_file
 from studio.games.rules import MOST_INVALID_IN_A_ROW
@@ -152,7 +158,8 @@ def train(machine: Machine) -> dict:
     if left_off is not None:
         state = left_off[1]
         first, sampled = state["step"], set(state["sampled"])
-        lowest, without_progress = state["lowest"], state["without_progress"]
+        lowest = math.inf if state["lowest"] is None else state["lowest"]
+        without_progress = state["without_progress"]
         kept_step = state["kept_step"]
         kept_loss = math.inf if state["kept_loss"] is None else state["kept_loss"]
         machine.send("resumed", step=first)
@@ -170,7 +177,7 @@ def train(machine: Machine) -> dict:
             "loss": loss,
             "validation": validation,
             "skill": skill_after(step),
-            "lowest": lowest,
+            "lowest": None if lowest == math.inf else lowest,
             "without_progress": without_progress,
             "kept_step": kept_step,
             "kept_loss": kept_loss if kept_step else None,
@@ -193,6 +200,7 @@ def train(machine: Machine) -> dict:
 
     if not first:
         sample(0)
+    saved_at = machine.elapsed
     for step in range(first + 1, total + 1):
         machine.spend(seconds)
         if machine.fault == "hang" and step > total // 3:
@@ -234,8 +242,10 @@ def train(machine: Machine) -> dict:
         if ended != ALL_STEPS:
             machine.send("log", line=f"Stopped at step {step}")
             break
-        if checked and saves and step < total:
+        due = machine.job["gpu"] == "mac" and machine.elapsed - saved_at > MAC_SAVES_EVERY_SECONDS
+        if saves and step < total and (checked or due):
             save(step)
+            saved_at = machine.elapsed
     machine.send("phase", name="Saving")
     if kept_step not in sampled:
         sample(kept_step)
@@ -287,7 +297,7 @@ def score(machine: Machine) -> dict:
         name, count = task["variant"]["name"], len(task["questions"])
         machine.send("phase", name=f"{task['variant']['label']}: {task['label']}")
         machine.spend(count * ANSWER_SECONDS)
-        given = task.get("given")
+        given, kept = task.get("given"), {one["index"]: one["reply"] for one in task.get("kept", ())}
         replies = (
             [reply["answer"] for reply in given]
             if given
@@ -296,6 +306,10 @@ def score(machine: Machine) -> dict:
                 for question, right in zip(task["questions"], task["right"], strict=True)
             ]
         )
+        answers = [
+            kept.get(index, {"answer": reply, "finished": True}) for index, reply in enumerate(replies)
+        ]
+        replies = [one["answer"] for one in answers]
         read = (
             [_read(rng, row, MEANINGS[name]) for row in task["rows"]]
             if not task["rules"]
@@ -307,7 +321,7 @@ def score(machine: Machine) -> dict:
         measured.append(
             {
                 "key": task["key"],
-                "answers": [{"answer": reply, "finished": True} for reply in replies],
+                "answers": answers,
                 "seconds": 0.0 if "given" in task else round(count * ANSWER_SECONDS, 1),
                 "meaning": [float(not broken) for broken in read]
                 if task["rules"]

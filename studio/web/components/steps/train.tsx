@@ -8,7 +8,8 @@ import { Cell, Loading, Notice, PlainButton, Row, Section, Table } from "@/compo
 import { StepPage } from "@/components/page";
 import type { StepProps } from "@/components/steps";
 import { eventsOf, Logs, savedAt, sinceLastStart } from "@/components/steps/events";
-import { bestSoFar, type Curve, curveOf, headlineOf } from "@/lib/curves";
+import { type Curve, curveOf, headlineOf } from "@/lib/curves";
+import { savedSteps } from "@/lib/saved-steps";
 import { count, duration, errorOf, plural, size, upper, usd } from "@/lib/format";
 import { messageOf, post } from "@/lib/api";
 import { useBenchmark, useStudio } from "@/lib/studio-context";
@@ -36,27 +37,26 @@ type SavedStep = { step: number; bytes: number };
 function savedOf(events: RunEvent[], loop: number, curve: Curve, trained: Trained | null): SavedStep[] {
   if (trained) return [{ step: trained.kept_step, bytes: 0 }];
   const last = eventsOf(events, loop, "train", "checkpoint").at(-1)?.payload;
-  if (!last) return [];
-  const best = bestSoFar(curve.checks.filter(([step]) => step <= last.step))?.[0] ?? last.step;
-  return best === last.step ? [{ step: last.step, bytes: last.bytes ?? 0 }] : [{ step: best, bytes: last.kept_bytes ?? 0 }, { step: last.step, bytes: (last.bytes ?? 0) - (last.kept_bytes ?? 0) }];
+  return last ? savedSteps(curve.checks, last) : [];
 }
 
 function SavedSteps({ curve, steps, kept, state, onMake }: { curve: Curve; steps: SavedStep[]; kept?: number; state: "running" | "stopped" | "done"; onMake?: () => void }) {
   if (state === "done" || steps.length === 0) return null;
   const best = steps[0]!.step;
   const last = steps.at(-1)!.step;
+  const checked = curve.checks.some(([step]) => step <= last);
   const sized = steps.some((entry) => entry.bytes > 0);
-  const use = (step: number) => (step === (kept ?? best) ? `The model so far${step === last ? ", and going on" : ""}` : "Going on") + (state === "running" && step === last ? " if it stops" : "");
+  const use = (step: number) => (checked && step === (kept ?? best) ? `The model so far${step === last ? ", and going on" : ""}` : "Going on") + (state === "running" && step === last ? " if it stops" : "");
   return (
     <Section title="Saved steps">
       <Table label="Saved steps" look="saved" least={420} columns={[{ label: "Step", width: 72 }, { label: "Error on unseen", width: 176 }, { label: "Used for" }, ...(sized ? [{ label: "Space", width: 88, end: true }] : []), ...(onMake ? [{ label: "", name: "Actions", width: 140, end: true }] : [])]}>
         {steps.map((entry) => (
           <Row key={entry.step}>
             <Cell num>{count(entry.step)}</Cell>
-            <Cell num>{curve.checks.filter(([step]) => step === entry.step).map(([, loss]) => errorOf(loss))}{entry.step === best && <span className="side-note">lowest</span>}</Cell>
+            <Cell num>{curve.checks.filter(([step]) => step === entry.step).map(([, loss]) => errorOf(loss))}{!curve.checks.some(([step]) => step === entry.step) ? <span className="quiet">Not checked yet</span> : entry.step === best && <span className="side-note">lowest</span>}</Cell>
             <Cell tone="quiet">{use(entry.step)}</Cell>
             {sized && <Cell end num>{entry.bytes > 0 ? size(entry.bytes) : ""}</Cell>}
-            {onMake && <Cell end>{entry.step === best && <PlainButton onClick={onMake}>Make a version</PlainButton>}</Cell>}
+            {onMake && <Cell end>{checked && entry.step === best && <PlainButton onClick={onMake}>Make a version</PlainButton>}</Cell>}
           </Row>
         ))}
       </Table>

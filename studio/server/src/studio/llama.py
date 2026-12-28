@@ -105,7 +105,10 @@ def end_left(home: Path) -> int:
 
 class LlamaServer:
     """One model in memory. macOS ends the process after `life_seconds`, even if the studio has crashed.
-    `mark` names the studio that opened it, when no job of its own does."""
+    `mark` names the studio that opened it, when no job of its own does. `ended` says that an answer is
+    complete although the model writes on, so that no time goes into words that nobody reads."""
+
+    _ended: Callable[[str], bool] | None = None
 
     def __init__(
         self,
@@ -117,8 +120,9 @@ class LlamaServer:
         mark: str = "",
         talks: int = PARALLEL,
         context: int = CONTEXT_TOKENS,
+        ended: Callable[[str], bool] | None = None,
     ) -> None:
-        self.model, self._url = model, ""
+        self.model, self._url, self._ended = model, "", ended
         port = _free_port()
         bounded = ["/usr/bin/perl", "-e", "alarm shift @ARGV; exec @ARGV", str(life_seconds)]
         command = [server, "-m", str(model), "--host", "127.0.0.1", "--port", str(port)]
@@ -184,9 +188,15 @@ class LlamaServer:
         """Writes after `opening`, piece by piece, for as long as `go_on` accepts the text so far. Closing the
         connection ends the writing in llama.cpp too. The second value says that the model ended by itself."""
         prompt = self._prompt(messages, thinking=False) + opening
-        body = json.dumps({**sampling, "prompt": prompt, "stream": True}).encode()
+        text, stopped_by = self._stream({**sampling, "prompt": prompt}, go_on)
+        return text, stopped_by not in ("", "limit")
+
+    def _stream(self, body: dict, go_on: Callable[[str], bool]) -> tuple[str, str]:
+        """The text, and what ended it in the words of llama.cpp, or nothing when `go_on` did."""
         request = urllib.request.Request(
-            f"{self._url}/completion", body, {"Content-Type": "application/json"}
+            f"{self._url}/completion",
+            json.dumps({**body, "stream": True}).encode(),
+            {"Content-Type": "application/json"},
         )
         text = ""
         with urllib.request.urlopen(request, timeout=ANSWER_SECONDS) as reply:
@@ -198,9 +208,9 @@ class LlamaServer:
                     raise StepFailed(f"llama.cpp stopped writing: {str(piece['error'])[:300]}")
                 text += piece["content"]
                 if not go_on(text):
-                    return text, False
+                    return text, ""
                 if piece["stop"]:
-                    return text, piece["stop_type"] != "limit"
+                    return text, piece["stop_type"]
         raise StepFailed("llama.cpp ended a message before its last word")
 
     def pick(
@@ -242,7 +252,9 @@ class LlamaServer:
             told["thought_cut"] = thought["stop_type"] == "limit"
             prompt += thought["content"] + THINKING_END + variant["after_thinking"]
         grammar = {"grammar": variant["grammar"]} if variant["grammar"] else {}
-        reply = self._post(
-            "/completion", {**body, **grammar, "prompt": prompt, "n_predict": sampling["max_tokens"]}
-        )
+        wanted = {**body, **grammar, "prompt": prompt, "n_predict": sampling["max_tokens"]}
+        if (ended := self._ended) is not None:
+            text, stopped_by = self._stream(wanted, lambda text: not ended(text))
+            return {"answer": text.strip(), "finished": stopped_by != "limit", **told}
+        reply = self._post("/completion", wanted)
         return {"answer": reply["content"].strip(), "finished": reply["stop_type"] != "limit", **told}

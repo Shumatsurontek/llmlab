@@ -210,7 +210,7 @@ def test_a_measure_saved_with_older_words_is_told_with_the_new_ones(held):
            SET result = json_set(result, '$.room', 'unclear', '$.title', 'Training may help a little')"""
     )
     assert desk.view()["result"]["title"] == "Too close to tell"
-    told = prompt_check.for_claude(held.connection, held.project)
+    told = prompt_check.for_claude(held.connection, held.paths, held.project, writer="stand-in")
     assert told[MODEL]["verdict"] == "Too close to tell"
 
 
