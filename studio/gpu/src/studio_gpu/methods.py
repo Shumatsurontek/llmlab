@@ -20,25 +20,32 @@ def files(method: str) -> tuple[str, ...]:
     return FULL_FILES if method == FULL else ADAPTER_FILES
 
 
-def positions(folder: str, *, long_texts: bool):
-    """The configuration of a model. LFM3 turns half of each head with the position, and its file labels that
-    in a way that transformers reads as the whole head. Short texts keep the label they were trained with."""
+def positions(folder: str):
+    """The configuration of a model, with its real positions. LFM3 turns half of each head with the position,
+    as llama.cpp does, and its file labels that in a way that transformers reads as the whole head."""
     from transformers import AutoConfig
 
     config = AutoConfig.from_pretrained(folder)
-    if long_texts:
-        for held in (getattr(config, "rope_parameters", None) or {}).values():
-            if isinstance(held, dict) and held.get("partial_rotary_factor", 1.0) < 1:
-                held["rope_type"] = PART_OF_THE_HEAD
+    for held in (getattr(config, "rope_parameters", None) or {}).values():
+        if isinstance(held, dict) and held.get("partial_rotary_factor", 1.0) < 1:
+            held["rope_type"] = PART_OF_THE_HEAD
     return config
 
 
-def load(method: str, folder: str, *, device: str, bf16: bool, long_texts: bool):
+def write_as_published(model, out: Path, *, original: str) -> None:
+    """The weights with the label of the original file, the one that the converter to GGUF knows."""
+    from transformers import AutoConfig
+
+    model.config.rope_parameters = getattr(AutoConfig.from_pretrained(original), "rope_parameters", None)
+    model.save_pretrained(out, max_shard_size=ONE_FILE)
+
+
+def load(method: str, folder: str, *, device: str, bf16: bool):
     """The original weights, ready for this method. Full fine-tuning trains in 32 bits."""
     import torch
     from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 
-    config = positions(folder, long_texts=long_texts)
+    config = positions(folder)
     if method == QLORA:
         squeezed = BitsAndBytesConfig(
             load_in_4bit=True,
@@ -135,20 +142,19 @@ def save(method: str, model, out: Path, *, original: str) -> None:
     import torch
 
     if method == FULL:
-        model.config.rope_parameters = positions(original, long_texts=False).rope_parameters
-        model.to(torch.bfloat16).save_pretrained(out, max_shard_size=ONE_FILE)
+        write_as_published(model.to(torch.bfloat16), out, original=original)
     else:
         model.save_pretrained(out)
     missing = [name for name in files(method) if not (out / name).is_file()]
     assert not missing, f"the trained files lack {missing}"
 
 
-def merged(method: str, *, original: str, trained: str, long_texts: bool = False):
+def merged(method: str, *, original: str, trained: str):
     """The complete trained model in 16 bits, always on top of the exact original weights."""
     import torch
     from transformers import AutoModelForCausalLM
 
-    config = positions(original, long_texts=long_texts)
+    config = positions(original)
     if method == FULL:
         return AutoModelForCausalLM.from_pretrained(trained, config=config, dtype=torch.bfloat16)
     from peft import PeftModel

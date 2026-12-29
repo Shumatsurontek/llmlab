@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 from conftest import PROJECTS
@@ -281,6 +283,47 @@ class Weight:
     @property
     def dtype(self) -> str:
         return self.data.dtype
+
+
+class PublishedLabels:
+    """What transformers reads in the files of the two kinds of models, with no weight."""
+
+    FILES: ClassVar = {
+        "lfm3": {
+            "full_attention": {"rope_type": "default", "rope_theta": 1e6, "partial_rotary_factor": 0.5},
+            "sliding_attention": {"rope_type": "default", "rope_theta": 1e4},
+        },
+        "qwen3": {"rope_type": "default", "rope_theta": 1e6},
+    }
+
+    @classmethod
+    def from_pretrained(cls, folder: str) -> SimpleNamespace:
+        return SimpleNamespace(rope_parameters=json.loads(json.dumps(cls.FILES[folder])))
+
+
+@pytest.fixture
+def labels(monkeypatch):
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(AutoConfig=PublishedLabels))
+
+
+def test_a_model_that_turns_half_of_each_head_learns_with_the_positions_it_is_used_with(labels):
+    found = methods.positions("lfm3").rope_parameters
+    assert found["full_attention"]["rope_type"] == "proportional"
+    assert found["sliding_attention"] == PublishedLabels.FILES["lfm3"]["sliding_attention"]
+
+
+def test_a_model_that_turns_whole_heads_keeps_its_own_label(labels):
+    assert methods.positions("qwen3").rope_parameters == PublishedLabels.FILES["qwen3"]
+
+
+def test_the_converter_gets_the_label_of_the_original_file(labels, tmp_path):
+    wrote = []
+    model = SimpleNamespace(
+        config=methods.positions("lfm3"), save_pretrained=lambda out, **named: wrote.append(out)
+    )
+    methods.write_as_published(model, tmp_path, original="lfm3")
+    assert wrote == [tmp_path]
+    assert model.config.rope_parameters == PublishedLabels.FILES["lfm3"]
 
 
 @pytest.mark.parametrize("began", ["16 bits", "32 bits"])
