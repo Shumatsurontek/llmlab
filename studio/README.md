@@ -42,7 +42,7 @@ A **version** is a trained model. A **run** is what makes it.
 | See what was gained and lost | Benchmark | A version against the best prompt of the same model, and what it lost elsewhere |
 | Use it | Models | A chat next to the original, and one GGUF file that works in other apps |
 | Watch models talk | Agents | Two to four of your models in one conversation |
-| See an agent that learned a game | **Crafting game**, in the list at the top left | It wins 65 of 73 games, against 4 with the best prompt. You can train your own |
+| See an agent that learned a game | **Crafting game**, in the list at the top left | It wins 65 of 73 games, against 4 with the best prompt. You can train your own, then let it [learn from its mistakes](docs/details.md#learn-from-its-mistakes) |
 
 **Saphira**, the squirrel, answers questions about your versions and can fill in the next run. She runs on Claude, and
 never starts, spends, approves or deletes anything.
@@ -96,5 +96,6 @@ its page at Hugging Face before you take rows. The studio repeats it on the **Da
 - [Results](docs/results.md): every score, with its likely range and what it doesn't prove.
 - [Details](docs/details.md): the pages, the command line, the methods, the judge, the money, private details, and how
   to add a use case.
-- [Studies](studies): the code behind two of the results, corrected games and paths in an ontology. The studio doesn't use it.
+- [Studies](studies): the code behind two of the results, corrected games and paths in an ontology. They stay as they
+  were measured: the studio has its own code for the first.
 - `make check` runs all the tests, the types and the build. It also needs `gitleaks`: `brew install gitleaks`.

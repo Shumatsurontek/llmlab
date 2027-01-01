@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from studio.api import create_app
 from studio.config import SIMULATED_FOLDER, TRAINER_VARIABLE, Paths
 from studio.db import dumps, initialise, session
+from studio.power import Gate
 from studio.settings import STARTING_SETTINGS
 from studio.trainer.fake import FAULT_VARIABLE, SPEED_VARIABLE, FakeTrainer
 
@@ -42,6 +43,17 @@ def fast(monkeypatch):
     monkeypatch.delenv(FAULT_VARIABLE, raising=False)
     monkeypatch.setattr("studio.gpu_job.POLL_SECONDS", 0.02)
     monkeypatch.setattr("studio.gpu_job.POLL_ERROR_BACKOFF_SECONDS", 0.05)
+
+
+@pytest.fixture(autouse=True)
+def a_mac_on_mains(monkeypatch):
+    """The studio waits for the charger, and a test on the real battery would wait with it for hours."""
+
+    def plugged_in() -> str:
+        return "Now drawing from 'AC Power'\n -InternalBattery-0\t100%; charged; present: true"
+
+    monkeypatch.setattr("studio.power.read", plugged_in)
+    monkeypatch.setattr(Gate.__init__, "__defaults__", (plugged_in,))
 
 
 @pytest.fixture(autouse=True)

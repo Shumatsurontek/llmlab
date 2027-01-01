@@ -36,3 +36,12 @@ class Skipped(Exception):
         super().__init__(reason)
         self.reason = reason
         self.outputs = outputs
+
+
+class NothingToDo(Exception):
+    """The run ends here, and that is its result. Nothing failed, so nothing is left to resume."""
+
+    def __init__(self, reason: str, outputs: dict) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.outputs = outputs

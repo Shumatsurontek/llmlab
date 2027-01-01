@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from studio_gpu.checkpoints import FREE_TO_CHANGE
 
-from studio import best_prompt, catalogue, estimate, examples, ledger, llama, measure
+from studio import best_prompt, catalogue, estimate, examples, ledger, llama, measure, mistakes
 from studio.benchmarks import results
 from studio.config import training_off
 from studio.errors import StepFailed, StudioError, Waiting
@@ -17,6 +17,7 @@ from studio.limits import gpu_budget_usd
 from studio.measure import TRAINED
 from studio.pipeline.context import Context, requested
 from studio.pipeline.jobs import last_checkpoint, no_room
+from studio.pipeline.mistakes import games_seconds
 from studio.pipeline.scoring import _missing, _reference_tasks, _tests
 from studio.settings import TrainSettings, Version, minutes_on, saved, too_long_here
 
@@ -99,6 +100,7 @@ def guesser(context: Context) -> Callable[[TrainSettings], dict]:
     model = context.config["model"]
     checks = results.run_seconds(context.connection, context.paths, model, context.config["benchmarks"])
     earlier = estimate.past(context.connection)
+    games = games_seconds(context) if mistakes.ASKED in context.config else 0
 
     def guess(chosen: TrainSettings) -> dict:
         return estimate.plan(
@@ -109,8 +111,9 @@ def guesser(context: Context) -> Callable[[TrainSettings], dict]:
             system=context.project.training_prompt,
             scoring=scoring,
             checks_seconds=checks,
+            games_seconds=games,
             done=_goes_on_from(context, chosen),
-            most_tokens=context.project.most_tokens,
+            most_tokens=context.most_tokens,
         )
 
     return guess
@@ -146,6 +149,8 @@ def _too_slow(plan: dict, chosen: TrainSettings, passes: int) -> str:
         what, change = (
             ("The benchmarks", " Choose fewer.")
             if slow["kind"] == "benchmark"
+            else ("The games of the comparison", "")
+            if slow["kind"] == "games"
             else ("Scoring this version", "")
         )
         return (
@@ -171,6 +176,7 @@ def make_plan(context: Context, settings: TrainSettings, *, approved: bool = Fal
         refusal = _not_ready(context, chosen)
         if not refusal and context.project.stays_here and catalogue.gpu(chosen.gpu).place != "mac":
             refusal = STAYS_HERE
+        refusal = refusal or mistakes.refuse_other_settings(context.config, chosen)
         refusal = refusal or too_long_here(chosen) or plan["lacks_memory"]
         passes = 0
         if not refusal and not plan["fits"]:
@@ -200,7 +206,7 @@ def make_plan(context: Context, settings: TrainSettings, *, approved: bool = Fal
         picked = {
             "gpu": machine.id,
             "auto_card": False,
-            "batch_size": machine.batch_size,
+            "batch_size": settings.batch_size if mistakes.ASKED in context.config else machine.batch_size,
             "most_minutes": minutes_on(machine.id, settings.most_minutes),
         }
         changes = {} if same else picked

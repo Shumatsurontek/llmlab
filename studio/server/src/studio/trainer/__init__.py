@@ -16,13 +16,14 @@ class Job:
     """`region`, `cores` and `memory_gb` only matter to a rented machine.
     `download_gb` is what its files weigh when bringing them here is paid.
     `app` is the name of its own app at Modal. Jobs sent before runs could train side by side shared one.
-    `spec` is plain JSON. train: the model, settings, train, validation, probes, total_steps.
+    `spec` is plain JSON. train: the model, settings, train, validation, probes, total_steps, and start when
+    it goes on from a trained version.
     export: the model, method, adapter, base_gguf, tools.
     original: the model, base_gguf, tools.
     score: base_gguf, trained_gguf, server, variants, sampling.
     inside: the model, method, adapter, system, rows, shown, done.
     activations: the model, method, adapter, system, messages.
-    benchmark: server, parts, tasks, subjects.
+    benchmark: server, parts, tasks, subjects, and read_on_disk when its answers are too many to send.
     swarm: server, subject, agents, said, changes, seed, most_messages, most_seconds.
     """
 

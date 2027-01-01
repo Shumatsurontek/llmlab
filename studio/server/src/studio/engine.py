@@ -25,6 +25,7 @@ from studio import (
     inside,
     ledger,
     longer,
+    mistakes,
     other_prompts,
     prompt_check,
     together,
@@ -34,7 +35,7 @@ from studio.benchmarks import offered
 from studio.checks import Checker
 from studio.config import Paths, previewing, training_off
 from studio.db import add_event, dumps, now, number_versions, session, transaction
-from studio.errors import NotSent, Refused, Skipped, Stopped, StudioError, Waiting
+from studio.errors import NothingToDo, NotSent, Refused, Skipped, Stopped, StudioError, Waiting
 from studio.examples import STAND_IN, unchecked
 from studio.judging import desk as judge_desk
 from studio.limits import (
@@ -52,7 +53,7 @@ from studio.pipeline.proposing import KEPT_ASIDE
 from studio.pipeline.scoring import ON_VALIDATION
 from studio.pipeline.training import MAKE_A_VERSION
 from studio.pipeline.writing import affordable, claude_ceiling
-from studio.projects import load_project
+from studio.projects import Project, load_project
 from studio.settings import TrainSettings, Version, saved, too_long_here
 from studio.steps import GPU_STEPS, STEP_NAMES, STEPS
 from studio.swarms import desk as swarm_desk
@@ -61,7 +62,7 @@ from studio.swarms import old as old_swarms
 from studio.trainer import Job, Trainer
 from studio.trainer.fake import FakeTrainer
 from studio.trainer.real import RealTrainer
-from studio.writer import WRITERS
+from studio.writer import WRITERS, writer_of
 
 IDLE_SECONDS = 0.4
 LOCK_RETRY_SECONDS = 1.0
@@ -108,6 +109,8 @@ HOLDS_THE_MACHINE = {
     "swarm": "Your models are talking together first",
     "activations": "The model is being looked at first",
     "inside": "The model is being looked at first",
+    "write": "Another version is playing first",
+    "compare": "Another version is playing first",
     "train": "Another version is being trained first",
     "export": "Another version is being saved first",
     "score": "Another version is being scored first",
@@ -268,12 +271,43 @@ def create(
             raise Refused(beyond)
         if not new_examples and not _learnable(connection, project_id, writer=writer):
             raise Refused("There is no example to learn from: none is approved or waiting for you.")
-        connection.execute(
-            "INSERT INTO pipelines VALUES (?, ?, ?, ?, 'running', '', ?, 1, ?, 0, ?, ?)",
-            (pipeline_id, project.id, trainer, writer, dumps(config), max_loops, now(), now()),
-        )
-        _add_loop(connection, pipeline_id, 1)
-        add_event(connection, pipeline_id, 1, STEP_NAMES[0], "step", {"status": "todo"})
+        _begin(connection, pipeline_id, project.id, (trainer, writer), config, max_loops=max_loops)
+    return pipeline_id
+
+
+def _begin(
+    connection: sqlite3.Connection,
+    pipeline_id: str,
+    project_id: str,
+    made_by: tuple[str, str],
+    config: dict,
+    *,
+    max_loops: int,
+) -> None:
+    """Inside the caller's transaction. `made_by` names the trainer, then the writer."""
+    connection.execute(
+        "INSERT INTO pipelines VALUES (?, ?, ?, ?, 'running', '', ?, 1, ?, 0, ?, ?)",
+        (pipeline_id, project_id, *made_by, dumps(config), max_loops, now(), now()),
+    )
+    _add_loop(connection, pipeline_id, 1)
+    add_event(connection, pipeline_id, 1, STEP_NAMES[0], "step", {"status": "todo"})
+
+
+def learn_from_mistakes(
+    connection: sqlite3.Connection, paths: Paths, trainer: Trainer, project: Project, source: tuple[str, int]
+) -> str:
+    """A run that starts from a trained version. It plays first, for free, and nothing is paid before the
+    person approves the price."""
+    _can_run(trainer.name)
+    config = mistakes.config(connection, paths, trainer.name, project, *source)
+    full = no_room(paths, trainer=trainer.name, method=config["settings"]["method"])
+    if full:
+        raise Refused(full)
+    made_by = (trainer.name, writer_of(trainer.name))
+    pipeline_id = uuid.uuid4().hex[:8]
+    with transaction(connection):
+        together.check_room(connection)
+        _begin(connection, pipeline_id, project.id, made_by, config, max_loops=1)
     return pipeline_id
 
 
@@ -869,6 +903,8 @@ def _run_step(connection, paths, trainer, pipeline: dict, name: str) -> None:
         reason = definition.title
     except Skipped as skipped:
         status, outcome = "skipped", {"outputs": skipped.outputs, "error": skipped.reason}
+    except NothingToDo as end:
+        status, outcome["outputs"], ending, reason = "done", end.outputs, "done", end.reason
     except Stopped as stopped:
         status, outcome["error"], ending, reason = "stopped", str(stopped), "stopped", str(stopped)
     except StudioError as error:
@@ -885,8 +921,17 @@ def _run_step(connection, paths, trainer, pipeline: dict, name: str) -> None:
                 (pipeline["id"], pipeline["loop"], name),
             )
         _end_step(connection, pipeline, name, status, seconds=time.monotonic() - started, **outcome)
+        if ending == "done":
+            _skip_the_rest(connection, pipeline)
         if ending is not None:
             _set_pipeline(connection, pipeline["id"], ending, reason)
+
+
+def _skip_the_rest(connection: sqlite3.Connection, pipeline: dict) -> None:
+    connection.execute(
+        "UPDATE steps SET status = 'skipped' WHERE pipeline_id = ? AND loop = ? AND status = 'todo'",
+        (pipeline["id"], pipeline["loop"]),
+    )
 
 
 @contextmanager

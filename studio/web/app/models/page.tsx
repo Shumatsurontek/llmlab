@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { LearnFromMistakes, useMistakes, WhyNot } from "@/components/learn-from-mistakes";
 import { Chat } from "@/components/chat";
 import { Answer, Bar, Button, ButtonLink, Cell, CodeBlock, Confirm, CopyButton, Empty, Facts, Fold, Loading, More, Note, Notice, OutLink, PickCell, Picker, Row, Table } from "@/components/kit";
 import { LossChart, markOf } from "@/components/loss-chart";
@@ -48,10 +49,11 @@ function Curves({ versions }: { versions: Version[] }) {
   );
 }
 
-function Trained({ version, rival, versions, onRival }: { version: Version; rival: Version | undefined; versions: Version[]; onRival: (value: string) => void }) {
+function Trained({ version, rival, versions, whyNot, onRival }: { whyNot: string; version: Version; rival: Version | undefined; versions: Version[]; onRival: (value: string) => void }) {
   const shown = rival ? [version, rival] : [version];
   const settings = (Object.keys(SETTING_LABELS) as Setting[]).filter((key) => key !== "gpu");
   const lines: [string, (entry: Version) => string][] = [
+    ...(shown.some((entry) => entry.goes_on_from) ? [["Goes on from", (entry: Version) => (entry.goes_on_from ? `${lower(nameOf({ ...entry, version: entry.goes_on_from }))}, and learned from its mistakes` : "the original model")] as [string, (entry: Version) => string]] : []),
     ["Examples", (entry) => `${count(entry.data.train)}, and ${count(entry.data.validation)} kept aside`],
     ["Approved by a person", (entry) => (entry.data.approved_by_person === 0 ? "None, checked automatically" : count(entry.data.approved_by_person))],
     ["How it ended", (entry) => entry.ending],
@@ -72,6 +74,7 @@ function Trained({ version, rival, versions, onRival }: { version: Version; riva
         </Table>
       ) : <Facts items={lines.map(([name, value]) => [name, value(version)])} />}
       <Curves versions={shown} />
+      {whyNot && !rival && <WhyNot version={version.version}>{whyNot}</WhyNot>}
       <Note><OutLink href={`/run/?id=${version.pipeline_id}&loop=${version.loop}&step=train`}>Open the run</OutLink></Note>
     </Fold>
   );
@@ -94,6 +97,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
   const test = benchmark?.main_test ?? "";
   const testName = benchmark?.tests.find((entry) => entry.id === test)?.name ?? "";
   const { only } = useCase();
+  const mistakes = useMistakes(version);
   const [all, setAll] = useState(false);
   const scoreOf = (entry: Version) => benchmark && standing(benchmark, lineOf(entry))?.said;
   const useful = versions.filter((entry) => entry === version || entry.on_this_mac || entry.state === "scoring" || Boolean(scoreOf(entry)));
@@ -129,6 +133,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
       <Confirm title={`Delete the file of ${lower(nameOf(version))}?`} action="Delete" keep="Keep it" danger onConfirm={() => void erase()} trigger={<Button>Delete the file</Button>}>
         This frees {size((version.bytes ?? 0) + version.weights_bytes)}{version.weights_bytes > 0 && ", with the trained weights kept to look inside it"}. Its scores and answers stay. You would have to train again to get the file back.
       </Confirm>
+      {benchmark?.game && mistakes && <LearnFromMistakes version={version} offer={mistakes} onProblem={setError} />}
       <Button kind="main" asChild><a href={`/api/pipelines/${version.pipeline_id}/loops/${version.loop}/model.gguf`} download>Save a copy</a></Button>
     </>
   );
@@ -165,7 +170,7 @@ function Versions({ versions, asked, benchmark, reload }: { asked: number; versi
       </Table>
       {fileless > 0 && <More aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide the versions without a file" : `Show ${plural(fileless, "version")} without a file`}</More>}
       {version.on_this_mac && !version.file_problem && <Chat key={`chat ${version.train_job}`} id={version.pipeline_id} loop={version.loop} name={nameOf(version)} best={lineOf(version)?.verdicts[test]?.best} note={timesOf(version)} />}
-      <Trained key={`trained ${version.train_job} ${beside}`} version={version} rival={rival} versions={versions} onRival={setBeside} />
+      <Trained key={`trained ${version.train_job} ${beside}`} version={version} rival={rival} versions={versions} whyNot={mistakes?.refusal ?? ""} onRival={setBeside} />
       {version.path && !version.file_problem && <LlamaCpp path={version.path} />}
     </Page>
   );

@@ -149,6 +149,9 @@ class Parts:
         self._folder = folder
         folder.mkdir(parents=True, exist_ok=True)
 
+    def path(self, name: str) -> Path:
+        return self._folder / name
+
     def load(self, name: str) -> dict | None:
         path = self._folder / f"{name}.json"
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None

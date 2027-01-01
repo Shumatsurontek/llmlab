@@ -327,6 +327,10 @@ def is_validation(question: str, conversation: str = "") -> bool:
     return int(hashlib.sha256(drawn.encode()).hexdigest(), 16) % VALIDATION_ONE_IN == 0
 
 
+def is_aside(row: dict) -> bool:
+    return row["aside"] if "aside" in row else is_validation(row["question"], row.get("conversation", ""))
+
+
 def balance(rows: list[dict]) -> dict[str, dict[str, int]]:
     """How many examples each topic and each language has, largest first."""
     return {
@@ -344,10 +348,16 @@ def freeze(connection: sqlite3.Connection, project: Project, *, writer: str, fol
     ]
     if leaked:
         raise Refused(f"{len(leaked)} approved examples are too close to a test set, first: {leaked[0]}")
+    return keep(connection, project, rows, folder=folder)
+
+
+def keep(connection: sqlite3.Connection, project: Project, rows: list[dict], *, folder: Path) -> dict:
+    """Writes the examples of a training in its folder, and as a version. A row says itself whether it is kept
+    aside when code chose, otherwise one in ten is."""
     folder.mkdir(parents=True, exist_ok=True)
     parts: dict[str, list[dict]] = {"train": [], "validation": []}
     for row in rows:
-        part = "validation" if is_validation(row["question"], row["conversation"]) else "train"
+        part = "validation" if is_aside(row) else "train"
         kept = {key: row[key] for key in ("question", "answer", "meaning", "topic")}
         parts[part].append({**kept, **before(row), **marked(row)} if row["history"] else kept)
     digest = hashlib.sha256()
@@ -384,6 +394,7 @@ def _version(
         kept = [
             {key: row[key] for key in ("question", "answer", "topic", "language", "approved_by")}
             | {key: row[key] for key in ("history", "conversation") if row[key]}
+            | {key: row[key] for key in ("aside", "mistake") if key in row}
             | ({"speaker": row["speaker"]} if row["speaker"] != PERSON else {})
             | marked(row)
             for row in rows

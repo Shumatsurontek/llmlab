@@ -8,6 +8,8 @@ from pathlib import Path
 
 from studio.config import Paths
 from studio.db import add_event, dumps, get_setting
+from studio.limits import MISTAKE_TOKENS
+from studio.mistakes import ASKED
 from studio.projects import Project
 from studio.settings import saved
 from studio.trainer import Trainer
@@ -41,6 +43,11 @@ class Context:
     @property
     def folder(self) -> Path:
         return self.paths.run_dir(self.id, self.loop)
+
+    @property
+    def most_tokens(self) -> int:
+        """A corrected game is read after two solved ones, so it is longer than the games of its use case."""
+        return MISTAKE_TOKENS if ASKED in self.config else self.project.most_tokens
 
     def should_stop(self) -> bool:
         row = self.connection.execute(

@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Response
 
-from studio import activations, engine, examples, inside, library, longer
+from studio import activations, engine, examples, inside, library, longer, mistakes
 from studio.benchmarks import desk as benchmark_desk
 from studio.benchmarks.kept import Kept
 from studio.config import Paths
@@ -56,6 +56,16 @@ def add(
     @app.post("/api/pipelines/{pipeline_id}/loops/{loop}/model/prompt")
     def add_prompt(pipeline_id: str, loop: int, _: Body, connection: Database) -> dict:
         return library.add_prompt(connection, paths, owner(connection, pipeline_id), pipeline_id, loop)
+
+    @app.get("/api/pipelines/{pipeline_id}/loops/{loop}/mistakes")
+    def read_mistakes(pipeline_id: str, loop: int, connection: Database) -> dict:
+        project = owner(connection, pipeline_id)
+        return mistakes.offer(connection, paths, trainer.name, project, pipeline_id, loop)
+
+    @app.post("/api/pipelines/{pipeline_id}/loops/{loop}/mistakes")
+    def learn_from_mistakes(pipeline_id: str, loop: int, _: Body, connection: Database) -> dict:
+        project = owner(connection, pipeline_id)
+        return {"id": engine.learn_from_mistakes(connection, paths, trainer, project, (pipeline_id, loop))}
 
     @app.get("/api/pipelines/{pipeline_id}/loops/{loop}/inside")
     def read_inside(pipeline_id: str, loop: int, connection: Database) -> dict:

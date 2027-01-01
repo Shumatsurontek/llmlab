@@ -9,7 +9,7 @@ import { ButtonLink, Loading, Note, OutLink } from "@/components/kit";
 import { Messages, Page } from "@/components/page";
 import { useCurve } from "@/components/painting";
 import { Examples, Starts } from "@/components/starts";
-import { beforeTraining, count, duration, firstSentence, lasts, lower, modelName, perAnswer, percent, sameClock, size, spanOf, usd } from "@/lib/format";
+import { beforeTraining, count, duration, firstSentence, lasts, lower, modelName, perAnswer, percent, plural, sameClock, size, spanOf, usd } from "@/lib/format";
 import { nowOf, versionOf } from "@/lib/now";
 import { besideOf, firstRun } from "@/lib/runs";
 import { inSmallWords } from "@/lib/side";
@@ -117,7 +117,7 @@ function Home({ studio, project, data }: { studio: Studio; project: Project; dat
   const wrong = lead?.tests[data.main_test]?.wrong ?? 0;
   const weak = (lead?.aside?.weak ?? []).map((topic) => lower(project.topics[topic] ?? topic)).join(" and ");
   const ideas = [
-    ...(lead && wrong > 0 ? [`Why did ${lower(lead.label)} get ${wrong} messages wrong?`] : []),
+    ...(lead && wrong > 0 ? [`Why did ${lower(lead.label)} get ${plural(wrong, "message")} wrong?`] : []),
     ...(weak && project.writable ? [`Plan ${ASKED_FOR} examples on ${weak}`] : []),
   ];
   if (run && !detail.data && !detail.error) return <Page title="Home"><Loading /></Page>;

@@ -7,13 +7,13 @@ import os
 import sys
 from pathlib import Path
 
-from studio.trainer import ConnectionLost, Ended, Job, Update
+from studio.trainer import ConnectionLost, Ended, Job, Update, fake_games
 from studio.trainer.local import LocalTrainer
 
 SPEED_VARIABLE = "STUDIO_FAKE_SPEED"
 FAULT_VARIABLE = "STUDIO_FAKE_FAULT"
 DEFAULT_SPEED = 12.0
-FAULTS = ("", "crash", "hang", "unstoppable", "full")
+FAULTS = ("", "crash", "hang", "unstoppable", "full", *fake_games.PLAYS_LIKE)
 OFFLINE_NAME = "offline"
 
 

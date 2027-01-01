@@ -407,6 +407,10 @@ def train(spec: dict, out: Path, report: Report) -> dict:
             self.pause()
             self.sample(state.global_step)
 
+    start = spec.get("start")
+    if start is not None:
+        model = methods.go_on(method, model, Path(start["folder"]), rank=settings["lora_rank"])
+        report.send("log", line="Goes on from a trained version")
     left = methods.untouched(method, model)
     if left:
         report.send("log", line=f"Layers left as they are, because they have rows of zeros: {len(left)}")
@@ -426,7 +430,9 @@ def train(spec: dict, out: Path, report: Report) -> dict:
         eval_dataset=Dataset.from_list(followed),
         **({"data_collator": turns.in_groups(at_once)} if every_answer else {}),
         processing_class=tokenizer,
-        peft_config=methods.adapter(
+        peft_config=None
+        if start is not None
+        else methods.adapter(
             method, rank=settings["lora_rank"], modules=tuple(spec["lora_modules"]), untouched=left
         ),
         callbacks=[live],

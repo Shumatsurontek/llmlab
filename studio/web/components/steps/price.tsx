@@ -17,7 +17,7 @@ import { useNarrow } from "@/lib/use-narrow";
 import { usePrompts } from "@/lib/use-prompts";
 import type { Job, OneOf, Place, Plan, PlanTogether, Proposal, Setting, Settings } from "@/lib/types";
 
-const JOBS: Record<Job["kind"], string> = { train: "Train", export: "Make the model file", score: "Score", benchmark: "More benchmarks" };
+const JOBS: Record<Job["kind"], string> = { train: "Train", export: "Make the model file", score: "Score", benchmark: "More benchmarks", games: "Play the comparison" };
 /** A refusal can end by itself: the battery charges, or another job finishes. */
 const REFUSED_RETRY_MS = 15_000;
 const WIDTH = 140;
@@ -68,7 +68,7 @@ function Together({ plan, versions, examples, home, error, busy, off, worth, rus
       </Section>
       {studio && <WaitForACard minutes={studio.limits.card_minutes} budget={studio.prices.budget_page} />}
       {method && (
-        <Fold title={`The same for all: ${count(settings.epochs)} passes, rank ${settings.lora_rank}, stops after ${patienceSaid(settings.patience)}`}>
+        <Fold title={`The same for all: ${plural(settings.epochs, "pass", "passes")}, rank ${settings.lora_rank}, stops after ${patienceSaid(settings.patience)}`}>
           <Pickers keys={SHARED as Parameters<typeof Pickers>[0]["keys"]} method={method} value={settings} disabled={busy} onChange={onChange} />
         </Fold>
       )}
@@ -146,6 +146,7 @@ export function PriceStep({ step, run, follow }: StepProps) {
   const never = endedEarly(step.status);
   const training = steps.find((entry) => entry.loop === step.loop && entry.name === "train")?.status ?? "todo";
   const compared = Boolean(group);
+  const learns = config.mistakes;
   const method = studio?.methods.find((entry) => entry.id === settings.method);
   const place = plan.places.find((entry) => entry.gpu === settings.gpu);
   const free = plan.worst_usd === 0;
@@ -189,12 +190,13 @@ export function PriceStep({ step, run, follow }: StepProps) {
         </Table>
       </Section>
       {studio && method && (
-        <Fold title={[`Method: ${method.name}`, method.uses_rank && `rank ${settings.lora_rank}`, `${count(settings.epochs)} passes`, settings.patience > 0 && `stops after ${patienceSaid(settings.patience)}`].filter(Boolean).join(", ")}>
+        <Fold title={[`Method: ${method.name}`, method.uses_rank && `rank ${settings.lora_rank}`, plural(settings.epochs, "pass", "passes"), settings.patience > 0 && `stops after ${patienceSaid(settings.patience)}`].filter(Boolean).join(", ")}>
           <SettingsGrid>
-            <Choice label={SETTING_LABELS.method} help={method.line} value={method.id} disabled={locked || compared || versions.length > 0} onChange={(next) => void change(withMethod(settings, studio.methods.find((entry) => entry.id === next)!))} options={studio.methods.map((entry) => ({ value: entry.id, label: entry.name }))} />
+            <Choice label={SETTING_LABELS.method} help={method.line} value={method.id} disabled={locked || compared || versions.length > 0 || learns !== undefined} onChange={(next) => void change(withMethod(settings, studio.methods.find((entry) => entry.id === next)!))} options={studio.methods.map((entry) => ({ value: entry.id, label: entry.name }))} />
           </SettingsGrid>
-          <Pickers keys={compared ? ["most_minutes"] : [...LEARNING, "keep", ...ENDING, ...(place?.gpu === "mac" ? [] : RENTED)]} method={method} value={settings} disabled={locked} onChange={(next) => void change(next)} />
+          <Pickers keys={compared ? ["most_minutes"] : [...LEARNING.filter((key) => !learns || key !== "lora_rank"), "keep", ...ENDING, ...(place?.gpu === "mac" ? [] : RENTED)]} method={method} value={settings} disabled={locked} onChange={(next) => void change(next)} />
           {compared && <Note>It is compared with other versions, so only its time limit can change.</Note>}
+          {learns && <Note>It goes on from version {learns.version}, so its method and its rank stay the same.</Note>}
           {from > 0 && <Note>Only the machine, the early stop and the time limit can change without starting again from step 1.</Note>}
           {place?.memory_gb !== undefined && <Note>It uses {memory(place.memory_gb, place.memory_measured)} of memory{place.gpu === "mac" ? " on this Mac" : ""}.</Note>}
         </Fold>
