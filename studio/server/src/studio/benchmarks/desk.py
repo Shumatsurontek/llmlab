@@ -348,7 +348,7 @@ def _keep(connection, paths: Paths, project: Project, version: dict, event: dict
     )
 
 
-def _meaning(gap: dict, *, score: float, guessing: float) -> dict:
+def meaning_of(gap: dict, *, score: float, guessing: float) -> dict:
     """What a change means, in words."""
     if not gap["certain"]:
         return {"tone": "quiet", "word": "Could be chance", "more": measure.unseen(gap["detectable"])}
@@ -410,7 +410,7 @@ def _on_tests(project: Project, told: dict, line: dict) -> list[dict]:
                 "before": sides[0],
                 "after": sides[1],
                 "gap": {name: gap[name] for name in GAP},
-                "meaning": _meaning(gap, score=sides[1]["score"], guessing=0.0),
+                "meaning": meaning_of(gap, score=sides[1]["score"], guessing=0.0),
                 "caution": test["caution"],
                 "key": after["key"],
                 "cut": " ".join(f"{name}: {said}." for name, side in whose for said in measure.limited(side)),
@@ -425,7 +425,7 @@ def _on_benchmarks(connection, paths: Paths, project: Project, version: dict) ->
         told = result(connection, paths, project, version, benchmark)
         if told is None:
             continue
-        meaning = _meaning(told["versus"], score=told["after"]["score"], guessing=benchmark.guessing)
+        meaning = meaning_of(told["versus"], score=told["after"]["score"], guessing=benchmark.guessing)
         instead = answers_instead(project) if benchmark.words else ""
         found.append(
             {

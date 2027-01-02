@@ -111,7 +111,7 @@ export type Studio = {
 };
 
 export type Job = {
-  kind: "train" | "export" | "score" | "benchmark"; gpu: Machine; expected_seconds: number; slowest_seconds?: number; expected_usd: number; max_seconds: number; worst_usd: number;
+  kind: "train" | "export" | "score" | "benchmark" | "games"; gpu: Machine; expected_seconds: number; slowest_seconds?: number; expected_usd: number; max_seconds: number; worst_usd: number;
 };
 export type Side = "first" | "last";
 /** Right, asked, and the 95% range of the share. */
@@ -178,7 +178,9 @@ export type Pipeline = Omit<PipelineSummary, "model" | "method" | "score" | "at"
   /** Whether it is the version kept from its comparison. */
   kept: boolean;
   next_version: { claude_usd: number; new_examples: number; refusal: string } | null;
-  config: { model: string; writer_model: string; pilot_model: string; claude_ceiling_usd: number; score_tests: boolean; benchmarks: string[]; settings: Settings; side_by_side?: OneOf[] };
+  config: { model: string; writer_model: string; pilot_model: string; claude_ceiling_usd: number; score_tests: boolean; benchmarks: string[]; settings: Settings; side_by_side?: OneOf[];
+    /** The version whose mistakes this run learns from. */
+    mistakes?: { pipeline_id: string; loop: number; version: number; train_job: string } };
   steps: Step[]; last_seq: number; gpu_unconfirmed: boolean;
 };
 
@@ -196,7 +198,7 @@ export type Payloads = {
   moved: { elapsed: number; usd: number };
   log: { line: string; elapsed?: number; usd?: number };
   phase: { name: string; elapsed?: number; usd?: number };
-  progress: { done: number; total: number; latest?: { question: string; answer: string }[]; model?: string };
+  progress: { done: number; total: number; won?: number; latest?: { question: string; answer: string }[]; model?: string };
   connection: { online: boolean; detail: string };
   step: { status: StepStatus | "loop"; error?: string };
 };
@@ -219,6 +221,8 @@ export type OnAside = { score: number; low: number; high: number; questions: num
 export type Version = {
   version: number; pipeline_id: string; loop: number; trained_at: string; model: string; settings: Settings; machine: string;
   data: { version: number; train: number; validation: number; approved_by_person: number }; train_job: string; training_seconds: number;
+  /** The version it learned from, mistakes included. */
+  goes_on_from: number | null;
   lost: Lost | null; loss: number; validation_loss: number; kept_step: number; steps: number; ending: string; bytes: number | null; path: string | null; on_this_mac: boolean; weights_here: boolean; weights_bytes: number; prompt_in_file: string | null; file_problem: string; state: Scoring; gpu_usd: number; claude_usd: number;
   peak_memory_gb: number | null; aside: OnAside | null;
 };
@@ -296,7 +300,7 @@ export type DataVersion = {
   made_by: { pipeline_id: string | null; loop: number | null; left_out: number };
 };
 export type Speaker = "user" | "tool";
-export type DataRow = { question: string; history?: { role: string; content: string }[]; learned?: number[]; speaker?: Speaker; answer: string; topic: string; language: string; approved_by: string; validation: boolean };
+export type DataRow = { question: string; history?: { role: string; content: string }[]; learned?: number[]; speaker?: Speaker; answer: string; topic: string; language: string; approved_by: string; validation: boolean; mistake?: string };
 export type TestMessage = { prompt: string; history: { role: string; content: string }[]; speaker?: Speaker; kind: string; meaning: string; reference: string };
 export type ProjectData = {
   versions: DataVersion[]; topics: Record<string, string>;
@@ -482,7 +486,7 @@ export type PromptCheck = {
   result: null | { messages: number; best: string; room: "room" | "little" | "unclear"; title: string; at: string; lines: { name: string; label: string; score: number; low: number; high: number; seconds: number; timed?: string; about?: boolean; cut?: Cut; filled?: number | null; before_rule?: number }[] };
 };
 export type CheckRow = {
-  id: string; name: string; general: boolean; asked: "messages" | "questions" | "games"; decides: boolean; detail: boolean; questions: number; studied: number; once?: boolean; against: "best prompt" | "original"; guessing: number;
+  id: string; name: string; general: boolean; asked: "messages" | "questions" | "games"; decides: boolean; detail: boolean; questions: number; studied: number; once?: boolean; against: string; guessing: number;
   before: Ranged; after: Ranged; gap: { gain: number; low: number; high: number; certain: boolean }; meaning: { tone: "good" | "bad" | "quiet"; word: string; more: string }; caution: string; key: string; cut?: string;
 };
 /** Every check of one version, and those it could still take. */

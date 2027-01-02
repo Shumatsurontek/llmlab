@@ -298,10 +298,10 @@ class StandInVoice:
         for found in prompt["looked_at"]:
             for test in found.get("on_the_tests", found.get("tests", [])):
                 gap = test.get("against_the_best_prompt_on_the_same_model", test)
+                if "verdict" not in gap:
+                    continue
                 title = "Real" if gap.get("gap_is_real") else "Could be chance"
-                rows.append(
-                    {"title": title, "value": "", "text": f"{test['test']}: {gap.get('verdict', '')}."}
-                )
+                rows.append({"title": title, "value": "", "text": f"{test['test']}: {gap['verdict']}."})
         answer = {
             "lead": "This is the simulation: Claude was not asked, and only the numbers below were read.",
             "rows": [] if reads else rows[:MOST_ROWS],

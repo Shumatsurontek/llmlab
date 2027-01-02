@@ -221,26 +221,38 @@ def right_letters(benchmark: Benchmark, row: dict) -> list[str]:
     return [LETTERS[(first - turn) % len(LETTERS)] for turn in range(places(benchmark))]
 
 
+def games(benchmark: Benchmark, played: Iterable[dict], *, name: str, label: str) -> dict:
+    """Whole games to play, asked the same way whichever they are."""
+    return {
+        "id": name,
+        "name": label,
+        "kind": benchmark.kind,
+        "variant": {
+            **PLAIN,
+            "system": opening.RULES,
+            "examples": [list(turn) for turn in opening.solved()],
+            "grammar": opening.GRAMMAR,
+        },
+        "sampling": {**SAMPLING, "max_tokens": benchmark.most_tokens},
+        "questions": [
+            {"prompt": opening.first_message(game["task"]), "book": game["book"], "task": game["task"]}
+            for game in played
+        ],
+        "shown": [],
+    }
+
+
+def games_key(task: dict, *, model: str, train_job: str) -> str:
+    """The same key means the same games, asked the same way, to the same weights."""
+    put = {name: value for name, value in task.items() if name != "name"}
+    held = [model, catalogue.model(model).revision, train_job, put]
+    return hashlib.sha256(dumps(held).encode()).hexdigest()[:20]
+
+
 def task(projects: Path, benchmark: Benchmark, asked_by: int | None = None) -> dict:
     """What a machine needs to ask every question. The right answers stay here."""
     if benchmark.kind == "game":
-        return {
-            "id": benchmark.id,
-            "name": benchmark.name,
-            "kind": benchmark.kind,
-            "variant": {
-                **PLAIN,
-                "system": opening.RULES,
-                "examples": [list(turn) for turn in opening.solved()],
-                "grammar": opening.GRAMMAR,
-            },
-            "sampling": {**SAMPLING, "max_tokens": benchmark.most_tokens},
-            "questions": [
-                {"prompt": row["question"], "book": row["book"], "task": row["task"]}
-                for row in rows(projects, benchmark)
-            ],
-            "shown": [],
-        }
+        return games(benchmark, rows(projects, benchmark), name=benchmark.id, label=benchmark.name)
     turns = range(places(benchmark, asked_by))
     return {
         "id": benchmark.id,

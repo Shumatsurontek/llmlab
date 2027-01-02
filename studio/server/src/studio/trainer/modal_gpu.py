@@ -8,7 +8,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from studio_gpu import guard, modal_job
+from studio_gpu import guard, methods, modal_job
 
 from studio.catalogue import GUARD_CORES, GUARD_MEMORY_MIB, MEMORY_CEILING
 from studio.config import PREVIEW_OFF, previewing
@@ -71,6 +71,7 @@ TOO_MANY_APPS = (
 NOT_CHECKED = (
     "Modal did not say whether another copy of the studio has a training there ({error}), so nothing was sent"
 )
+START_NOT_SENT = "The version to go on from could not be sent to Modal ({error}), so nothing was started"
 SENDER_KEY = "sender"
 CONFIRM_POLL_SECONDS = 0.5
 CANCEL_SEEN_SECONDS = 10
@@ -208,14 +209,31 @@ class ModalTrainer:
         with DEPLOYING:
             app, _ = self.definition(job)
             app.deploy(environment_name=None)
+        if modal_job.START in job.spec:
+            self._send_start(modal, job)
         with SENDING:
-            self._refuse_two_copies(modal, job)
+            try:
+                self._refuse_two_copies(modal, job)
+            except StepFailed:
+                self._forget(modal, modal_job.start_folder(job.id))
+                raise
             started = time.time()
             try:
                 call = modal.Function.from_name(_app(job), GUARD_NAME).spawn(self._watch(job))
             except _lost(modal) as problem:
                 raise AnswerLost from problem
         return f"{call.object_id}{CLOCK_MARK}{started:.0f}"
+
+    def _send_start(self, modal, job: Job) -> None:
+        """The trained version that this training goes on from. It is there before anything is paid."""
+        here, there = Path(job.spec[modal_job.START]["folder"]), modal_job.start_folder(job.id)
+        volume = modal.Volume.from_name(VOLUME_NAME, create_if_missing=True)
+        try:
+            with volume.batch_upload(force=True) as sending:
+                for name in methods.ADAPTER_FILES:
+                    sending.put_file(str(here / name), f"{there}/{name}")
+        except (modal.exception.Error, *_lost(modal)) as problem:
+            raise StepFailed(START_NOT_SENT.format(error=type(problem).__name__)) from problem
 
     def _refuse_two_copies(self, modal, job: Job) -> None:
         """Each copy counts its own spending only, so two of them never train at once on one account.
@@ -535,7 +553,11 @@ class ModalTrainer:
         number = 0
         while store.pop(modal_job.events_key(job.id, number), None) is not None:
             number += 1
+        for folder in (job.id, modal_job.start_folder(job.id)):
+            self._forget(modal, folder)
+
+    def _forget(self, modal, folder: str) -> None:
         try:
-            modal.Volume.from_name(VOLUME_NAME).remove_file(job.id, recursive=True)
+            modal.Volume.from_name(VOLUME_NAME).remove_file(folder, recursive=True)
         except modal.exception.NotFoundError:
             return

@@ -475,6 +475,35 @@ You can look at the result, and train your own on the same kind of game.
 - **A difference to know:** the benchmark shows two solved games before each game, to every model, because the best prompt
   needs them. The training games don't have them.
 
+### Learn from its mistakes
+
+On **Models**, a version trained on this game with LoRA can play new games and learn from its own mistakes. It is a run like
+the others, with its own first steps:
+
+1. **It plays 560 new games** on this Mac, for free: about 16 minutes at 1.7 s a game with
+   Qwen3 1.7B, plugged in. On battery the studio waits, because the Mac slows down there: 20 games took about 5 s each.
+2. **Code corrects them.** In each game with a mistake, won or lost, it keeps what the version did up to the mistake, then
+   writes the right calls. No model writes a correction.
+3. **You see the price** before any training. The training goes on from that version, on 200 to 350 corrected games and
+   11 perfect ones for every 7 corrected.
+4. **Both versions play the same 300 other games,** and take the same questions in arithmetic and general questions. The page
+   shows the games won with their range, the calls per game, and what was lost.
+
+What to know:
+
+- **The gain was measured once:** on this game, with one training. [The figures](results.md#learning-from-its-own-mistakes).
+  Another training can give less, or nothing. The whole path in the studio was tested in simulation only.
+- **It stops before the price** when the version wins under 20% of its games, over 85%, or when fewer than 200 games can be
+  corrected. Only the first training was measured, from a version at 59%: these limits are careful choices, not results.
+- **Three sets of games,** learned, played and test, each from its own recipes. Code compares the recipes and stops the run if
+  one is in two sets.
+- **What differs from the study:** a correction that starts after the real game had ended is left out. In the study, 38 of
+  the 350 were like that, and the effect of leaving them out wasn't measured. The studio also compares on 300 games, not
+  2,000, so a small gap can go unseen.
+- **Stop and resume** at any step. Finished games are kept, and a version never plays the same games twice: starting again
+  from the same version gives the same corrected games.
+- **Only this game:** elsewhere, code can't know the right call, so the action isn't offered.
+
 ## Inside the model
 
 - **Start:** only your click. It runs on this Mac in the studio's queue, after every run, and it is free. It takes about

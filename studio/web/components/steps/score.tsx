@@ -29,14 +29,14 @@ function Side({ side, own }: { side: CheckRow["before"]; own: boolean }) {
 
 const Named = ({ name, tone, strong, children }: { name: string; tone?: "quiet"; strong?: boolean; children: React.ReactNode }) => <td className={["end num", tone, strong && "strong"].filter(Boolean).join(" ")} data-name={name}>{children}</td>;
 
-function Line({ row, version, onRead }: { row: CheckRow; version: number; onRead: (id: string) => void }) {
+export function CheckLine({ row, version, onRead, named = true }: { row: CheckRow; version: number; onRead?: (id: string) => void; named?: boolean }) {
   const shown = sideBySide(row.before.score, row.after.score, row.gap.gain);
   const readable = row.general && !(row.once && row.id === GENERAL);
   return (
     <Row>
-      <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.asked}{row.decides && ", decides"}{row.detail && ", a detail"}{row.studied > 0 && `, ${count(row.studied)} left out`}{row.once && ", each asked once"}</small></PickCell>
+      <PickCell href={row.key ? `/evaluate/?key=${row.key}` : undefined} onPick={readable && onRead ? () => onRead(row.id) : undefined}>{row.name}<small>{count(row.questions)} {row.asked}{row.decides && ", decides"}{row.detail && ", a detail"}{row.studied > 0 && `, ${count(row.studied)} left out`}{row.once && ", each asked once"}</small></PickCell>
       <td><div className="pair" role="img" aria-label={`${row.against} ${shown.before}, version ${version} ${shown.after}`} data-guess={row.guessing > 0 || undefined}><Side side={row.before} own={false} /><Side side={row.after} own /></div></td>
-      <Named name="Compared with" tone="quiet">{shown.before}<small>{row.against}</small></Named>
+      <Named name="Compared with" tone="quiet">{shown.before}{named && <small>{row.against}</small>}</Named>
       <Named name={`Version ${version}`} strong>{shown.after}</Named>
       <Named name="Change">{shown.gap}<small>{signed(row.gap.low)} to {signed(row.gap.high)}</small></Named>
       <td className="means" data-tone={row.meaning.tone}>{row.meaning.word}{row.meaning.more && <small>{row.meaning.more}</small>}</td>
@@ -117,7 +117,7 @@ function Checks({ path, title }: { path: string; title?: string }) {
       {error && <Notice tone="error">{error}</Notice>}
       <Section title="">
         <Table label={`Benchmarks, what each is compared with, and version ${version}`} look="score" least={760} columns={[{ label: "Benchmark", width: 188 }, { label: <Axis />, name: "Scores from 0 to 100" }, { label: "Compared with", width: 120, end: true }, { label: `Version ${version}`, width: 96, end: true }, { label: "Change", width: 120, end: true }, { label: <span className="means">What it means</span>, name: "What it means", width: 196 }]}>
-          {shown.map((row) => <Line key={row.id} row={row} version={version} onRead={setRead} />)}
+          {shown.map((row) => <CheckLine key={row.id} row={row} version={version} onRead={setRead} />)}
           {missing.map((id, index) => (
             <tr key={id}>
               <td>{[...data.left, ...data.rows].find((check) => check.id === id)?.name ?? id}</td>

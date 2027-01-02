@@ -22,10 +22,13 @@ from studio_gpu.train import (
 )
 
 from studio import model_file
+from studio.games import player
 from studio.games.rules import MOST_INVALID_IN_A_ROW
 from studio.swarms import group
-from studio.trainer import fake_activations
+from studio.trainer import fake_activations, fake_games
+from studio.trainer.benchmark_job import Counted
 from studio.trainer.local import asked_in
+from studio.trainer.score_job import Parts
 from studio.trainer.swarm_job import converse
 
 BOOT_SECONDS = 25
@@ -418,6 +421,11 @@ def benchmark(machine: Machine) -> dict:
             if task["id"] not in subject["keys"]:
                 continue
             machine.send("phase", name=f"{task['name']}: {subject['label']}")
+            if machine.spec.get("read_on_disk"):
+                seconds = _on_disk(machine, task, subject)
+                machine.send("measured", benchmark=task["id"], subject=subject["name"], seconds=seconds)
+                measured += 1
+                continue
             half = len(task["questions"]) // 2
             for asked in (half, len(task["questions"])):
                 machine.spend(half * ANSWER_SECONDS)
@@ -428,6 +436,32 @@ def benchmark(machine: Machine) -> dict:
             if machine.fault == "crash":
                 raise RuntimeError("out of memory (simulated)")
     return {"measured": measured}
+
+
+def _on_disk(machine: Machine, task: dict, subject: dict) -> float:
+    """Answers that stay in their part, one line for each finished game, as the real job leaves them."""
+    parts, key = Parts(Path(machine.spec["parts"])), subject["keys"][task["id"]]
+    name = f"{key}-answers"
+    if (known := parts.load(name)) is not None:
+        return known["seconds"]
+    if task["kind"] != "game":
+        made = _made_up(task, subject["name"], BENCHMARK_SHARES[task["id"]]["trained"])
+        parts.save(name, made)
+        return made["seconds"]
+    lines = Counted(parts.path(f"{name}.jsonl"), machine, len(task["questions"]))
+    calls = {line["index"]: line["calls"] for line in lines.found}
+    for index, game, said in fake_games.play(task, subject, fault=machine.fault, seed=key, known=calls):
+        machine.spend(fake_games.GAME_SECONDS)
+        calls[index] = said
+        won = player.outcome(game["book"], game["task"], said).won
+        lines.add({"index": index, "calls": said, "won": won})
+        if machine.fault == "crash" and len(calls) > len(task["questions"]) // 2:
+            raise RuntimeError("out of memory (simulated)")
+    lines.close()
+    seconds = round(len(calls) * fake_games.GAME_SECONDS, 1)
+    answers = [{"answer": "\n".join(calls[index]), "finished": True} for index in range(len(calls))]
+    parts.save(name, {"answers": answers, "seconds": seconds})
+    return seconds
 
 
 class FakeModels:

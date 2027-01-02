@@ -167,3 +167,20 @@ def test_a_model_sees_the_whole_game_so_far_and_a_stopped_job_keeps_its_finished
     shares = [entry["share"] for entry in offered.grade(BENCHMARK, rows, found["answers"])]
     assert shares == [0, 1, 1, 1, 1, 1]
     assert max(asked) >= 4 and asked.count(0) == 5, "a game already played isn't played again"
+
+
+def test_the_time_of_a_game_counts_every_session_and_an_older_save_still_opens(tmp_path):
+    task = offered.task(PROJECTS, BENCHMARK)
+    task = {**task, "questions": task["questions"][:4]}
+    gate = SimpleNamespace(wait=lambda: None, paused_seconds=0.0)
+    lines = Lines(tmp_path / "games.jsonl")
+    lines.add({"index": 0, "calls": [FINISH]})
+    lines.add({"index": 1, "calls": [FINISH], "won": False, "run": "before the stop", "seconds": 40.0})
+    lines.add({"index": 2, "calls": [FINISH], "won": False, "run": "before the stop", "seconds": 70.0})
+    ask = SimpleNamespace(ask=lambda *given: {"answer": FINISH, "finished": True})
+    found = _play(ask, task, lines, gate)
+    lines.close()
+    assert 70 <= found["seconds"] < 75, "the longest of each session, added up, never only the last session"
+    again = Lines(tmp_path / "games.jsonl")
+    assert _play(ask, task, again, gate)["seconds"] == found["seconds"], "reading it again adds no time"
+    again.close()

@@ -151,6 +151,12 @@ def test_a_job_that_modal_moves_goes_on_in_the_time_that_remains(rented):
     assert batches[1][0]["elapsed"] >= 500, "the time and the price go on from the first machine"
 
 
+def test_a_training_that_goes_on_from_a_version_reads_it_at_modal(rented, tmp_path):
+    spec = {**JOB.spec, "start": {"folder": "/a/folder/of/this/mac", "sha": "1"}}
+    assert rented.run(spec=spec)["result"] == {"steps": 1}
+    assert rented.specs[0]["start"] == {"folder": str(tmp_path / "job-start"), "sha": "1"}
+
+
 def test_a_job_moved_when_no_time_is_left_ends_at_once(rented):
     rented.store.update({claim_key("job"): "call", first_start_key("job"): time.time() - 701})
     assert "no time was left" in rented.run()["error"]

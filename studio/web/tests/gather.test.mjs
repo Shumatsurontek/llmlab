@@ -96,3 +96,24 @@ test("a carried agent lands on the nearest free place, or on somebody when four 
   assert.equal(landingAt(290, middles, [true, true, true, true], false), 1);
   assert.equal(landingAt(290, middles, [true, true, false, false], true), 1, "one already in can change places");
 });
+
+const looks = await readFile("theme/looks.css", "utf8");
+const both = (name, from = looks) => from.match(new RegExp(`${name}[^#]*light-dark\\((#\\w{6}), (#\\w{6})\\)`)).slice(1);
+const light = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((part) => (part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4)).reduce((sum, part, at) => sum + part * [0.2126, 0.7152, 0.0722][at], 0);
+const contrast = (one, two) => { const [low, high] = [light(one), light(two)].sort((a, b) => a - b); return (high + 0.05) / (low + 0.05); };
+
+test("the painted part of an animal stands out from the page in both themes, whatever its color", async () => {
+  const page = both("--surface:", await readFile("theme/tokens.css", "utf8"));
+  for (const color of palette.colors) both(`data-color="${color}"`).forEach((own, at) => assert.ok(contrast(own, page[at]) >= 3, `${color} on ${page[at]}`));
+});
+
+test("an agent's color is for its ears, wings or spines: its body keeps the same calm color as Saphira's", () => {
+  assert.equal(looks.match(/--paint-ink:/g).length, 1);
+});
+
+test("Saphira's small drawing is used up to 24 pixels, where the brushwork would hide the S of her tail", async () => {
+  const source = await readFile("components/squirrel.tsx", "utf8");
+  assert.match(source, /SMALL = 24;/);
+  const [, small] = source.split("const ANIMALS")[0].split("\n").filter((line) => line.startsWith("  (id)"));
+  assert.equal(small.match(/stroke="/g).length, 1, "one edge on one flat color");
+});

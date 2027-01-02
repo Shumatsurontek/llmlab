@@ -7,7 +7,7 @@ import shutil
 
 from studio_gpu import checkpoints, methods
 
-from studio import catalogue, examples, gpu_job, model_file
+from studio import catalogue, examples, gpu_job, mistakes, model_file
 from studio.asked import before, halfway
 from studio.errors import StepFailed
 from studio.pipeline.context import Context
@@ -35,6 +35,9 @@ def train(context: Context) -> dict:
     if context.decision is not None and context.decision.get(MAKE_A_VERSION):
         return _version_of_checkpoint(context, agreed)
 
+    asked = context.config.get(mistakes.ASKED)
+    start = {} if asked is None else {"start": mistakes.start_of(context.paths, asked)}
+
     def make() -> Job:
         return _job(
             context,
@@ -51,13 +54,14 @@ def train(context: Context) -> dict:
                     for row in map(halfway, validation[:PROBES])
                 ],
                 "form": context.project.form.name,
-                "most_tokens": context.project.most_tokens,
+                "most_tokens": context.most_tokens,
                 "resume": gpu_job.earlier(context, gpu=settings["gpu"]),
                 "most_seconds": next(job["max_seconds"] for job in agreed["jobs"] if job["kind"] == "train"),
                 "total_steps": agreed["total_steps"],
                 "seconds_per_step": agreed["seconds_per_step"],
                 "tokens_per_step": agreed["tokens_per_step"],
                 "readings_per_step": agreed.get("readings_per_step", 1),
+                **start,
             },
         )
 

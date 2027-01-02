@@ -125,6 +125,7 @@ def models(connection: sqlite3.Connection, paths: Paths, project: Project) -> li
             {
                 **made,
                 "version": row["number"],
+                "goes_on_from": json.loads(row["config"]).get("mistakes", {}).get("version"),
                 "trained_at": row["ended_at"],
                 "settings": settings,
                 "machine": catalogue.gpu(settings["gpu"]).name,
@@ -346,10 +347,25 @@ def add_prompt(
         REWRITING.release()
 
 
+def _learned_from(connection: sqlite3.Connection, pipeline_id: str, loop: int) -> bool:
+    """Whether this version plays for a run, or its next one is being made."""
+    return (
+        connection.execute(
+            """SELECT 1 FROM pipelines WHERE status IN ('running', 'waiting')
+               AND json_extract(config, '$.mistakes.pipeline_id') = ?
+               AND json_extract(config, '$.mistakes.loop') = ?""",
+            (pipeline_id, loop),
+        ).fetchone()
+        is not None
+    )
+
+
 def delete_model(connection: sqlite3.Connection, paths: Paths, pipeline_id: str, loop: int) -> dict:
     """Deletes the model file, and the weights of a full fine-tuning if they were kept. Its scores, data and
     settings stay, so the history remains readable."""
     path = _idle_model(connection, paths, pipeline_id, loop)
+    if _learned_from(connection, pipeline_id, loop):
+        raise Refused("A run is learning from this version's mistakes. Stop it, or wait for its end.")
     if connection.execute(
         """SELECT 1 FROM (SELECT pipeline_id, loop, status FROM insides
                           UNION ALL SELECT pipeline_id, loop, status FROM activations
@@ -926,8 +942,5 @@ def data_version(connection: sqlite3.Connection, project: Project, version: int)
             for name in ("version", "sha", "train", "validation", "approved_by_person", "created_at")
         },
         "summary": json.loads(row["summary"]),
-        "rows": [
-            {**entry, "validation": examples.is_validation(entry["question"], entry.get("conversation", ""))}
-            for entry in kept
-        ],
+        "rows": [{**entry, "validation": examples.is_aside(entry)} for entry in kept],
     }

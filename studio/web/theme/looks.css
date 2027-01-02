@@ -1,4 +1,4 @@
-/* Load after mark.css and saphira.css. It changes nothing while the look is "today". */
+/* Load after mark.css and saphira.css. */
 :root, .mark {
   --paint-sky: light-dark(#2f6397, #6f9fd4);
   --paint-dusk: light-dark(#5b88b8, #a9c8e6);
@@ -9,25 +9,24 @@
   --paint-ink: light-dark(#1b2c21, #f3eedd);
 }
 @layer components {
-  .side .mark[data-look]:not([data-look="today"]) { color-scheme: dark; }
-  .tile:has(> .mark[data-look]:not([data-look="today"])) { background: none; }
-  .tile > .mark[data-look]:not([data-look="today"]) { width: 20px; height: 20px; }
+  .side .mark { color-scheme: dark; }
+  .tile:has(> .mark) { background: none; }
+  .tile > .mark { width: 20px; height: 20px; }
   .mark > .edge { display: none; }
-  .sitting .mark[data-look]:not([data-look="today"]) { color-scheme: dark; }
+  .sitting .mark { color-scheme: dark; }
   .sitting .mark > .edge { display: block; stroke: currentColor; stroke-width: 5; stroke-linejoin: round; }
+  :root:not([data-painting="off"]) .agents :is(.places, .carried[data-over="true"]) .mark { filter: drop-shadow(0 0 1px #14241b) drop-shadow(0 0 1px #14241b); }
 }
 .mark[data-color="blue"] { --own: light-dark(#1b2ec0, #3d65f6); }
 .mark[data-color="straw"] { --own: light-dark(#a88830, #f0ce7a); }
-.mark[data-color="plum"] { --own: light-dark(#551166, #9452a7); }
+.mark[data-color="plum"] { --own: light-dark(#701786, #9d5cb0); }
 .mark[data-color="cyan"] { --own: light-dark(#1e95ae, #7ae3fe); }
-.mark[data-color="brick"] { --own: light-dark(#7a4a43, #af7c72); }
-.mark[data-color="cream"] { --own: light-dark(#1b2c21, #fffdf6); }
+.mark[data-color="brick"] { --own: light-dark(#8f4a3e, #af7c72); }
+.mark[data-color="cream"] { --own: light-dark(#348978, #63c7b0); }
 .mark[data-color="lilac"] { --own: light-dark(#6365aa, #a1a5f0); }
 .mark[data-color="ochre"] { --own: light-dark(#906419, #d4a460); }
 .mark[data-color] {
-  --coat: light-dark(color-mix(in oklab, #1b2c21, var(--own) 88%), color-mix(in oklab, #f3eedd, var(--own) 82%));
-  --shine: color-mix(in oklab, var(--own), light-dark(#1b2c21, #fffdf6) 30%);
+  --shine: color-mix(in oklab, var(--own), light-dark(#1b2c21, #fffdf6) 24%);
   --paint-sky: var(--own); --paint-ember: var(--own); --paint-field: var(--own);
   --paint-dusk: var(--shine); --paint-sun: var(--shine); --paint-leaf: var(--shine);
-  --paint-ink: var(--coat); color: var(--coat);
 }

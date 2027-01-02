@@ -90,6 +90,17 @@ def adapter(method: str, *, rank: int, modules: tuple[str, ...], untouched: list
     )
 
 
+def go_on(method: str, model, folder: Path, *, rank: int):
+    """The model with the add-on of a trained version, ready to learn further. The add-on keeps its shape."""
+    from peft import PeftModel
+
+    assert method == LORA, "only a version trained with LoRA learns further"
+    found = PeftModel.from_pretrained(model, str(folder), is_trainable=True)
+    size = found.peft_config["default"].r
+    assert size == rank, f"this version has an add-on of rank {size}, and rank {rank} was approved"
+    return found
+
+
 def in_the_same_precision(base):
     """A trainer that goes on from a save with the number of bits it began with. QLoRA trains its add-on in
     16 bits, and peft loads every add-on in 32."""

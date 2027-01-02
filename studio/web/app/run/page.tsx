@@ -8,10 +8,12 @@ import { Answer, Button, ButtonLink, Confirm, Loading, Notice, Switch } from "@/
 import { Page, RunFrameContext, StepPage } from "@/components/page";
 import { SideBySidePage, type SidePart } from "@/components/side-by-side";
 import { PARTS, STEP_VIEWS } from "@/components/steps";
+import { MISTAKE_TITLES, MISTAKE_VIEWS } from "@/components/steps/mistakes";
 import { eventsOf, savedAt } from "@/components/steps/events";
 import { messageOf, post } from "@/lib/api";
 import { useStudio } from "@/lib/studio-context";
 import { count, ended, ordinal, usd } from "@/lib/format";
+import { endOf, stoppedEarly } from "@/lib/mistakes";
 import { TITLE } from "@/lib/preview";
 import { asideHref } from "@/lib/setups";
 import type { Comparison, Pipeline, Plan, RunEvent, Step, StepName } from "@/lib/types";
@@ -27,6 +29,7 @@ function currentStep(pipeline: Pipeline): Step {
   const own = pipeline.steps.filter((step) => step.loop === pipeline.loop);
   const next = own.find((step) => step.status !== "done" && step.status !== "skipped");
   if (next) return next;
+  if (pipeline.config.mistakes) return endOf(pipeline)!;
   const compared = pipeline.steps.filter((step) => step.name === "compare" && step.status === "done").at(-1);
   const best = (compared?.outputs as Partial<Comparison> | undefined)?.best_loop;
   return pipeline.steps.find((step) => step.name === "score" && step.loop === best) ?? own.findLast((step) => step.status === "done") ?? own.at(-1)!;
@@ -71,10 +74,11 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
   const here = useRef<HTMLAnchorElement>(null);
   const titles = Object.fromEntries((studio?.steps ?? []).map((step) => [step.name, step.title]));
   const own = pipeline.steps.filter((step) => step.loop === active.loop);
-  const gone = (step: Step) => READ_ELSEWHERE.includes(step.name) && isOver(step);
-  const parts = PARTS.map((part) => ({ ...part, steps: part.steps.map((name) => own.find((step) => step.name === name)!) }));
-  const open = parts.find((part) => part.steps.includes(active))!;
-  const reached = open.steps.filter((step) => step.status !== "todo" && (step === active || !gone(step)));
+  const learns = Boolean(pipeline.config.mistakes), stopped = stoppedEarly(pipeline);
+  const gone = (step: Step) => READ_ELSEWHERE.includes(step.name) && isOver(step) && !(learns && step.name === "compare");
+  const parts = PARTS.filter((part) => !learns || !part.steps.includes("propose")).map((part) => ({ ...part, steps: part.steps.map((name) => own.find((step) => step.name === name)!) }));
+  const open = parts.find((part) => part.steps.includes(active)) ?? parts.at(-1)!;
+  const reached = open.steps.filter((step) => step.status !== "todo" && !(stopped && step.status === "skipped") && (step === active || !gone(step)));
   const link = (step: Step) => `/run/?id=${pipeline.id}&loop=${step.loop}&step=${step.name}`;
   useEffect(() => { here.current?.scrollIntoView({ block: "nearest", inline: "center" }); }, [open.title]);
   return {
@@ -84,7 +88,7 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
           const busy = part.steps.find((step) => !isOver(step) && step.status !== "todo");
           const read = part.steps.filter((step) => !gone(step));
           const last = read.findLast((step) => step.status === "done") ?? read.findLast((step) => step.status === "skipped");
-          const target = busy ?? last;
+          const target = stopped && part.steps.every((step) => step.status === "skipped") ? undefined : busy ?? last;
           const state = busy ?? (part.steps.every(isOver) ? last : undefined);
           const content = <>{state && <StepIcon step={state} events={events} />}{part.title}</>;
           return target
@@ -95,7 +99,7 @@ function usePlaces(pipeline: Pipeline, active: Step, events: RunEvent[]) {
     ),
     inside: reached.length > 1 && (
       <nav className="inside" aria-label={`Steps of ${open.title}`}>
-        {reached.map((step) => <Link key={step.name} href={link(step)} aria-current={step === active ? "step" : undefined}>{titles[step.name] ?? ""}</Link>)}
+        {reached.map((step) => <Link key={step.name} href={link(step)} aria-current={step === active ? "step" : undefined}>{(learns && MISTAKE_TITLES[step.name]) || (titles[step.name] ?? "")}</Link>)}
       </nav>
     ),
   };
@@ -175,7 +179,7 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
 
   const now = currentStep(pipeline);
   const active = pipeline.steps.find((step) => step.loop === Number(query.get("loop")) && step.name === query.get("step")) ?? now;
-  const View = STEP_VIEWS[active.name];
+  const View = (pipeline.config.mistakes && MISTAKE_VIEWS[active.name]) || STEP_VIEWS[active.name];
   const { parts, inside } = usePlaces(pipeline, active, run.events);
   const plan = pipeline.steps.find((step) => step.loop === now.loop && step.name === "price")!.outputs as Partial<Plan>;
   const [trained, scored] = (["train", "score"] as const).map((name) => pipeline.steps.find((step) => step.loop === active.loop && step.name === name));
@@ -203,7 +207,7 @@ function OpenRun({ run, pipeline }: { run: Run; pipeline: Pipeline }) {
       {(working || pipeline.gpu_unconfirmed) && (!pipeline.group || pipeline.kept || waiting) && <StopButton pipeline={pipeline} saved={saved} onDone={() => void refresh()} onProblem={setProblem} />}
       {active !== now && working && <Button onClick={follow}>{waiting ? (now.name === "price" ? "See the price" : "Read the examples") : "Follow the run"}</Button>}
       {active.name === "train" && scored?.status === "done" && <ButtonLink kind="main" href={`/run/?id=${id}&loop=${active.loop}&step=score`}>See the score</ButtonLink>}
-      {pipeline.status === "done" && active.name !== "train" && active.name !== "compare" && active.name !== "propose" && active.name !== "export" && <ButtonLink kind="main" href={pipeline.config.score_tests ? "/benchmark/" : asideHref(trained?.inputs.data_version as number | undefined)}>See the benchmark</ButtonLink>}
+      {pipeline.status === "done" && !stoppedEarly(pipeline) && active.name !== "train" && active.name !== "compare" && active.name !== "propose" && active.name !== "export" && <ButtonLink kind="main" href={pipeline.config.score_tests ? "/benchmark/" : asideHref(trained?.inputs.data_version as number | undefined)}>See the benchmark</ButtonLink>}
     </>
   );
   const notices = (

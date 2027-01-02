@@ -14,8 +14,15 @@ FLUSH_SECONDS = 1.0
 MAX_BATCH = 200
 CLOSE_SECONDS = 30
 ERROR_CHARS = 500
+START = "start"
 TAKEN = "It was cancelled before it started."
 MOVED_TOO_LATE = "Modal took its machine back when no time was left. Resume goes on from the last check."
+
+
+def start_folder(job_id: str) -> str:
+    """Where the studio puts the trained version that this job goes on from. It is beside the job's own
+    folder, which only the job makes."""
+    return f"{job_id}-{START}"
 
 
 def first_start_key(job_id: str) -> str:
@@ -121,6 +128,8 @@ def _run(job: dict) -> dict:
     report = DictReport(store, job["id"], volume, before=spent)
     out = Path(VOLUME_FOLDER) / job["id"]
     spec = {**job["spec"], "most_seconds": left}
+    if START in spec:
+        spec[START] = {**spec[START], "folder": str(Path(VOLUME_FOLDER) / start_folder(job["id"]))}
     if moved:
         spec["resume"] = [*spec["resume"], job["id"]]
         report.send("moved")

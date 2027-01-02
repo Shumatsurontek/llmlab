@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from pathlib import Path
 
 from studio_gpu.report import FolderReport
@@ -28,13 +29,18 @@ class Counted(Lines):
         super().add(line)
         if time.monotonic() - self._told > TELL_SECONDS:
             self._told = time.monotonic()
-            self._report.send("progress", done=len(self.found), total=self._total)
+            self._report.send("progress", done=len(self.found), total=self._total, **self._won())
+
+    def _won(self) -> dict:
+        """Nothing when these aren't games, or when some were saved before a win was written down."""
+        known = all("won" in line for line in self.found)
+        return {"won": sum(line["won"] for line in self.found)} if known else {}
 
 
 def _play(server: LlamaServer, task: dict, lines: Lines, gate: Gate) -> dict:
     """Whole games, a few at a time. Each turn is one call, asked after everything said before it."""
     known = {line["index"]: line["calls"] for line in lines.found}
-    started, paused = time.monotonic(), gate.paused_seconds
+    run, started, paused = uuid.uuid4().hex, time.monotonic(), gate.paused_seconds
 
     def play(index: int) -> None:
         game = task["questions"][index]
@@ -46,21 +52,26 @@ def _play(server: LlamaServer, task: dict, lines: Lines, gate: Gate) -> dict:
             ]
 
         known[index] = player.play(answer, game["book"], game["task"])
-        lines.add({"index": index, "calls": known[index]})
+        won = player.outcome(game["book"], game["task"], known[index]).won
+        spent = time.monotonic() - started - (gate.paused_seconds - paused)
+        lines.add({"index": index, "calls": known[index], "won": won, "run": run, "seconds": round(spent, 2)})
 
     in_parallel(play, [index for index in range(len(task["questions"])) if index not in known])
-    seconds = time.monotonic() - started - (gate.paused_seconds - paused)
+    longest: dict[str, float] = {}
+    for line in lines.found:
+        longest[line.get("run", "")] = max(longest.get(line.get("run", ""), 0.0), line.get("seconds", 0.0))
     answers = [
         {"answer": "\n".join(known[index]), "finished": True} for index in range(len(task["questions"]))
     ]
-    return {"answers": answers, "seconds": round(seconds, 2)}
+    return {"answers": answers, "seconds": round(sum(longest.values()), 2)}
 
 
 WAYS = {"choice": choose, "game": _play}
 
 
 def measure(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int) -> dict:
-    """Each benchmark is sent as soon as it is done, so that a stopped job keeps those before."""
+    """Each benchmark is sent as soon as it is done, so that a stopped job keeps those before. With
+    `read_on_disk` its answers stay in their part, where the studio reads them."""
     parts, gate, done = Parts(Path(spec["parts"])), Gate(report.send), 0
     for subject in spec["subjects"]:
         gate.phase(f"Loading {subject['label']}")
@@ -85,7 +96,8 @@ def measure(spec: dict, folder: Path, report: FolderReport, *, max_seconds: int)
                     )
                     lines.close()
                     parts.save(f"{key}-answers", part)
-                report.send("measured", benchmark=task["id"], subject=subject["name"], **part)
+                told = {"seconds": part["seconds"]} if spec.get("read_on_disk") else part
+                report.send("measured", benchmark=task["id"], subject=subject["name"], **told)
                 done += 1
         finally:
             server.close()

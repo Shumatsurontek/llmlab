@@ -21,6 +21,7 @@ from studio.limits import (
     BENCHMARK_MAX_SECONDS,
     DOWNLOAD_ATTEMPTS,
     EXPORT_MAX_SECONDS,
+    PLAY_MAX_SECONDS,
     SCORE_MAX_SECONDS,
     SHORT_TOKENS,
     TRAIN_LONGEST_SECONDS,
@@ -416,11 +417,13 @@ def plan(
     system: str,
     scoring: Span,
     checks_seconds: float = 0,
+    games_seconds: float = 0,
     done: int = 0,
     most_tokens: int = 0,
 ) -> dict:
     """`system` holds the instructions that the model reads with each example. `checks_seconds` is
-    the time of the general checks that a person added to the run.
+    the time of the general checks that a person added to the run, and `games_seconds` that of the games that
+    compare the new version with the one it goes on from.
     `most_tokens` is the limit of the use case, which a long question of its test can raise.
     `done` counts the steps that an earlier job of this training left in a checkpoint."""
     train_rows = max(1, len(rows))
@@ -454,6 +457,8 @@ def plan(
     ]
     if checks_seconds:
         jobs.append(_job("benchmark", HERE, checks_seconds, BENCHMARK_MAX_SECONDS, 0.0))
+    if games_seconds:
+        jobs.append(_job("games", HERE, games_seconds, PLAY_MAX_SECONDS, 0.0))
     return {
         "jobs": jobs,
         "expected_usd": round(sum(job["expected_usd"] for job in jobs), 4),
@@ -474,7 +479,8 @@ def plan(
         "fits": ahead > 0
         and train_seconds <= train_limit
         and scoring.least <= SCORE_MAX_SECONDS
-        and checks_seconds <= BENCHMARK_MAX_SECONDS,
+        and checks_seconds <= BENCHMARK_MAX_SECONDS
+        and games_seconds <= PLAY_MAX_SECONDS,
     }
 
 
